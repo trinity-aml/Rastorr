@@ -12,15 +12,21 @@ port=$((20000 + RANDOM % 20000))
 server=$!
 finish() {
     kill "$server" 2>/dev/null || true
+    for _ in {1..40}; do
+        kill -0 "$server" 2>/dev/null || break
+        sleep 0.5
+    done
+    kill -9 "$server" 2>/dev/null || true
     wait "$server" 2>/dev/null || true
     rm -rf "$dir" 2>/dev/null || true
 }
 trap finish EXIT
 fail() { echo "$1" >&2; cat "$dir/log" >&2; exit 1; }
 ask() { curl -sS --noproxy '*' --max-time 20 "$@"; }
-for _ in {1..160}; do
+SECONDS=0
+until ask --max-time 5 "http://127.0.0.1:$port/echo" > /dev/null 2>&1; do
     kill -0 "$server" 2>/dev/null || fail "the server has stopped"
-    ! ask "http://127.0.0.1:$port/echo" > /dev/null 2>&1 || break
+    ((SECONDS < 90)) || fail "the server does not answer"
     sleep 0.5
 done
 [[ $(ask "http://127.0.0.1:$port/echo") == "$version" ]] || fail "/echo is wrong"

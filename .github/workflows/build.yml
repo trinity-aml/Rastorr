@@ -97,10 +97,17 @@ jobs:
           fi
           names=
           [[ $PLATFORM == docker ]] || names=$(build/build.sh --list "$PLATFORM")
-          builds=$(jq -Rnc '[inputs | select(. != "") | {
-            name: .,
-            system: (if test("windows") then "windows-latest" elif test("darwin") then "macos-latest" else "ubuntu-latest" end)
-          }]' <<< "$names")
+          # one job for each platform, but one for all of macOS: GitHub has few computers with it
+          builds=$(jq -Rnc '[inputs | select(. != "")]
+            | [.[] | select(startswith("darwin") or startswith("gst-darwin"))] as $mac
+            | [(. - $mac)[] | {name: ., platforms: ., system: (
+                if test("windows") then "windows-latest"
+                elif . == "gst-linux-arm64" then "ubuntu-24.04-arm"
+                else "ubuntu-latest" end)}]
+              + if $mac == [] then [] else [{
+                  name: (if ($mac | length) == 1 then $mac[0] else "macos" end),
+                  platforms: ($mac | join(" ")),
+                  system: "macos-latest"}] end' <<< "$names")
           docker=false
           [[ $PLATFORM != all && $PLATFORM != docker ]] || docker=true
           printf '%s\n' "version=$version" "builds=$builds" "docker=$docker" "publish=$PUBLISH" | tee -a "$GITHUB_OUTPUT"
@@ -140,9 +147,10 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
     runs-on: ${{ matrix.system }}
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
       NAME: ${{ matrix.name }}
+      PLATFORMS: ${{ matrix.platforms }}
       TS_VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@v7
@@ -160,40 +168,45 @@ jobs:
           python3 -m venv ~/zig
           ~/zig/bin/pip install ziglang==0.15.2 cargo-zigbuild==0.25.1
           echo ~/zig/bin >> "$GITHUB_PATH"
+      - name: Keep the libraries of FreeBSD
+        if: contains(matrix.name, 'freebsd')
+        uses: actions/cache@v6
+        with:
+          path: target/sysroot
+          key: ${{ matrix.name }}-${{ hashFiles('build/freebsd.sh') }}
       - name: Build
         run: |
           export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-}
-          build/build.sh "$NAME"
+          build/build.sh $PLATFORMS
       - name: Start it
         # there is nothing here that runs programs for these
         if: ${{ !startsWith(matrix.name, 'freebsd') && !startsWith(matrix.name, 'android') }}
         run: |
           case $NAME in
-            *-arm64) emulator=qemu-aarch64 ;;
-            *-arm*) emulator=qemu-arm ;;
-            *-mips) emulator=qemu-mips ;;
-            *-mipsle) emulator=qemu-mipsel ;;
-            *-mips64) emulator=qemu-mips64 ;;
-            *-mips64le) emulator=qemu-mips64el ;;
-            *-riscv64) emulator=qemu-riscv64 ;;
+            linux-arm64) emulator=qemu-aarch64 ;;
+            linux-arm*) emulator=qemu-arm ;;
+            linux-mips) emulator=qemu-mips ;;
+            linux-mipsle) emulator=qemu-mipsel ;;
+            linux-mips64) emulator=qemu-mips64 ;;
+            linux-mips64le) emulator=qemu-mips64el ;;
+            linux-riscv64) emulator=qemu-riscv64 ;;
             *) emulator= ;;
           esac
-          if [[ $NAME != *linux* ]]; then emulator=; fi
           if [[ $emulator ]]; then
-            sudo apt-get update -q
-            sudo apt-get install -qy qemu-user
+            # that of Ubuntu 26.04 hangs on big-endian MIPS when a program looks for network interfaces
+            docker run --rm -v "$PWD:/src:ro" docker.io/library/alpine:3.25 sh -c "
+              apk add -q bash coreutils curl $emulator &&
+              bash /src/build/smoke.sh /src/dist/TorrServer-RS-$NAME '$TS_VERSION' $emulator"
+            exit
           fi
-          if [[ $NAME == gst-linux-arm64 ]]; then
-            # this one is not static
-            sudo apt-get install -qy libc6-arm64-cross libgcc-s1-arm64-cross
-            export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
-          fi
-          if [[ $NAME == darwin-amd64 || $NAME == gst-darwin-amd64 ]]; then
+          if [[ $PLATFORMS == *darwin-amd64* ]]; then
             /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
           fi
-          file=dist/TorrServer-RS-$NAME
-          [[ $NAME != *windows* ]] || file+=.exe
-          build/smoke.sh "$file" "$TS_VERSION" $emulator
+          for platform in $PLATFORMS; do
+            file=dist/TorrServer-RS-$platform
+            [[ $platform != *windows* ]] || file+=.exe
+            build/smoke.sh "$file" "$TS_VERSION"
+          done
       - name: Pack an AppImage
         if: matrix.name == 'linux-amd64' || matrix.name == 'linux-arm64' || matrix.name == 'linux-arm7'
         run: build/appimage.sh "${NAME#linux-}"
