@@ -737,14 +737,13 @@ checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
 [[package]]
 name = "fuser"
 version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "312abb68756e6f68014cc95c1399eb559fc3d737b86aa42932b816d08a47c7a8"
 dependencies = [
  "bitflags",
  "libc",
  "log",
  "nix",
  "parking_lot",
+ "portable-atomic",
  "smallvec",
  "zerocopy",
 ]
@@ -1911,6 +1910,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2792,6 +2797,7 @@ dependencies = [
  "notify",
  "open",
  "percent-encoding",
+ "portable-atomic",
  "quick-xml",
  "rand",
  "rcgen",

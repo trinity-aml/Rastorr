@@ -106,7 +106,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a b.torrent");
         std::fs::write(&path, [b"d4:info", &info("n", 4, &[("a", 4)], &[1; 4])[..], b"e"].concat()).unwrap();
-        let link = format!("file://{}", path.to_str().unwrap().replace(' ', "%20"));
+        let path = path.to_str().unwrap().replace(' ', "%20").replace('\\', "/");
+        let link = format!("file://{}{path}", if cfg!(windows) { "/" } else { "" });
         assert_eq!(parse(&link).await.unwrap().name, "n");
     }
 }

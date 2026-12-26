@@ -6,13 +6,14 @@ use super::metainfo::{Info, Spec, TorrentFile};
 use crate::config::InfoHash;
 use bytes::Bytes;
 use sha1::{Digest, Sha1};
+use portable_atomic::AtomicU64;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::future::Future;
 use std::io;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
@@ -258,6 +259,11 @@ impl Torrent {
 
     fn check(self: &Arc<Self>, piece: u32, data: &[u8]) {
         let is_good = self.is_good(piece, data);
+        if !is_good {
+            // before the piece can be asked for again: a good copy may arrive at once
+            let sources = self.with_cache(|cache, _| cache.sources(piece));
+            self.remember_suspects(piece, data, &sources);
+        }
         let checked = self.with_cache(|cache, jobs| {
             let mut checked = cache.checked(piece, is_good);
             jobs.extend(checked.job.take());
@@ -275,8 +281,6 @@ impl Torrent {
         let _ = self.events.send(event);
         if is_good {
             self.find_liars(piece, data);
-        } else {
-            self.remember_suspects(piece, data, &checked.sources);
         }
     }
 
@@ -365,6 +369,9 @@ impl Torrent {
 
     /// Stores a block. Returns whether it was needed.
     pub fn receive(self: &Arc<Self>, peer: PeerKey, id: BlockId, data: &[u8]) -> bool {
+        let length = data.len() as u64;
+        self.stats.read_data.fetch_add(length, Ordering::Relaxed);
+        self.stats.chunks_read.fetch_add(1, Ordering::Relaxed);
         let received = self.with_cache(|cache, jobs| {
             let mut received = cache.receive(peer, id, data, Instant::now());
             jobs.extend(received.job.take());
@@ -373,9 +380,6 @@ impl Torrent {
         if received.wake_readers {
             self.data_ready.notify_waiters();
         }
-        let length = data.len() as u64;
-        self.stats.read_data.fetch_add(length, Ordering::Relaxed);
-        self.stats.chunks_read.fetch_add(1, Ordering::Relaxed);
         if received.useful {
             self.stats.read_useful.fetch_add(length, Ordering::Relaxed);
             self.stats.chunks_useful.fetch_add(1, Ordering::Relaxed);

@@ -13,6 +13,9 @@ pub mod gojson;
 #[cfg(feature = "gst")]
 pub mod gst;
 mod http_client;
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // the C library calls it only there
+mod ifaddrs;
 pub mod library;
 pub mod logging;
 pub mod mcp;

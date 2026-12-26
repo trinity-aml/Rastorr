@@ -93,6 +93,13 @@ impl TestServer {
     }
 }
 
+/// A path as it is written in settings: Windows knows both slashes, JSON does not like its own.
+#[allow(dead_code)] // not every test program needs it
+pub fn in_settings(path: &Path) -> String {
+    let path = path.to_str().unwrap();
+    if cfg!(windows) { path.replace('\\', "/") } else { path.to_owned() }
+}
+
 impl Drop for TestServer {
     fn drop(&mut self) {
         self.app.stop.cancel();
@@ -144,7 +151,7 @@ pub fn exchange(mut stream: impl Read + Write, method: &str, path: &str, headers
     }
     stream.write_all(&[head.as_bytes(), b"\r\n", body].concat()).unwrap();
     let mut data = Vec::new();
-    stream.read_to_end(&mut data).unwrap();
+    stream.read_to_end(&mut data).unwrap_or_else(|err| panic!("{method} {path}: {err}"));
     let end = data.windows(4).position(|bytes| bytes == b"\r\n\r\n").expect("no complete answer");
     let head = String::from_utf8(data[..end].to_vec()).unwrap();
     let mut lines = head.split("\r\n");

@@ -59,6 +59,12 @@ fn start_with_show(dir: &Path, args: &[&str], more: &[(&str, Value)]) -> TestSer
     let form = [head.as_bytes(), &std::fs::read(torrent).unwrap(), b"\r\n--X--\r\n"].concat();
     let headers = [("Content-Type", "multipart/form-data; boundary=X"), ("Authorization", "Basic dTpw")];
     assert_eq!(request(server.http(), "POST", "/torrent/upload", &headers, &form).status, 200);
+    // it is saved in the background, and some tests stop the server at once
+    let start = Instant::now();
+    while server.app.store.torrents().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(10), "the torrent is not saved");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     server
 }
 

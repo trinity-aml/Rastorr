@@ -74,8 +74,8 @@ export default function AboutDialog() {
               <span>{t('Links')}</span>
 
               <div>
-                <LinkComponent name={t('ProjectSource')} link='https://github.com/YouROK/TorrServer' />
-                <LinkComponent name={t('Releases')} link='https://github.com/YouROK/TorrServer/releases' />
+                <LinkComponent name={t('ProjectSource')} link='https://github.com/trinity-aml/TorrServer-RS' />
+                <LinkComponent name={t('Releases')} link='https://github.com/trinity-aml/TorrServer-RS/releases' />
                 <LinkComponent name={t('NasReleases')} link='https://github.com/vladlenas' />
                 <LinkComponent name={t('ApiDocs')} link='swagger/index.html' />
               </div>

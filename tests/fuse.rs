@@ -112,7 +112,8 @@ fn torrents_are_files() {
     add(address, &show, "The Show / 1", "tv");
     add(address, &lost, "Lost", "");
 
-    assert_eq!(names(&mount), ["other", "tv"]);
+    // a list is remembered for a second, and the desktop may have asked for one before the second torrent
+    wait_for("the folders are missing", || names(&mount) == ["other", "tv"]);
     assert_eq!(names(&mount.join("tv")), ["The Show _ 1"]);
     let folder = mount.join("tv/The Show _ 1");
     assert_eq!(names(&folder), ["more", "one.mkv"]);

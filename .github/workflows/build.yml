@@ -1,0 +1,266 @@
+name: Build
+
+# A new tag builds every platform and publishes a release with the files and the Docker image.
+#
+# By hand: Actions > Build > Run workflow. "Use workflow from" chooses the branch or the tag to build,
+# "Platform" one platform, a group or all. The files are at the bottom of the page of the run, and in
+# the release of the tag if "Publish" is ticked.
+
+on:
+  push:
+    tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform
+        type: choice
+        default: all
+        options:
+          - all
+          - linux
+          - windows
+          - macos
+          - freebsd
+          - android
+          - gst
+          - docker
+          - linux-amd64
+          - linux-arm64
+          - linux-arm7
+          - linux-arm5
+          - linux-386
+          - linux-mips
+          - linux-mipsle
+          - linux-mips64
+          - linux-mips64le
+          - linux-riscv64
+          - windows-amd64
+          - windows-386
+          - darwin-amd64
+          - darwin-arm64
+          - freebsd-amd64
+          - freebsd-arm64
+          - freebsd-arm7
+          - android-amd64
+          - android-arm64
+          - android-arm7
+          - android-386
+          - gst-linux-amd64
+          - gst-linux-arm64
+          - gst-windows-amd64
+          - gst-darwin-amd64
+          - gst-darwin-arm64
+      publish:
+        description: Publish in the release of the tag (choose a tag above)
+        type: boolean
+        default: false
+
+run-name: Build ${{ inputs.platform || 'all' }} of ${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+env:
+  PLATFORM: ${{ inputs.platform || 'all' }}
+  # one version for all, as the standard library is built from source for some platforms
+  RUST: 1.100.1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      builds: ${{ steps.plan.outputs.builds }}
+      docker: ${{ steps.plan.outputs.docker }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+        run: |
+          base=$(sed -n 's/.*"\(MatriX\.[0-9]*\)".*/\1/p' build.rs)
+          # clients look for "MatriX." and a number
+          case $GITHUB_REF in
+            refs/tags/MatriX.*) version=$GITHUB_REF_NAME ;;
+            refs/tags/*) version=$base.$GITHUB_REF_NAME ;;
+            *) version=$base.${GITHUB_SHA::7} ;;
+          esac
+          if [[ $PUBLISH == true && $GITHUB_REF != refs/tags/* ]]; then
+            echo "::error::Only a tag can be published: choose one in \"Use workflow from\""
+            exit 1
+          fi
+          names=
+          [[ $PLATFORM == docker ]] || names=$(build/build.sh --list "$PLATFORM")
+          builds=$(jq -Rnc '[inputs | select(. != "") | {
+            name: .,
+            system: (if test("windows") then "windows-latest" elif test("darwin") then "macos-latest" else "ubuntu-latest" end)
+          }]' <<< "$names")
+          docker=false
+          [[ $PLATFORM != all && $PLATFORM != docker ]] || docker=true
+          printf '%s\n' "version=$version" "builds=$builds" "docker=$docker" "publish=$PUBLISH" | tee -a "$GITHUB_OUTPUT"
+
+  web:
+    name: Web interface
+    needs: plan
+    if: needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: yarn
+          cache-dependency-path: web/yarn.lock
+      - working-directory: web
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+          # optional: posters from TMDB without a key in the settings
+          REACT_APP_TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          yarn install --frozen-lockfile
+          CI=false yarn build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: web/build
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: ${{ matrix.name }}
+    needs: [plan, web]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    env:
+      NAME: ${{ matrix.name }}
+      TS_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: web
+          path: web/build
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component rust-src --no-self-update
+          rustup default "$RUST"
+      - name: Install zig
+        if: contains(matrix.name, 'linux')
+        run: |
+          python3 -m venv ~/zig
+          ~/zig/bin/pip install ziglang==0.15.2 cargo-zigbuild==0.25.1
+          echo ~/zig/bin >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          export ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-}
+          build/build.sh "$NAME"
+      - name: Start it
+        # there is nothing here that runs programs for these
+        if: ${{ !startsWith(matrix.name, 'freebsd') && !startsWith(matrix.name, 'android') }}
+        run: |
+          case $NAME in
+            *-arm64) emulator=qemu-aarch64 ;;
+            *-arm*) emulator=qemu-arm ;;
+            *-mips) emulator=qemu-mips ;;
+            *-mipsle) emulator=qemu-mipsel ;;
+            *-mips64) emulator=qemu-mips64 ;;
+            *-mips64le) emulator=qemu-mips64el ;;
+            *-riscv64) emulator=qemu-riscv64 ;;
+            *) emulator= ;;
+          esac
+          if [[ $NAME != *linux* ]]; then emulator=; fi
+          if [[ $emulator ]]; then
+            sudo apt-get update -q
+            sudo apt-get install -qy qemu-user
+          fi
+          if [[ $NAME == gst-linux-arm64 ]]; then
+            # this one is not static
+            sudo apt-get install -qy libc6-arm64-cross libgcc-s1-arm64-cross
+            export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
+          fi
+          if [[ $NAME == darwin-amd64 || $NAME == gst-darwin-amd64 ]]; then
+            /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          file=dist/TorrServer-RS-$NAME
+          [[ $NAME != *windows* ]] || file+=.exe
+          build/smoke.sh "$file" "$TS_VERSION" $emulator
+      - name: Pack an AppImage
+        if: matrix.name == 'linux-amd64' || matrix.name == 'linux-arm64' || matrix.name == 'linux-arm7'
+        run: build/appimage.sh "${NAME#linux-}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TorrServer-RS-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  docker:
+    name: Docker
+    needs: plan
+    if: needs.plan.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      # for the few commands that run on the target platform; the server itself is cross-compiled
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: needs.plan.outputs.publish == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=tag
+            type=ref,event=branch
+          flavor: latest=${{ github.event_name == 'push' }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: ${{ needs.plan.outputs.publish == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.plan.outputs.version }}
+            REACT_APP_TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+
+  release:
+    name: Release
+    needs: [plan, build, docker]
+    # only if nothing has failed; one platform alone has no Docker image, and the other way round
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.build.result == 'success' && needs.plan.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: TorrServer-RS-*
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l dist
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

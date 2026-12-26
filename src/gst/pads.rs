@@ -3,7 +3,8 @@
 use super::discover::VideoCodec;
 use super::ffi::{Caps, Event, NO_TIME, Object, PROBE_BUFFER, PROBE_EVENT_DOWNSTREAM, Passing, Probe, Verdict};
 use super::film::Film;
-use std::sync::atomic::{AtomicU64, Ordering};
+use portable_atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 fn find_pad(pipeline: &Object, element: &str, pad: &str) -> Option<Object> {

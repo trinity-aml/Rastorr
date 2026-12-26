@@ -1,0 +1,2 @@
+# Files stay as they are on Windows too: tests compare them byte by byte, and pages go into the program
+* -text

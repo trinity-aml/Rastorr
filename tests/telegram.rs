@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::TestServer;
+use common::{TestServer, in_settings};
 use md5::{Digest, Md5};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -263,7 +263,7 @@ fn replay(name: &str) {
     let scenario = scenarios.into_iter().find(|scenario| scenario.name == name).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let (telegram, port) = Telegram::start(scenario.torrent.chars().map(|c| u8::try_from(c).unwrap()).collect());
-    let places = [("INDEXER_PORT", port.to_string()), ("DIR", dir.path().to_str().unwrap().to_owned())];
+    let places = [("INDEXER_PORT", port.to_string()), ("DIR", in_settings(dir.path()))];
     let with_places = |value: &Value| -> Value {
         serde_json::from_str(&places.iter().fold(value.to_string(), |text, (place, known)| text.replace(place, known))).unwrap()
     };

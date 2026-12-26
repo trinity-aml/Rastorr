@@ -61,6 +61,7 @@ mtorrent-base = "=0.10.1"
 mtorrent-dht = "=0.10.1"
 mtorrent-utils = "=0.10.1"
 bytes = "1"
+portable-atomic = "1" # 64-bit counters for ARMv5 and MIPS
 bitvec = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 sha1 = "0.10"
@@ -117,6 +118,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 mtorrent-utils = { path = "vendor/mtorrent-utils" }
 mtorrent-dht = { path = "vendor/mtorrent-dht" }
 mtorrent-base = { path = "vendor/mtorrent-base" }
+fuser = { path = "vendor/fuser" }
 
 # hashes the web UI at start, which takes seconds without optimisation
 [profile.dev.package.md-5]

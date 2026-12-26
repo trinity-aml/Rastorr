@@ -1,0 +1,80 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: 1.100.1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  server:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, system: ubuntu-latest, options: "" }
+          - { name: Linux with GStreamer, system: ubuntu-latest, options: --features gst }
+          - { name: Linux without extras, system: ubuntu-latest, options: --no-default-features }
+          - { name: Linux on ARM, system: ubuntu-24.04-arm, options: "" }
+          - { name: macOS, system: macos-latest, options: "" }
+          - { name: Windows, system: windows-latest, options: "" }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 40
+    env:
+      OPTIONS: ${{ matrix.options }}
+      # smaller and faster to build; the names in a backtrace stay
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy --no-self-update
+          rustup default "$RUST"
+      - name: Install FUSE and ffmpeg
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy fuse3 ffmpeg
+      - name: Install GStreamer
+        if: contains(matrix.options, 'gst')
+        run: |
+          sudo apt-get install -qy gstreamer1.0-tools gstreamer1.0-libav \
+            gstreamer1.0-plugins-{base,good,bad,ugly}
+      - name: Clippy
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked --all-targets $OPTIONS -- -D warnings
+      - name: Test
+        run: cargo test --locked --no-fail-fast $OPTIONS
+
+  web:
+    name: Web interface
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: yarn
+          cache-dependency-path: web/yarn.lock
+      - working-directory: web
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: |
+          yarn install --frozen-lockfile
+          CI=true yarn test --watchAll=false
+          CI=false yarn build

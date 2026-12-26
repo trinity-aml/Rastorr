@@ -32,7 +32,18 @@ number in it to be 132 or higher.
 **Docker:** `docker build -t torrserver-rs .` The program in the image is linked statically, so it
 cannot use GStreamer.
 
-**FreeBSD 13 and newer**, built on Linux with clang: `build/freebsd.sh [amd64] [arm64]`.
+**Other systems:** `build/build.sh <platform>...` builds for the platforms of the original, for example
+`linux-mipsle`, `android-arm7` or `gst-linux-arm64`; `build/build.sh --list all` shows them. Its first
+lines say what has to be installed. Only the library for iOS is missing.
+
+## Builds on GitHub
+
+A new tag builds everything and publishes a release and a Docker image. The version is the tag, so it
+should look like `MatriX.153.RS-1.0.0`.
+
+To build by hand, open **Actions → Build → Run workflow**. *Use workflow from* chooses a branch or a
+tag, *Platform* one platform, a group such as `linux`, or `all`. The files are at the bottom of the page
+of the run. With *Publish* they also go into the release of the tag.
 
 ## In addition to MatriX.153
 
@@ -54,10 +65,13 @@ They need no network. `tests/compat.rs` and `tests/telegram.rs` compare the answ
 the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these. `server/` holds the
 Go sources for reference.
 
+GitHub runs them on Linux (x86_64 and ARM), macOS and Windows after every push.
+
 ## Not tried yet
 
-Real TVs and players, a real Telegram bot, live JacRed and Torznab servers, hardware encoders, FUSE
-inside a container, and running on Windows, macOS and ARM.
+Real TVs and players, a real Telegram bot, live JacRed and Torznab servers, hardware encoders, and FUSE
+inside a container and on macOS. The programs for FreeBSD on ARM and for Android on ARM have only been
+built; those for x86_64 were started, on FreeBSD 14.5 and Android 5.0.
 
 ## License
 

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{TestServer, request};
+use common::{TestServer, in_settings, request};
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use md5::{Digest, Md5};
@@ -301,7 +301,7 @@ fn replay(scenario: &Scenario) -> String {
             None => {
                 let path = dir.path().join(name);
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-                std::fs::write(path, text.replace("DIR", dir.path().to_str().unwrap())).unwrap();
+                std::fs::write(path, text.replace("DIR", &in_settings(dir.path()))).unwrap();
             }
         }
     }
@@ -319,7 +319,7 @@ fn replay(scenario: &Scenario) -> String {
         ("INDEXER_PORT", indexer.clone()),
         ("HTTP_PORT", http.port().to_string()),
         ("DLNA_PORT", dlna.map(|address| address.port().to_string()).unwrap_or_default()),
-        ("DIR", dir.path().to_str().unwrap().to_owned()),
+        ("DIR", in_settings(dir.path())),
     ];
     let with_places = |text: &str| {
         places.iter().fold(text.to_owned(), |text, (name, place)| text.replace(name, place))
@@ -448,7 +448,7 @@ fn replay(scenario: &Scenario) -> String {
     server.stop();
     if let Some(want) = &scenario.settings {
         let saved = std::fs::read_to_string(dir.path().join("settings.json")).unwrap_or_default();
-        let saved = saved.replace(dir.path().to_str().unwrap(), "DIR").replace(&format!(":{indexer}/"), ":INDEXER_PORT/");
+        let saved = saved.replace(&in_settings(dir.path()), "DIR").replace(&format!(":{indexer}/"), ":INDEXER_PORT/");
         let mut json: Option<Value> = serde_json::from_str(&saved).ok();
         let want_json: Option<Value> = serde_json::from_str(want).ok();
         let limit = |json: &Option<Value>| json.as_ref().and_then(|json| json["BitTorr"]["ConnectionsLimit"].as_i64());
@@ -480,6 +480,8 @@ fn answers_match_the_go_server() {
     }
     scenarios.retain(|scenario| cfg!(feature = "dlna") || scenario.name != "dlna");
     scenarios.retain(|scenario| cfg!(feature = "webdav") || !scenario.args.iter().any(|arg| arg == "--webdav"));
+    // Windows writes paths another way, and some of the names are not possible there
+    scenarios.retain(|scenario| !cfg!(windows) || !scenario.name.starts_with("files"));
     let report: String = std::thread::scope(|scope| {
         let jobs: Vec<_> = scenarios.iter().map(|scenario| scope.spawn(|| replay(scenario))).collect();
         jobs.into_iter().map(|job| job.join().unwrap()).collect()

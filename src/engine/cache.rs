@@ -678,6 +678,14 @@ impl Cache {
         self.readers.values().any(|reader| reader.waiting && self.piece_at(reader.pos) == piece)
     }
 
+    /// Who has sent the blocks of a piece that is being checked.
+    pub fn sources(&self, id: u32) -> Vec<PeerKey> {
+        match self.pieces.get(&id).map(|piece| &piece.content) {
+            Some(Content::Checking { sources, .. }) => sources.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Takes the result of a [`Job::Check`].
     pub fn checked(&mut self, id: u32, is_good: bool) -> Checked {
         let wake_readers = self.is_awaited(id);

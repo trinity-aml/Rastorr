@@ -10,10 +10,16 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::time::timeout;
 
-/// The stack of a worker thread in mtorrent
-const SMALL_STACK: usize = 128 * 1024;
-/// Without optimisation the network code itself needs more than that.
-const NETWORK_STACK: usize = if cfg!(debug_assertions) { 512 * 1024 } else { SMALL_STACK };
+/// The stack of a worker thread in mtorrent. The thread for torrents in this server has 4 MB
+const WORKER_STACK: usize = 128 * 1024;
+/// How much more is needed without optimisation: by the parser, and by the network code
+const FACTORS: (usize, usize) = match (cfg!(debug_assertions), cfg!(windows)) {
+    (false, _) => (1, 1),
+    (true, false) => (1, 4),
+    (true, true) => (4, 8),
+};
+const SMALL_STACK: usize = FACTORS.0 * WORKER_STACK;
+const NETWORK_STACK: usize = FACTORS.1 * WORKER_STACK;
 
 fn nested(open: &str, depth: usize) -> Vec<u8> {
     [open.repeat(depth), "le".to_owned(), "e".repeat(depth)].concat().into_bytes()

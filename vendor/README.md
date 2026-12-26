@@ -1,6 +1,8 @@
 # Patched crates
 
-All are version 0.10.1 from crates.io (Apache-2.0, <https://github.com/DanglingPointer/mtorrent>).
+The crates of mtorrent are version 0.10.1 from crates.io (Apache-2.0,
+<https://github.com/DanglingPointer/mtorrent>), fuser is version 0.23.0 (MIT,
+<https://github.com/cberner/fuser>).
 
 ## mtorrent-utils
 
@@ -36,3 +38,9 @@ outside this project, with `mtorrent-utils` next to it:
 
     printf '\n[workspace]\n[patch.crates-io]\nmtorrent-utils = { path = "../mtorrent-utils" }\n' >> Cargo.toml
     cargo test
+
+## fuser
+
+`src/interrupt.rs` and `src/session.rs` take `AtomicU64` from `portable-atomic`: the standard library
+has none for ARMv5 and 32-bit MIPS. The tests of the crate are left out, and `Cargo.toml` allows
+unused code: Cargo hides such warnings only for crates that it downloads.
