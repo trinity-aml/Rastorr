@@ -1,0 +1,1123 @@
+[
+ {
+  "name": "gst settings",
+  "args": [],
+  "files": {},
+  "exchanges": [
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 881",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"EOF\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"unexpected EOF\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "[]",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 91",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal array into Go value of type api.gstreamerSettingsRequest\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "5",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 92",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal number into Go value of type api.gstreamerSettingsRequest\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "null",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 30",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"config is required\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 30",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"config is required\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\":null}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 30",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"config is required\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\":\"set\"}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 30",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"config is required\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\":\"x\"}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"unknown action\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\":\"x\",\"config\":{}}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"unknown action\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\":5}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 109",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal number into Go struct field gstreamerSettingsRequest.action of type string\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\":null,\"config\":{\"MaxTasks\":2}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\":5}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 119",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal number into Go struct field gstreamerSettingsRequest.config of type gstreamer.Config\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\":[]}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 118",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal array into Go struct field gstreamerSettingsRequest.config of type gstreamer.Config\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\":{\"MaxTasks\":\"1\"}}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 97",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal string into Go struct field Config.config.MaxTasks of type int\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\":{\"Subtitles\":1}}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 99",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"json: cannot unmarshal number into Go struct field Config.config.Subtitles of type bool\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":2,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":0,\"Subtitles\":false,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":false,\"UseGPU\":false,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\": {}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":0,\"Subtitles\":false,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":false,\"UseGPU\":false,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\": \"set\", \"config\": {\"GSTVersion\": 1.2, \"GSTPath\": \" /opt/gst \", \"Source\": \" Play \", \"MaxTasks\": 3, \"InactiveMinutes\": 7, \"AACBitrateKbps\": 128, \"AACChannels\": 2, \"AACSamplerate\": 44100, \"SegmentSeconds\": 4, \"SegmentDiff\": 8, \"Subtitles\": true, \"TranscodeH264\": true, \"TranscodeH265\": true, \"TranscodeAV1\": true, \"TranscodeVP9\": true, \"TranscodeVP8\": true, \"TranscodeAVI\": true, \"HDRToSDR\": true, \"HardwareAcceleration\": true, \"UseGPU\": true, \"X264Ultrafast\": true, \"VideoBitrate\": 5000}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\" /opt/gst \",\"Source\":\"play\",\"MaxTasks\":3,\"InactiveMinutes\":7,\"AACBitrateKbps\":128,\"AACChannels\":2,\"AACSamplerate\":44100,\"SegmentSeconds\":4,\"SegmentDiff\":8,\"Subtitles\":true,\"TranscodeH264\":true,\"TranscodeH265\":true,\"TranscodeAV1\":true,\"TranscodeVP9\":true,\"TranscodeVP8\":true,\"TranscodeAVI\":true,\"HDRToSDR\":true,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":true,\"VideoBitrate\":5000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"ACTION\": \"set\", \"Config\": {\"maxtasks\": 4, \"gstversion\": 1.28, \"unknown\": 1, \"HDRtoSDR\": true}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 882",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":4,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":0,\"Subtitles\":false,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":true,\"HardwareAcceleration\":false,\"UseGPU\":false,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\": {\"MaxTasks\": -1, \"InactiveMinutes\": -1, \"AACBitrateKbps\": -1, \"AACChannels\": -1, \"AACSamplerate\": -1, \"SegmentSeconds\": -1, \"SegmentDiff\": -1, \"VideoBitrate\": -1}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":0,\"Subtitles\":false,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":false,\"UseGPU\":false,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\": \"def\"}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 881",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   }
+  ],
+  "settings.json": "{\n  \"BitTorr\": {\n    \"CacheSize\": 67108864,\n    \"ConnectionsLimit\": 25,\n    \"DefaultTrackers\": \"http://retracker.local/announce\\nhttp://bt4.t-ru.org/ann?magnet\\nhttp://retracker.mgts.by:80/announce\\nhttp://tracker.city9x.com:2710/announce\\nhttp://tracker.electro-torrent.pl:80/announce\\nhttp://tracker.internetwarriors.net:1337/announce\\nhttp://tracker2.itzmx.com:6961/announce\\nudp://opentor.org:2710\\nudp://public.popcorn-tracker.org:6969/announce\\nudp://tracker.opentrackr.org:1337/announce\\nhttp://bt.svao-ix.ru/announce\\nudp://explodie.org:6969/announce\\nwss://tracker.btorrent.xyz\\nwss://tracker.openwebtorrent.com\",\n    \"DisableDHT\": false,\n    \"DisablePEX\": false,\n    \"DisableTCP\": false,\n    \"DisableUPNP\": false,\n    \"DisableUTP\": false,\n    \"DisableUpload\": false,\n    \"DownloadRateLimit\": 0,\n    \"EnableBonjour\": true,\n    \"EnableDLNA\": false,\n    \"EnableDebug\": false,\n    \"EnableIPv6\": false,\n    \"EnableLPD\": true,\n    \"EnableRutorSearch\": false,\n    \"EnableTorznabSearch\": false,\n    \"ForceEncrypt\": false,\n    \"FriendlyName\": \"\",\n    \"LPDIPv6\": false,\n    \"MergeAllM3U\": false,\n    \"PeersListenPort\": 0,\n    \"PreloadCache\": 50,\n    \"ReaderReadAHead\": 95,\n    \"RemoveCacheOnDrop\": false,\n    \"ResponsiveMode\": true,\n    \"RetrackersMode\": 1,\n    \"ShowFSActiveTorr\": true,\n    \"SslCert\": \"\",\n    \"SslKey\": \"\",\n    \"SslPort\": 0,\n    \"StoreSettingsInJson\": true,\n    \"StoreViewedInJson\": false,\n    \"TMDBSettings\": {\n      \"APIKey\": \"\",\n      \"APIURL\": \"https://api.themoviedb.org\",\n      \"ImageURL\": \"https://image.tmdb.org\",\n      \"ImageURLRu\": \"https://imagetmdb.com\"\n    },\n    \"TorrentDisconnectTimeout\": 30,\n    \"TorrentsSavePath\": \"\",\n    \"TorznabUrls\": null,\n    \"TrackTimecode\": false,\n    \"TrackersListURL\": \"\",\n    \"UploadRateLimit\": 0,\n    \"UseDisk\": false\n  },\n  \"gstreamer\": {\n    \"AACBitrateKbps\": 256,\n    \"AACChannels\": 0,\n    \"AACSamplerate\": 0,\n    \"GSTPath\": \"\",\n    \"GSTVersion\": 1.22,\n    \"HDRToSDR\": false,\n    \"HardwareAcceleration\": true,\n    \"InactiveMinutes\": 5,\n    \"MaxTasks\": 0,\n    \"SegmentDiff\": 20,\n    \"SegmentSeconds\": 6,\n    \"Source\": \"stream\",\n    \"Subtitles\": true,\n    \"TranscodeAV1\": false,\n    \"TranscodeAVI\": false,\n    \"TranscodeH264\": false,\n    \"TranscodeH265\": false,\n    \"TranscodeVP8\": false,\n    \"TranscodeVP9\": false,\n    \"UseGPU\": true,\n    \"VideoBitrate\": 10000,\n    \"X264Ultrafast\": false\n  }\n}"
+ },
+ {
+  "name": "gst saved",
+  "args": [],
+  "files": {
+   "settings.json": "{\"GStreamer\": {\"SegmentSeconds\": 10, \"Source\": \"x\"}, \"gst\": {\"SegmentSeconds\": 5}}"
+  },
+  "exchanges": [
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 882",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":10,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\": {\"GSTVersion\": 1.2, \"GSTPath\": \" /opt/gst \", \"Source\": \" Play \", \"MaxTasks\": 3, \"InactiveMinutes\": 7, \"AACBitrateKbps\": 128, \"AACChannels\": 2, \"AACSamplerate\": 44100, \"SegmentSeconds\": 4, \"SegmentDiff\": 8, \"Subtitles\": true, \"TranscodeH264\": true, \"TranscodeH265\": true, \"TranscodeAV1\": true, \"TranscodeVP9\": true, \"TranscodeVP8\": true, \"TranscodeAVI\": true, \"HDRToSDR\": true, \"HardwareAcceleration\": true, \"UseGPU\": true, \"X264Ultrafast\": true, \"VideoBitrate\": 5000}}",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 15",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"status\":\"ok\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\" /opt/gst \",\"Source\":\"play\",\"MaxTasks\":3,\"InactiveMinutes\":7,\"AACBitrateKbps\":128,\"AACChannels\":2,\"AACSamplerate\":44100,\"SegmentSeconds\":4,\"SegmentDiff\":8,\"Subtitles\":true,\"TranscodeH264\":true,\"TranscodeH265\":true,\"TranscodeAV1\":true,\"TranscodeVP9\":true,\"TranscodeVP8\":true,\"TranscodeAVI\":true,\"HDRToSDR\":true,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":true,\"VideoBitrate\":5000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   }
+  ],
+  "settings.json": "{\n  \"BitTorr\": {\n    \"CacheSize\": 67108864,\n    \"ConnectionsLimit\": 25,\n    \"DefaultTrackers\": \"http://retracker.local/announce\\nhttp://bt4.t-ru.org/ann?magnet\\nhttp://retracker.mgts.by:80/announce\\nhttp://tracker.city9x.com:2710/announce\\nhttp://tracker.electro-torrent.pl:80/announce\\nhttp://tracker.internetwarriors.net:1337/announce\\nhttp://tracker2.itzmx.com:6961/announce\\nudp://opentor.org:2710\\nudp://public.popcorn-tracker.org:6969/announce\\nudp://tracker.opentrackr.org:1337/announce\\nhttp://bt.svao-ix.ru/announce\\nudp://explodie.org:6969/announce\\nwss://tracker.btorrent.xyz\\nwss://tracker.openwebtorrent.com\",\n    \"DisableDHT\": false,\n    \"DisablePEX\": false,\n    \"DisableTCP\": false,\n    \"DisableUPNP\": false,\n    \"DisableUTP\": false,\n    \"DisableUpload\": false,\n    \"DownloadRateLimit\": 0,\n    \"EnableBonjour\": true,\n    \"EnableDLNA\": false,\n    \"EnableDebug\": false,\n    \"EnableIPv6\": false,\n    \"EnableLPD\": true,\n    \"EnableRutorSearch\": false,\n    \"EnableTorznabSearch\": false,\n    \"ForceEncrypt\": false,\n    \"FriendlyName\": \"\",\n    \"LPDIPv6\": false,\n    \"MergeAllM3U\": false,\n    \"PeersListenPort\": 0,\n    \"PreloadCache\": 50,\n    \"ReaderReadAHead\": 95,\n    \"RemoveCacheOnDrop\": false,\n    \"ResponsiveMode\": true,\n    \"RetrackersMode\": 1,\n    \"ShowFSActiveTorr\": true,\n    \"SslCert\": \"\",\n    \"SslKey\": \"\",\n    \"SslPort\": 0,\n    \"StoreSettingsInJson\": true,\n    \"StoreViewedInJson\": false,\n    \"TMDBSettings\": {\n      \"APIKey\": \"\",\n      \"APIURL\": \"https://api.themoviedb.org\",\n      \"ImageURL\": \"https://image.tmdb.org\",\n      \"ImageURLRu\": \"https://imagetmdb.com\"\n    },\n    \"TorrentDisconnectTimeout\": 30,\n    \"TorrentsSavePath\": \"\",\n    \"TorznabUrls\": null,\n    \"TrackTimecode\": false,\n    \"TrackersListURL\": \"\",\n    \"UploadRateLimit\": 0,\n    \"UseDisk\": false\n  },\n  \"gstreamer\": {\n    \"AACBitrateKbps\": 128,\n    \"AACChannels\": 2,\n    \"AACSamplerate\": 44100,\n    \"GSTPath\": \" /opt/gst \",\n    \"GSTVersion\": 1.22,\n    \"HDRToSDR\": true,\n    \"HardwareAcceleration\": true,\n    \"InactiveMinutes\": 7,\n    \"MaxTasks\": 3,\n    \"SegmentDiff\": 8,\n    \"SegmentSeconds\": 4,\n    \"Source\": \"play\",\n    \"Subtitles\": true,\n    \"TranscodeAV1\": true,\n    \"TranscodeAVI\": true,\n    \"TranscodeH264\": true,\n    \"TranscodeH265\": true,\n    \"TranscodeVP8\": true,\n    \"TranscodeVP9\": true,\n    \"UseGPU\": true,\n    \"VideoBitrate\": 5000,\n    \"X264Ultrafast\": true\n  }\n}"
+ },
+ {
+  "name": "gst read-only",
+  "args": [
+   "--rdb"
+  ],
+  "files": {
+   "settings.json": "{\"gstreamer\": {\"GSTVersion\": 1.2, \"GSTPath\": \" /opt/gst \", \"Source\": \" Play \", \"MaxTasks\": 3, \"InactiveMinutes\": 7, \"AACBitrateKbps\": 128, \"AACChannels\": 2, \"AACSamplerate\": 44100, \"SegmentSeconds\": 4, \"SegmentDiff\": 8, \"Subtitles\": true, \"TranscodeH264\": true, \"TranscodeH265\": true, \"TranscodeAV1\": true, \"TranscodeVP9\": true, \"TranscodeVP8\": true, \"TranscodeAVI\": true, \"HDRToSDR\": true, \"HardwareAcceleration\": true, \"UseGPU\": true, \"X264Ultrafast\": true, \"VideoBitrate\": 5000}}"
+  },
+  "exchanges": [
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\" /opt/gst \",\"Source\":\"play\",\"MaxTasks\":3,\"InactiveMinutes\":7,\"AACBitrateKbps\":128,\"AACChannels\":2,\"AACSamplerate\":44100,\"SegmentSeconds\":4,\"SegmentDiff\":8,\"Subtitles\":true,\"TranscodeH264\":true,\"TranscodeH265\":true,\"TranscodeAV1\":true,\"TranscodeVP9\":true,\"TranscodeVP8\":true,\"TranscodeAVI\":true,\"HDRToSDR\":true,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":true,\"VideoBitrate\":5000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"config\": {}}",
+    "answer": {
+     "status": 403,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"read-only mode\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\": \"def\"}",
+    "answer": {
+     "status": 403,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"read-only mode\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\": \"x\"}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 26",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"unknown action\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{}",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 30",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"error\":\"config is required\"}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 883",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\" /opt/gst \",\"Source\":\"play\",\"MaxTasks\":3,\"InactiveMinutes\":7,\"AACBitrateKbps\":128,\"AACChannels\":2,\"AACSamplerate\":44100,\"SegmentSeconds\":4,\"SegmentDiff\":8,\"Subtitles\":true,\"TranscodeH264\":true,\"TranscodeH265\":true,\"TranscodeAV1\":true,\"TranscodeVP9\":true,\"TranscodeVP8\":true,\"TranscodeAVI\":true,\"HDRToSDR\":true,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":true,\"VideoBitrate\":5000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   }
+  ],
+  "settings.json": "{\"gstreamer\": {\"GSTVersion\": 1.2, \"GSTPath\": \" /opt/gst \", \"Source\": \" Play \", \"MaxTasks\": 3, \"InactiveMinutes\": 7, \"AACBitrateKbps\": 128, \"AACChannels\": 2, \"AACSamplerate\": 44100, \"SegmentSeconds\": 4, \"SegmentDiff\": 8, \"Subtitles\": true, \"TranscodeH264\": true, \"TranscodeH265\": true, \"TranscodeAV1\": true, \"TranscodeVP9\": true, \"TranscodeVP8\": true, \"TranscodeAVI\": true, \"HDRToSDR\": true, \"HardwareAcceleration\": true, \"UseGPU\": true, \"X264Ultrafast\": true, \"VideoBitrate\": 5000}}"
+ },
+ {
+  "name": "gst for strangers",
+  "args": [
+   "--httpauth"
+  ],
+  "files": {
+   "accs.db": "{\"u\":\"p\"}"
+  },
+  "exchanges": [
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 401,
+     "headers": [
+      "Content-Length: 0",
+      "Www-Authenticate: Basic realm=Authorization Required"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "{\"action\": \"def\"}",
+    "answer": {
+     "status": 401,
+     "headers": [
+      "Content-Length: 0",
+      "Www-Authenticate: Basic realm=Authorization Required"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/settings",
+    "headers": {
+     "Authorization": "Basic dTpw"
+    },
+    "body": "",
+    "answer": {
+     "status": 200,
+     "headers": [
+      "Content-Length: 881",
+      "Content-Type: application/json; charset=utf-8"
+     ],
+     "body": "{\"built_in\":true,\"config\":{\"GSTVersion\":1.24,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000},\"defaults\":{\"GSTVersion\":1.22,\"GSTPath\":\"\",\"Source\":\"stream\",\"MaxTasks\":0,\"InactiveMinutes\":5,\"AACBitrateKbps\":256,\"AACChannels\":0,\"AACSamplerate\":0,\"SegmentSeconds\":6,\"SegmentDiff\":20,\"Subtitles\":true,\"TranscodeH264\":false,\"TranscodeH265\":false,\"TranscodeAV1\":false,\"TranscodeVP9\":false,\"TranscodeVP8\":false,\"TranscodeAVI\":false,\"HDRToSDR\":false,\"HardwareAcceleration\":true,\"UseGPU\":true,\"X264Ultrafast\":false,\"VideoBitrate\":10000}}"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/heartbeat",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/remove?hash=x",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   }
+  ],
+  "settings.json": "{\n  \"BitTorr\": {\n    \"CacheSize\": 67108864,\n    \"ConnectionsLimit\": 25,\n    \"DefaultTrackers\": \"http://retracker.local/announce\\nhttp://bt4.t-ru.org/ann?magnet\\nhttp://retracker.mgts.by:80/announce\\nhttp://tracker.city9x.com:2710/announce\\nhttp://tracker.electro-torrent.pl:80/announce\\nhttp://tracker.internetwarriors.net:1337/announce\\nhttp://tracker2.itzmx.com:6961/announce\\nudp://opentor.org:2710\\nudp://public.popcorn-tracker.org:6969/announce\\nudp://tracker.opentrackr.org:1337/announce\\nhttp://bt.svao-ix.ru/announce\\nudp://explodie.org:6969/announce\\nwss://tracker.btorrent.xyz\\nwss://tracker.openwebtorrent.com\",\n    \"DisableDHT\": false,\n    \"DisablePEX\": false,\n    \"DisableTCP\": false,\n    \"DisableUPNP\": false,\n    \"DisableUTP\": false,\n    \"DisableUpload\": false,\n    \"DownloadRateLimit\": 0,\n    \"EnableBonjour\": true,\n    \"EnableDLNA\": false,\n    \"EnableDebug\": false,\n    \"EnableIPv6\": false,\n    \"EnableLPD\": true,\n    \"EnableRutorSearch\": false,\n    \"EnableTorznabSearch\": false,\n    \"ForceEncrypt\": false,\n    \"FriendlyName\": \"\",\n    \"LPDIPv6\": false,\n    \"MergeAllM3U\": false,\n    \"PeersListenPort\": 0,\n    \"PreloadCache\": 50,\n    \"ReaderReadAHead\": 95,\n    \"RemoveCacheOnDrop\": false,\n    \"ResponsiveMode\": true,\n    \"RetrackersMode\": 1,\n    \"ShowFSActiveTorr\": true,\n    \"SslCert\": \"\",\n    \"SslKey\": \"\",\n    \"SslPort\": 0,\n    \"StoreSettingsInJson\": true,\n    \"StoreViewedInJson\": false,\n    \"TMDBSettings\": {\n      \"APIKey\": \"\",\n      \"APIURL\": \"https://api.themoviedb.org\",\n      \"ImageURL\": \"https://image.tmdb.org\",\n      \"ImageURLRu\": \"https://imagetmdb.com\"\n    },\n    \"TorrentDisconnectTimeout\": 30,\n    \"TorrentsSavePath\": \"\",\n    \"TorznabUrls\": null,\n    \"TrackTimecode\": false,\n    \"TrackersListURL\": \"\",\n    \"UploadRateLimit\": 0,\n    \"UseDisk\": false\n  }\n}"
+ },
+ {
+  "name": "gst unknown",
+  "args": [],
+  "files": {},
+  "exchanges": [
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/remove",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/remove?hash=x",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/remove?id=x",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": "404 page not found"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/y",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": "404 page not found"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/heartbeat",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x.tv/heartbeat",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 0"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/probe",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 400,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/master.m3u8",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 502,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 20",
+      "Content-Type: text/plain; charset=utf-8",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": "bad gstreamer source"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x.tv/master.m3u8?index=1",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 502,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 20",
+      "Content-Type: text/plain; charset=utf-8",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": "bad gstreamer source"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/video.m3u8",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/init.mp4",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/seg",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 301,
+     "headers": [
+      "Content-Length: 46",
+      "Content-Type: text/html; charset=utf-8",
+      "Location: /gst/x/seg/"
+     ],
+     "body": "<a href=\"/gst/x/seg/\">Moved Permanently</a>.\n\n"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/seg/",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/seg/1.m4s",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/seg/a",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/subs",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 301,
+     "headers": [
+      "Content-Length: 47",
+      "Content-Type: text/html; charset=utf-8",
+      "Location: /gst/x/subs/"
+     ],
+     "body": "<a href=\"/gst/x/subs/\">Moved Permanently</a>.\n\n"
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/subs/",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/subs/1.m3u8",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "GET",
+    "path": "/gst/x/subs/1/1.vtt",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Cache-Control: no-store, no-cache, must-revalidate, max-age=0",
+      "Content-Length: 0",
+      "Expires: 0",
+      "Pragma: no-cache"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "HEAD",
+    "path": "/gst/echo",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "HEAD",
+    "path": "/gst/settings",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "HEAD",
+    "path": "/gst/x/probe",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "HEAD",
+    "path": "/gst/x/seg/1.m4s",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "HEAD",
+    "path": "/gst/x/seg/",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": ""
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/echo",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": "404 page not found"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/x/heartbeat",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": "404 page not found"
+    }
+   },
+   {
+    "port": "http",
+    "method": "POST",
+    "path": "/gst/remove?hash=x",
+    "headers": {},
+    "body": "",
+    "answer": {
+     "status": 404,
+     "headers": [
+      "Content-Length: 18",
+      "Content-Type: text/plain"
+     ],
+     "body": "404 page not found"
+    }
+   }
+  ],
+  "settings.json": "{\n  \"BitTorr\": {\n    \"CacheSize\": 67108864,\n    \"ConnectionsLimit\": 25,\n    \"DefaultTrackers\": \"http://retracker.local/announce\\nhttp://bt4.t-ru.org/ann?magnet\\nhttp://retracker.mgts.by:80/announce\\nhttp://tracker.city9x.com:2710/announce\\nhttp://tracker.electro-torrent.pl:80/announce\\nhttp://tracker.internetwarriors.net:1337/announce\\nhttp://tracker2.itzmx.com:6961/announce\\nudp://opentor.org:2710\\nudp://public.popcorn-tracker.org:6969/announce\\nudp://tracker.opentrackr.org:1337/announce\\nhttp://bt.svao-ix.ru/announce\\nudp://explodie.org:6969/announce\\nwss://tracker.btorrent.xyz\\nwss://tracker.openwebtorrent.com\",\n    \"DisableDHT\": false,\n    \"DisablePEX\": false,\n    \"DisableTCP\": false,\n    \"DisableUPNP\": false,\n    \"DisableUTP\": false,\n    \"DisableUpload\": false,\n    \"DownloadRateLimit\": 0,\n    \"EnableBonjour\": true,\n    \"EnableDLNA\": false,\n    \"EnableDebug\": false,\n    \"EnableIPv6\": false,\n    \"EnableLPD\": true,\n    \"EnableRutorSearch\": false,\n    \"EnableTorznabSearch\": false,\n    \"ForceEncrypt\": false,\n    \"FriendlyName\": \"\",\n    \"LPDIPv6\": false,\n    \"MergeAllM3U\": false,\n    \"PeersListenPort\": 0,\n    \"PreloadCache\": 50,\n    \"ReaderReadAHead\": 95,\n    \"RemoveCacheOnDrop\": false,\n    \"ResponsiveMode\": true,\n    \"RetrackersMode\": 1,\n    \"ShowFSActiveTorr\": true,\n    \"SslCert\": \"\",\n    \"SslKey\": \"\",\n    \"SslPort\": 0,\n    \"StoreSettingsInJson\": true,\n    \"StoreViewedInJson\": false,\n    \"TMDBSettings\": {\n      \"APIKey\": \"\",\n      \"APIURL\": \"https://api.themoviedb.org\",\n      \"ImageURL\": \"https://image.tmdb.org\",\n      \"ImageURLRu\": \"https://imagetmdb.com\"\n    },\n    \"TorrentDisconnectTimeout\": 30,\n    \"TorrentsSavePath\": \"\",\n    \"TorznabUrls\": null,\n    \"TrackTimecode\": false,\n    \"TrackersListURL\": \"\",\n    \"UploadRateLimit\": 0,\n    \"UseDisk\": false\n  }\n}"
+ }
+]

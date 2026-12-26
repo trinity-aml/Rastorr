@@ -1,0 +1,38 @@
+# Patched crates
+
+All are version 0.10.1 from crates.io (Apache-2.0, <https://github.com/DanglingPointer/mtorrent>).
+
+## mtorrent-utils
+
+In `src/benc.rs` lists and dictionaries nested deeper than `MAX_DEPTH` are rejected.
+Without the limit a packet of a few hundred bytes from any peer, DHT node or tracker overflows the
+stack and aborts the server: <https://github.com/DanglingPointer/mtorrent/issues/61>.
+
+`tests/nesting.rs` checks this. The change can go once a release of mtorrent has a limit of its own.
+
+In `src/net.rs` the crate compiles for FreeBSD: sockets cannot be bound to an interface there.
+
+## mtorrent-base
+
+One change in `src/trackers/http.rs`, for the same reason: requests to trackers are not bound to an
+interface on FreeBSD, where reqwest cannot do it.
+
+## mtorrent-dht
+
+The original works only over IPv4. Changes:
+
+- IPv6 ([BEP 32](https://www.bittorrent.org/beps/bep_0032.html)): `nodes6`, peers with IPv6
+  addresses and `want`, in queries and in answers. A `Processor` serves one version of IP, that of
+  `own_ip`; its state is saved in `.mtorrent_dht6` for IPv6.
+- `Processor::introduce` links the IPv4 and the IPv6 node: each passes on the nodes of the other
+  version it hears of. Hardly any well-known node answers over IPv6, so most are found this way.
+- The ID fits the public address, if that is known ([BEP 42](https://www.bittorrent.org/beps/bep_0042.html)).
+- Bootstrapping looks up names without blocking the thread, lets searches start 2 s after the first
+  node has answered instead of waiting for 200 nodes or 10 s, and is repeated while no nodes are
+  known, e.g. if the server starts before the network is up.
+
+`tests/dht.rs` checks nodes of both versions together. The unit tests of the crate need a copy
+outside this project, with `mtorrent-utils` next to it:
+
+    printf '\n[workspace]\n[patch.crates-io]\nmtorrent-utils = { path = "../mtorrent-utils" }\n' >> Cargo.toml
+    cargo test

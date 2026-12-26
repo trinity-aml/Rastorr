@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><title>Jackett</title>
+<item><title>REQUEST</title><link>http://h/dl?a=1&amp;b=2</link><size>1500000000</size><description><![CDATA[<b>x</b>]]></description>
+<pubDate>Wed, 03 Jan 2024 10:00:00 +0300</pubDate><jackettindexer id="x">Rutracker</jackettindexer><prowlarrindexer>P</prowlarrindexer>
+<torznab:attr name="seeders" value="12"/><torznab:attr name="peers" value="x"></torznab:attr>
+<torznab:attr name="magneturl" value="magnet:?xt=urn:btih:ABC&amp;dn=x+y"/></item>
+<item><title>Tom &amp; <![CDATA[<Jerry>]]> &#1058;</title><enclosure url="magnet:?dn=y&amp;xt=urn:btih:DEF" length="1048575" type="x"/><size>5</size>
+<pubDate>Mon, 03 Jan 2024 10:00:00 GMT</pubDate><prowlarrindexer>P</prowlarrindexer></item>
+</channel></rss>

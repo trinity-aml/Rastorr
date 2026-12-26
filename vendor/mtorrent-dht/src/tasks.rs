@@ -1,0 +1,300 @@
+use super::error::Error;
+use super::msgs::*;
+use super::queries::QueryClient;
+use super::u160::U160;
+use crate::kademlia::Node;
+use local_async_utils::prelude::*;
+use mtorrent_utils::fifo_set::BoundedFifoSet;
+use mtorrent_utils::task_scope::TaskScope;
+use mtorrent_utils::{info_stopwatch, net};
+use rand::RngExt;
+use std::cell::OnceCell;
+use std::net::SocketAddr;
+use std::rc::Rc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::time::Instant;
+use tokio::{select, time};
+
+const PING_INTERVAL: Duration = min!(1);
+const PING_JITTER: Duration = sec!(5);
+const GET_PEERS_INTERVAL: Duration = sec!(30);
+
+macro_rules! is_port_valid {
+    ($addr:expr) => {
+        $addr.port() >= 1024
+    };
+}
+
+fn validate_discovered_node(discovered: &Node, source: &Node, ctx: &Ctx) -> bool {
+    net::is_allowed_remote_ip(discovered.addr.ip())
+        && is_port_valid!(discovered.addr)
+        && discovered.addr != source.addr
+        && discovered.id != source.id
+        && discovered.id != ctx.local_id
+}
+
+// --------------------
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, Clone)]
+pub enum NodeEvent {
+    Discovered(Node),
+    Connected(Node),
+    Disconnected(Node),
+    /// The DHT node of the other address family doesn't know any nodes
+    SiblingIsAlone,
+}
+
+pub struct Ctx {
+    pub client: QueryClient,
+    pub event_reporter: mpsc::Sender<NodeEvent>,
+    pub local_id: U160,
+    /// Whether the socket is an IPv6 one
+    pub is_ipv6: bool,
+    /// Takes nodes of the other address family, if there is a DHT node for it
+    pub sibling: OnceCell<mpsc::Sender<NodeEvent>>,
+}
+
+impl Ctx {
+    /// Whether the address can be reached with the socket of this DHT node.
+    pub fn is_reachable(&self, addr: &SocketAddr) -> bool {
+        match addr {
+            SocketAddr::V4(_) => !self.is_ipv6,
+            SocketAddr::V6(addr) => self.is_ipv6 && addr.ip().to_ipv4_mapped().is_none(),
+        }
+    }
+}
+
+pub async fn probe_node(addr: SocketAddr, ctx: Rc<Ctx>) -> Result<()> {
+    let response = ctx
+        .client
+        .find_node(
+            addr,
+            FindNodeArgs {
+                id: ctx.local_id,
+                target: ctx.local_id,
+                want: match ctx.sibling.get() {
+                    Some(_) => Want::BOTH,
+                    None => Want::default(),
+                },
+            },
+        )
+        .await?;
+
+    let source = Node {
+        id: response.id,
+        addr,
+    };
+
+    for (node_id, node_addr) in response.nodes {
+        let discovered = Node {
+            id: node_id,
+            addr: node_addr,
+        };
+        if !validate_discovered_node(&discovered, &source, &ctx) {
+            continue;
+        }
+        if ctx.is_reachable(&discovered.addr) {
+            ctx.event_reporter.send(NodeEvent::Discovered(discovered)).await?;
+        } else if let Some(sibling) = ctx.sibling.get()
+            && discovered.addr.is_ipv6() != ctx.is_ipv6
+        {
+            // it can do without some of them, so don't wait
+            _ = sibling.try_send(NodeEvent::Discovered(discovered));
+        }
+    }
+
+    ctx.event_reporter
+        .send(NodeEvent::Connected(Node {
+            id: response.id,
+            addr,
+        }))
+        .await?;
+    Ok(())
+}
+
+pub async fn keep_alive_node(node: Node, ctx: Rc<Ctx>) -> Result<()> {
+    loop {
+        let response = match ctx.client.ping(node.addr, PingArgs { id: ctx.local_id }).await {
+            Ok(response) => response,
+            Err(e) => {
+                ctx.event_reporter.send(NodeEvent::Disconnected(node)).await?;
+                return Err(e);
+            }
+        };
+
+        if response.id != node.id {
+            log::warn!("Node at {} changed ID, disconnecting", node.addr);
+            ctx.event_reporter.send(NodeEvent::Disconnected(node)).await?;
+            return Ok(());
+        }
+
+        // sleep until next ping time (with some jitter to avoid bursts)
+        let min_sleep = PING_INTERVAL - PING_JITTER;
+        let max_sleep = PING_INTERVAL + PING_JITTER;
+        time::sleep(rand::rng().random_range(min_sleep..=max_sleep)).await;
+    }
+}
+
+async fn query_node_for_peers(
+    node: Node,
+    target: U160,
+    local_peer_port: u16,
+    ctx: Rc<Ctx>,
+    node_reporter: mpsc::Sender<Node>,
+    peer_reporter: mpsc::Sender<SocketAddr>,
+) -> Result<()> {
+    while !node_reporter.is_closed() && !peer_reporter.is_closed() {
+        let get_peers_response = ctx
+            .client
+            .get_peers(
+                node.addr,
+                GetPeersArgs {
+                    id: ctx.local_id,
+                    info_hash: target,
+                    want: Want::default(),
+                },
+            )
+            .await?;
+
+        if get_peers_response.nodes.is_empty() && get_peers_response.peers.is_empty() {
+            // node is useless
+            return Ok(());
+        }
+
+        log::trace!(
+            "search produced {} nodes and {} peers",
+            get_peers_response.nodes.len(),
+            get_peers_response.peers.len()
+        );
+        let repeat_at = Instant::now() + GET_PEERS_INTERVAL;
+
+        // report discovered nodes if any
+        for (id, addr) in get_peers_response.nodes {
+            let discovered = Node { id, addr };
+            if ctx.is_reachable(&addr) && validate_discovered_node(&discovered, &node, &ctx) {
+                node_reporter.send(discovered).await?;
+            }
+        }
+
+        if get_peers_response.peers.is_empty() {
+            // no need to repeat the query later
+            break;
+        }
+
+        // report discovered peers
+        for mut peer_addr in get_peers_response.peers {
+            if !is_port_valid!(peer_addr) {
+                continue;
+            }
+            if !net::is_allowed_remote_ip(peer_addr.ip()) || peer_addr.ip().is_loopback() {
+                peer_addr.set_ip(node.addr.ip());
+            }
+            peer_reporter.send(peer_addr).await?;
+        }
+
+        // announce if possible
+        if let Some(token) = get_peers_response.token {
+            ctx.client
+                .announce_peer(
+                    node.addr,
+                    AnnouncePeerArgs {
+                        id: ctx.local_id,
+                        info_hash: target,
+                        port: Some(local_peer_port),
+                        token,
+                    },
+                )
+                .await?;
+        }
+
+        time::sleep_until(repeat_at).await;
+    }
+
+    // try insert this node in the routing table
+    ctx.event_reporter.send(NodeEvent::Discovered(node)).await?;
+    Ok(())
+}
+
+// --------------------
+
+pub struct SearchTaskData {
+    pub target: U160,
+    pub local_peer_port: u16,
+    pub ctx: Rc<Ctx>,
+    pub cmd_result_sender: mpsc::Sender<SocketAddr>,
+    pub peer_sender: local_unbounded::Sender<(SocketAddr, U160)>,
+}
+
+pub async fn run_search(
+    data: SearchTaskData,
+    initial_nodes: impl ExactSizeIterator<Item = Node>,
+) -> Result<()> {
+    assert_ne!(initial_nodes.len(), 0, "can't start DHT search without initial nodes");
+    let _sw = info_stopwatch!("Search for peers with target {}", data.target);
+
+    let mut subtasks = TaskScope::new();
+
+    let (peer_sender, mut peer_receiver) = mpsc::channel(1);
+    let (node_sender, mut node_receiver) = mpsc::channel(1);
+
+    // using BoundedFifoSet to store discovered nodes and peers to avoid OOM in case of
+    // a malicious node spamming us with junk data
+    let mut discovered_peers = BoundedFifoSet::new(1024);
+    let mut queried_nodes = BoundedFifoSet::new(128 * 1024);
+    queried_nodes.extend(initial_nodes);
+
+    for node in &queried_nodes {
+        subtasks.spawn_local(query_node_for_peers(
+            node.clone(),
+            data.target,
+            data.local_peer_port,
+            data.ctx.clone(),
+            node_sender.clone(),
+            peer_sender.clone(),
+        ));
+    }
+
+    loop {
+        select! {
+            biased;
+            _ = data.cmd_result_sender.closed() => {
+                // this search has been terminated. Stop all subtasks and try insert nodes in the routing table
+                subtasks.abort_all();
+                log::info!(
+                    "Search for peers with target {} queried {} nodes and discovered {} peers",
+                    data.target,
+                    queried_nodes.len(),
+                    discovered_peers.len()
+                );
+                for node in queried_nodes {
+                    data.ctx.event_reporter.send(NodeEvent::Discovered(node)).await?;
+                }
+                break;
+            }
+            Some(peer_addr) = peer_receiver.recv() => {
+                if discovered_peers.insert_or_replace(peer_addr) {
+                    log::debug!("Discovered new peer {peer_addr} for target {}", data.target);
+                    data.peer_sender.send((peer_addr, data.target))?; // fails only if DHT is shutting down
+                    _ = data.cmd_result_sender.send(peer_addr).await;
+                }
+            }
+            Some(node) = node_receiver.recv() => {
+                if queried_nodes.insert_or_replace(node.clone()) {
+                    subtasks.spawn_local(query_node_for_peers(
+                        node,
+                        data.target,
+                        data.local_peer_port,
+                        data.ctx.clone(),
+                        node_sender.clone(),
+                        peer_sender.clone(),
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}

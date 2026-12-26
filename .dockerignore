@@ -1,0 +1,13 @@
+# Only what the Dockerfile copies
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!docker-entrypoint.sh
+!src
+!vendor
+!web
+web/node_modules
+web/build
+web/dist
+web/.env_example

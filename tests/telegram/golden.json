@@ -1,0 +1,6540 @@
+[
+ {
+  "name": "admin",
+  "config": {
+   "WhiteIds": [
+    5
+   ],
+   "BlackIds": null
+  },
+  "settings": {
+   "CacheSize": 67108864,
+   "ReaderReadAHead": 95,
+   "PreloadCache": 50,
+   "UseDisk": true,
+   "TorrentsSavePath": "DIR/cache",
+   "ConnectionsLimit": 25,
+   "TorrentDisconnectTimeout": 30,
+   "DisableUPNP": true,
+   "DisableDHT": true,
+   "RetrackersMode": 0,
+   "StoreSettingsInJson": true,
+   "ResponsiveMode": true,
+   "EnableTorznabSearch": true,
+   "FriendlyName": "TV & more",
+   "TorznabUrls": [
+    {
+     "Host": "http://127.0.0.1:INDEXER_PORT/ok",
+     "Key": "k",
+     "Name": "Two"
+    }
+   ]
+  },
+  "torrent": "d8:announce22:http://127.0.0.1:1/ann4:infod5:filesld6:lengthi197608e4:pathl15:Show.S01E10.mkveed6:lengthi130072e4:pathl14:Show.S01E2.mkveed6:lengthi30000e4:pathl18:Show.S01E2.rus.srteed6:lengthi101072e4:pathl14:Ð¢ÐµÑÑ &.zzzeee4:name4:Show12:piece lengthi65536e6:pieces140:>jÏß\u001dÿí!\u001aæ[bµ'x2=¸øY\u0015«­KÙ,¸úê¨e\tÖj\u0005´©ºÁ³!ýãÎ°ìu²\u0015Ô½ôIÂmÞ\\¸hd3úg·üíQ®®­©5Ë©Ö¦W`å\u001cª×\u001bi\fáDÍ ^ãõ\u0019uKX\u0017\u001c©\rEÏÄ\nq¨HôR.\u0013YÞ\u0017(ÞEee",
+  "steps": [
+   {
+    "name": "start",
+    "requests": [
+     {
+      "method": "getMe"
+     },
+     {
+      "method": "setMyCommands",
+      "commands": [
+       {
+        "command": "help",
+        "description": "Help and user ID"
+       },
+       {
+        "command": "start",
+        "description": "Start bot"
+       },
+       {
+        "command": "list",
+        "description": "List torrents"
+       },
+       {
+        "command": "add",
+        "description": "Add torrent"
+       },
+       {
+        "command": "search",
+        "description": "Search all (RuTor+Torznab)"
+       },
+       {
+        "command": "rutor",
+        "description": "Search RuTor"
+       },
+       {
+        "command": "torznab",
+        "description": "Search Torznab"
+       },
+       {
+        "command": "remove",
+        "description": "Remove torrent"
+       },
+       {
+        "command": "status",
+        "description": "Torrent status"
+       },
+       {
+        "command": "link",
+        "description": "Stream link"
+       },
+       {
+        "command": "m3u",
+        "description": "M3U playlist"
+       },
+       {
+        "command": "preload",
+        "description": "Preload file"
+       },
+       {
+        "command": "queue",
+        "description": "Upload queue status"
+       },
+       {
+        "command": "server",
+        "description": "Server info"
+       },
+       {
+        "command": "stats",
+        "description": "Summary statistics"
+       },
+       {
+        "command": "stat",
+        "description": "Detailed status"
+       },
+       {
+        "command": "snake",
+        "description": "Cache visualization"
+       },
+       {
+        "command": "clear",
+        "description": "Remove all torrents"
+       },
+       {
+        "command": "hash",
+        "description": "Show hashes"
+       },
+       {
+        "command": "export",
+        "description": "Export torrents"
+       },
+       {
+        "command": "import",
+        "description": "Import torrents"
+       },
+       {
+        "command": "categories",
+        "description": "List categories"
+       },
+       {
+        "command": "lang",
+        "description": "Set language RU|EN"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "empty list",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/list"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "nothing to delete",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/clear"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "nothing to show",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/stats"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "no hashes",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/hash"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "nothing saved",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/db"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 База торрентов пуста"
+     }
+    ]
+   },
+   {
+    "name": "nothing to export",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/export"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "no categories",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/categories"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "no states",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/status"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Нет торрентов"
+     }
+    ]
+   },
+   {
+    "name": "nothing to offer",
+    "update": {
+     "inline_query": {
+      "id": "i1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "query": "",
+      "offset": ""
+     }
+    },
+    "requests": [
+     {
+      "method": "answerInlineQuery",
+      "inline_query_id": "i1",
+      "results": [
+       {
+        "id": "0",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "📭 Нет торрентов",
+        "description": "ℹ️ Вставьте магнет/хэш/torrs:// чтоб добавить торрент"
+       }
+      ],
+      "cache_time": 60,
+      "is_personal": true
+     }
+    ]
+   },
+   {
+    "name": "help",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/start"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🤖 <b>Бот для управления TorrServer</b>\n\n📋 <b>Основные</b>\n  • /help — Эта справка\n  • /list [compact] - Список (compact — меньше кнопок)\n  • /clear - Удалить все торренты\n  • /add &lt;ссылка&gt; - Добавить торрент\n  • /hash [N] - Показать hash торрентов\n  • /stats, /stat — /stats - Сводная статистика, /stat - Детальный статус\n\n🎛 <b>Управление</b> (hash или номер из /list)\n  • /remove, /drop, /set, /status, /cache, /queue\n  • /link, /play, /m3u, /m3uall\n\n🔍 <b>Поиск</b> (с кнопкой Добавить)\n  • /search, /rutor, /torznab\n\n📦 <b>Экспорт / Импорт</b>\n  • /export - Экспорт магнет-ссылок\n  • /import &lt;текст&gt; - Импорт из списка\n\n📁 <b>Категории</b>\n  • /categories - Категории торрентов\n\n🖥 <b>Сервер</b>\n  • /server - Информация о сервере\n  • /echo - Версия\n  • /db - Торренты в БД\n\n⚙️ <b>Прочее</b>\n  • /viewed, /ffp, /speedtest, /preload, /snake\n  • /lang RU|EN - Язык\n  • /shutdown, /settings, /preset - Админ\n\n👤 Ваш id: <code>5</code> • ann, Ann, B<c"
+     }
+    ]
+   },
+   {
+    "name": "help as text",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "help"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🤖 <b>Бот для управления TorrServer</b>\n\n📋 <b>Основные</b>\n  • /help — Эта справка\n  • /list [compact] - Список (compact — меньше кнопок)\n  • /clear - Удалить все торренты\n  • /add &lt;ссылка&gt; - Добавить торрент\n  • /hash [N] - Показать hash торрентов\n  • /stats, /stat — /stats - Сводная статистика, /stat - Детальный статус\n\n🎛 <b>Управление</b> (hash или номер из /list)\n  • /remove, /drop, /set, /status, /cache, /queue\n  • /link, /play, /m3u, /m3uall\n\n🔍 <b>Поиск</b> (с кнопкой Добавить)\n  • /search, /rutor, /torznab\n\n📦 <b>Экспорт / Импорт</b>\n  • /export - Экспорт магнет-ссылок\n  • /import &lt;текст&gt; - Импорт из списка\n\n📁 <b>Категории</b>\n  • /categories - Категории торрентов\n\n🖥 <b>Сервер</b>\n  • /server - Информация о сервере\n  • /echo - Версия\n  • /db - Торренты в БД\n\n⚙️ <b>Прочее</b>\n  • /viewed, /ffp, /speedtest, /preload, /snake\n  • /lang RU|EN - Язык\n  • /shutdown, /settings, /preset - Админ\n\n👤 Ваш id: <code>5</code> • ann, Ann, B<c"
+     }
+    ]
+   },
+   {
+    "name": "unknown user",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat": {
+       "id": 6,
+       "type": "private"
+      },
+      "text": "/list"
+     }
+    },
+    "requests": []
+   },
+   {
+    "name": "unknown command",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/what"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Вставьте магнет/хэш/torrs:// чтоб добавить торрент"
+     }
+    ]
+   },
+   {
+    "name": "unknown text",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "hello"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Вставьте магнет/хэш/torrs:// чтоб добавить торрент"
+     }
+    ]
+   },
+   {
+    "name": "command for another bot",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/list@other_bot"
+     }
+    },
+    "requests": []
+   },
+   {
+    "name": "command for this bot",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/echo@Test_Bot"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🔄 TorrServer MatriX.153"
+     }
+    ]
+   },
+   {
+    "name": "command in a topic",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": -100,
+       "type": "supergroup"
+      },
+      "text": "/echo",
+      "message_thread_id": 3,
+      "is_topic_message": true
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": -100,
+      "message_thread_id": 3,
+      "parse_mode": "HTML",
+      "text": "🔄 TorrServer MatriX.153"
+     }
+    ]
+   },
+   {
+    "name": "command in a group",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": -100,
+       "type": "supergroup"
+      },
+      "text": "/echo",
+      "message_thread_id": 3
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": -100,
+      "message_thread_id": 3,
+      "parse_mode": "HTML",
+      "text": "🔄 TorrServer MatriX.153"
+     }
+    ]
+   },
+   {
+    "name": "language",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/lang"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🌐 Текущий язык: Русский\n/lang EN — switch to English"
+     }
+    ]
+   },
+   {
+    "name": "wrong language",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/lang de"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Использование: /lang RU | /lang EN"
+     }
+    ]
+   },
+   {
+    "name": "to english",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/lang en"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🌐 Language set: English"
+     }
+    ]
+   },
+   {
+    "name": "language again",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/lang"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🌐 Current language: English\n/lang RU — switch to Russian"
+     }
+    ]
+   },
+   {
+    "name": "add nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/add"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /add &lt;magnet|hash|torrs://|url&gt;\nPaste torrent link"
+     }
+    ]
+   },
+   {
+    "name": "import nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/import"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /import &lt;text with magnet/hash/torrs&gt;\nPaste multiple links separated by space or newline"
+     }
+    ]
+   },
+   {
+    "name": "import text",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/import nothing here"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ No links found. Paste magnet, hash or torrs://"
+     }
+    ]
+   },
+   {
+    "name": "add a file",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "",
+      "document": {
+       "file_id": "f1",
+       "file_unique_id": "u",
+       "file_name": "Show.torrent",
+       "mime_type": "application/x-bittorrent"
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "getFile",
+      "file_id": "f1"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⏳ Connecting to torrent..."
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 2600,
+      "parse_mode": "HTML",
+      "text": "⏳ Getting metadata..."
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 2600,
+      "parse_mode": "HTML",
+      "text": "✅ Torrent added:\n<code>Show.torrent</code>"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Files",
+          "callback_data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Delete",
+          "callback_data": "\fdelete|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Status",
+          "callback_data": "\ffstatus|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "M3U",
+          "callback_data": "\ffm3u|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Link",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Drop",
+          "callback_data": "\ffdrop|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffrefresh|0|0"
+         }
+        ]
+       ]
+      },
+      "text": "📄 Page 1/1"
+     }
+    ]
+   },
+   {
+    "name": "list",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/list"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Files",
+          "callback_data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Delete",
+          "callback_data": "\fdelete|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Status",
+          "callback_data": "\ffstatus|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "M3U",
+          "callback_data": "\ffm3u|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Link",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Drop",
+          "callback_data": "\ffdrop|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffrefresh|0|0"
+         }
+        ]
+       ]
+      },
+      "text": "📄 Page 1/1"
+     }
+    ]
+   },
+   {
+    "name": "compact list",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/list compact"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Files",
+          "callback_data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Status",
+          "callback_data": "\ffstatus|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Delete",
+          "callback_data": "\fdelete|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffrefresh|0|1"
+         }
+        ]
+       ]
+      },
+      "text": "📄 Page 1/1"
+     }
+    ]
+   },
+   {
+    "name": "turn the list",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fflist|0|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Files",
+          "callback_data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Delete",
+          "callback_data": "\fdelete|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Status",
+          "callback_data": "\ffstatus|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "M3U",
+          "callback_data": "\ffm3u|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Link",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "Drop",
+          "callback_data": "\ffdrop|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffrefresh|0|0"
+         }
+        ]
+       ]
+      },
+      "text": "📄 Page 1/1"
+     }
+    ]
+   },
+   {
+    "name": "files",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⏳ Connecting to torrent..."
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 3000
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "#1: 127 KiB — Show.S01E2.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|1"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=1&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|1"
+         }
+        ],
+        [
+         {
+          "text": "#2: 29 KiB — Show.S01E2.rus.srt",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|2"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.rus.srt?link=28396299131f8250d7d48f7b971a840b658da769&index=2&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|2"
+         }
+        ],
+        [
+         {
+          "text": "#3: 193 KiB — Show.S01E10.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|3"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E10.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=3&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|3"
+         }
+        ],
+        [
+         {
+          "text": "#4: 99 KiB — Тест &.zzz",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|4"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Тест &.zzz?link=28396299131f8250d7d48f7b971a840b658da769&index=4&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|4"
+         }
+        ],
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffifresh|0|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Download all files",
+          "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "📁 <b>Show</b> <i>448 KiB</i>\n\n<code>28396299131f8250d7d48f7b971a840b658da769</code>\n\nTo download multiple files, reply with range, e.g. 2-12\n\nDownload all files? Total: 4"
+     }
+    ]
+   },
+   {
+    "name": "files of nothing",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffiles|18b51b5fb4c93a24861820fefc1d6b274fa849b9"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⏳ Connecting to torrent..."
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 3100,
+      "parse_mode": "HTML",
+      "text": "❌ Torrent not found:\n<code>18b51b5fb4c93a24861820fefc1d6b274fa849b9</code>"
+     }
+    ]
+   },
+   {
+    "name": "update files",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffifresh|0|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "🔄"
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "#1: 127 KiB — Show.S01E2.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|1"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=1&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|1"
+         }
+        ],
+        [
+         {
+          "text": "#2: 29 KiB — Show.S01E2.rus.srt",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|2"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.rus.srt?link=28396299131f8250d7d48f7b971a840b658da769&index=2&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|2"
+         }
+        ],
+        [
+         {
+          "text": "#3: 193 KiB — Show.S01E10.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|3"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E10.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=3&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|3"
+         }
+        ],
+        [
+         {
+          "text": "#4: 99 KiB — Тест &.zzz",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|4"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Тест &.zzz?link=28396299131f8250d7d48f7b971a840b658da769&index=4&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|4"
+         }
+        ],
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffifresh|0|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Download all files",
+          "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "📁 <b>Show</b> <i>448 KiB</i>\n\n<code>28396299131f8250d7d48f7b971a840b658da769</code>\n\nTo download multiple files, reply with range, e.g. 2-12\n\nDownload all files? Total: 4"
+     }
+    ]
+   },
+   {
+    "name": "state",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/status 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffstatusrefresh|28396299131f8250d7d48f7b971a840b658da769"
+         },
+         {
+          "text": "🛑 Stop",
+          "callback_data": "\ffstatusstop|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\nStatus: Torrent working\nSize: 448 KiB | Cache: 448 KiB / 64 MiB · 0 streams\nDownload: 0 bps | Upload: 0 bps\nPeers: 0 active, 0 seeders\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "stop state",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffstatusstop|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 3300,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄 Refresh",
+          "callback_data": "\ffstatusrefresh|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\nStatus: Torrent working\nSize: 448 KiB | Cache: 448 KiB / 64 MiB · 0 streams\nDownload: 0 bps | Upload: 0 bps\nPeers: 0 active, 0 seeders\n<code>28396299131f8250d7d48f7b971a840b658da769</code>\n\n🛑 Auto-refresh stopped"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "🛑"
+     }
+    ]
+   },
+   {
+    "name": "states",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/status"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffstatusallrefresh|0"
+         }
+        ]
+       ]
+      },
+      "text": "<b>Show</b>\nStatus: Torrent working\nSize: 448 KiB | Cache: 448 KiB / 64 MiB · 0 streams\nDownload: 0 bps | Upload: 0 bps\nPeers: 0 active, 0 seeders\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "state of nothing",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffstatus|18b51b5fb4c93a24861820fefc1d6b274fa849b9"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Torrent not found"
+     }
+    ]
+   },
+   {
+    "name": "cache",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/cache 28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "💾 <b>Show</b>\n\nCapacity: 64 MiB\nFilled: 448 KiB\nPieces: 7\nReaders: 0\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "cache of nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/cache 18b51b5fb4c93a24861820fefc1d6b274fa849b9"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Torrent not found:\n<code>18b51b5fb4c93a24861820fefc1d6b274fa849b9</code>"
+     }
+    ]
+   },
+   {
+    "name": "snake without torrent",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/snake"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /snake &lt;hash|number&gt; [cols] [rows]\n\nCache visualization. Position moves along snake.\nDefault: 20×3 (up to 50×15)"
+     }
+    ]
+   },
+   {
+    "name": "server",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/server"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🖥 <b>TorrServer</b>\n\nURL: <code>http://ts.local:8090</code>\nPort: HTTP_PORT\nTorrents: 1\nActive streams: 0\n"
+     }
+    ]
+   },
+   {
+    "name": "statistics",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/stats"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📊 <b>Summary statistics</b>\n\nTorrents: 1\nTotal size: 448 KiB\nLoaded: 448 KiB (100.0%)\nPeers: 0 active, 0 seeders\nStreams: 0\n"
+     }
+    ]
+   },
+   {
+    "name": "hashes",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/hash"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffhashrefresh|0"
+         }
+        ]
+       ]
+      },
+      "text": "🔑 <b>Torrent hashes</b> (1)\n\n1. <code>28396299131f8250d7d48f7b971a840b658da769</code>\n   Show"
+     }
+    ]
+   },
+   {
+    "name": "hash",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/hash 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🔑 <code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "wrong hash",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/hash 2"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Invalid index. Use number from /list"
+     }
+    ]
+   },
+   {
+    "name": "saved",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/db"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffdbrefresh|0"
+         }
+        ]
+       ]
+      },
+      "text": "📁 <b>Torrents in DB</b> (1)\n\n1. <b>Show</b> <i>448 KiB</i>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "export",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/export"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "torrents.txt",
+       "text": "magnet:?xt=urn:btih:28396299131f8250d7d48f7b971a840b658da769&dn=Show"
+      },
+      "file_name": "torrents.txt",
+      "parse_mode": "HTML",
+      "chat_id": 5,
+      "caption": "📁 Magnet links in file"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffexportrefresh|0"
+         }
+        ]
+       ]
+      },
+      "text": "📁 <b>Export torrents</b> (1)\n\n1. Show\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "categories",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/categories"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📁 <b>Categories</b>\n\n• (uncategorized): 1"
+     }
+    ]
+   },
+   {
+    "name": "link",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/link 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🔗 Playback link:\n<code>http://ts.local:8090/play/28396299131f8250d7d48f7b971a840b658da769/1</code>"
+     }
+    ]
+   },
+   {
+    "name": "link to a file",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/play 28396299131f8250d7d48f7b971a840b658da769 2"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🔗 Playback link:\n<code>http://ts.local:8090/play/28396299131f8250d7d48f7b971a840b658da769/2</code>"
+     }
+    ]
+   },
+   {
+    "name": "link without torrent",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/link"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /link &lt;hash|number&gt; [index]\nOr reply to torrent message"
+     }
+    ]
+   },
+   {
+    "name": "link by answer",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/link",
+      "reply_to_message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?",
+       "reply_markup": {
+        "inline_keyboard": [
+         [
+          {
+           "text": "x",
+           "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /link &lt;hash|number&gt; [index]\nOr reply to torrent message"
+     }
+    ]
+   },
+   {
+    "name": "pressed link",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fflink|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "#1",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|1"
+         }
+        ],
+        [
+         {
+          "text": "#2",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|2"
+         }
+        ],
+        [
+         {
+          "text": "#3",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|3"
+         }
+        ],
+        [
+         {
+          "text": "#4",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|4"
+         }
+        ]
+       ]
+      },
+      "text": "🔗 Link:"
+     }
+    ]
+   },
+   {
+    "name": "pressed link to a file",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|2"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "#1",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|1"
+         }
+        ],
+        [
+         {
+          "text": "#2",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|2"
+         }
+        ],
+        [
+         {
+          "text": "#3",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|3"
+         }
+        ],
+        [
+         {
+          "text": "#4",
+          "callback_data": "\fflink|28396299131f8250d7d48f7b971a840b658da769|4"
+         }
+        ]
+       ]
+      },
+      "text": "🔗 Link:"
+     }
+    ]
+   },
+   {
+    "name": "playlist",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/m3u 1 fromlast"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🎵 M3U playlist:\n<code>http://ts.local:8090/playlist?hash=28396299131f8250d7d48f7b971a840b658da769&fromlast=1</code>"
+     }
+    ]
+   },
+   {
+    "name": "playlist of nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/m3u 18b51b5fb4c93a24861820fefc1d6b274fa849b9"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Torrent not found:\n<code>18b51b5fb4c93a24861820fefc1d6b274fa849b9</code>"
+     }
+    ]
+   },
+   {
+    "name": "pressed playlist",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffm3u|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🎵 M3U playlist:\n<code>http://ts.local:8090/playlist?hash=28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "all playlists",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/m3uall"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🎵 All torrents M3U:\n<code>http://ts.local:8090/playlistall/all.m3u</code>"
+     }
+    ]
+   },
+   {
+    "name": "speed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/speedtest 20"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⚡ Download test 20 MB:\n<code>http://ts.local:8090/download/20</code>\n\nDownload the file and measure speed"
+     }
+    ]
+   },
+   {
+    "name": "wrong speed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/speedtest 200"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⚡ Download test 10 MB:\n<code>http://ts.local:8090/download/10</code>\n\nDownload the file and measure speed"
+     }
+    ]
+   },
+   {
+    "name": "rename",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/set 1 New <name>"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Title updated:\n<code>New &lt;name&gt;</code>"
+     }
+    ]
+   },
+   {
+    "name": "rename without name",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/set 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /set &lt;hash|index&gt; &lt;title&gt;\nOr reply to torrent message"
+     }
+    ]
+   },
+   {
+    "name": "rename nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/set 9 x"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Invalid hash. Use 40 chars (a-f, 0-9)"
+     }
+    ]
+   },
+   {
+    "name": "viewed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 No viewed files for this torrent"
+     }
+    ]
+   },
+   {
+    "name": "set viewed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed set 1 2"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Marked: <code>28396299131f8250d7d48f7b971a840b658da769</code> file #2"
+     }
+    ]
+   },
+   {
+    "name": "viewed files",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "<b>📺 Viewed files</b>\n\n<code>28396299131f8250d7d48f7b971a840b658da769</code>\n\n  #2\n"
+     }
+    ]
+   },
+   {
+    "name": "files with a viewed one",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⏳ Connecting to torrent..."
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 6600
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "#1: 127 KiB — Show.S01E2.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|1"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=1&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|1"
+         }
+        ],
+        [
+         {
+          "text": "✓ #2: 29 KiB — Show.S01E2.rus.srt",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|2"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E2.rus.srt?link=28396299131f8250d7d48f7b971a840b658da769&index=2&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|2"
+         }
+        ],
+        [
+         {
+          "text": "#3: 193 KiB — Show.S01E10.mkv",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|3"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Show.S01E10.mkv?link=28396299131f8250d7d48f7b971a840b658da769&index=3&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|3"
+         }
+        ],
+        [
+         {
+          "text": "#4: 99 KiB — Тест &.zzz",
+          "callback_data": "\fupload|28396299131f8250d7d48f7b971a840b658da769|4"
+         },
+         {
+          "text": "Link",
+          "url": "http://ts.local:8090/stream/Тест &.zzz?link=28396299131f8250d7d48f7b971a840b658da769&index=4&play"
+         },
+         {
+          "text": "⏳",
+          "callback_data": "\ffpreload|28396299131f8250d7d48f7b971a840b658da769|4"
+         }
+        ],
+        [
+         {
+          "text": "🔄",
+          "callback_data": "\ffifresh|0|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ],
+        [
+         {
+          "text": "Download all files",
+          "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+         }
+        ]
+       ]
+      },
+      "text": "📁 <b>New &lt;name&gt;</b> <i>448 KiB</i>\n\n<code>28396299131f8250d7d48f7b971a840b658da769</code>\n\nTo download multiple files, reply with range, e.g. 2-12\n\nDownload all files? Total: 4"
+     }
+    ]
+   },
+   {
+    "name": "forget viewed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed rem 1 2"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Unmarked: <code>28396299131f8250d7d48f7b971a840b658da769</code> file #2"
+     }
+    ]
+   },
+   {
+    "name": "forget all viewed",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed rem 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ All marks cleared: <code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "viewed without file",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed set 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /viewed set &lt;hash|index&gt; &lt;file&gt;"
+     }
+    ]
+   },
+   {
+    "name": "viewed without torrent",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/viewed set"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /viewed set &lt;hash|index&gt; [file]"
+     }
+    ]
+   },
+   {
+    "name": "preload nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/preload 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /preload &lt;hash|number&gt; &lt;index&gt;\nOr reply to torrent message"
+     }
+    ]
+   },
+   {
+    "name": "preload a wrong file",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/preload 1 x"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Specify valid file number (integer >= 1)"
+     }
+    ]
+   },
+   {
+    "name": "ffprobe without file",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/ffp 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /ffp &lt;hash|number&gt; &lt;id&gt; [json]\nid — file number. json — raw output"
+     }
+    ]
+   },
+   {
+    "name": "inline list",
+    "update": {
+     "inline_query": {
+      "id": "i1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "query": "list",
+      "offset": ""
+     }
+    },
+    "requests": [
+     {
+      "method": "answerInlineQuery",
+      "inline_query_id": "i1",
+      "results": [
+       {
+        "id": "0",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "▶ New <name>",
+        "message_text": "http://ts.local:8090/play/28396299131f8250d7d48f7b971a840b658da769/1",
+        "url": "http://ts.local:8090/play/28396299131f8250d7d48f7b971a840b658da769/1",
+        "description": "28396299..."
+       },
+       {
+        "id": "1",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "➕ REQUEST",
+        "message_text": "magnet:?xt=urn:btih:ABC&dn=x+y",
+        "description": "1.4 GiB S:12 P:0"
+       },
+       {
+        "id": "2",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "➕ Tom & <Jerry> Т",
+        "message_text": "magnet:?dn=y&xt=urn:btih:DEF",
+        "description": "1024.0 KiB S:0 P:0"
+       }
+      ],
+      "cache_time": 60,
+      "is_personal": true
+     }
+    ]
+   },
+   {
+    "name": "inline search",
+    "update": {
+     "inline_query": {
+      "id": "i1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "query": "ab",
+      "offset": ""
+     }
+    },
+    "requests": [
+     {
+      "method": "answerInlineQuery",
+      "inline_query_id": "i1",
+      "results": [
+       {
+        "id": "0",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "➕ REQUEST",
+        "message_text": "magnet:?xt=urn:btih:ABC&dn=x+y",
+        "description": "1.4 GiB S:12 P:0"
+       },
+       {
+        "id": "1",
+        "type": "article",
+        "parse_mode": "HTML",
+        "title": "➕ Tom & <Jerry> Т",
+        "message_text": "magnet:?dn=y&xt=urn:btih:DEF",
+        "description": "1024.0 KiB S:0 P:0"
+       }
+      ],
+      "cache_time": 60,
+      "is_personal": true
+     }
+    ]
+   },
+   {
+    "name": "search nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/search"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Usage: /search &lt;query&gt;"
+     }
+    ]
+   },
+   {
+    "name": "rutor is off",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/rutor x"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ RuTor search disabled in settings"
+     }
+    ]
+   },
+   {
+    "name": "search",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/torznab ab"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "🔍 Searching..."
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 7800
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "➕ Add",
+          "callback_data": "\ffadd|0"
+         }
+        ]
+       ]
+      },
+      "text": "1. <b>REQUEST</b> (1.4 GiB) S:12 P:0"
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "➕ Add",
+          "callback_data": "\ffadd|1"
+         }
+        ]
+       ]
+      },
+      "text": "2. <b>Tom &amp; &lt;Jerry&gt; Т</b> (1024.0 KiB) S:0 P:0"
+     }
+    ]
+   },
+   {
+    "name": "add a wrong result",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffadd|99"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "ℹ️ Result expired, search again"
+     }
+    ]
+   },
+   {
+    "name": "more of nothing",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffmore|99"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "ℹ️ Result expired, search again"
+     }
+    ]
+   },
+   {
+    "name": "empty queue",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/queue"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 Queue empty"
+     }
+    ]
+   },
+   {
+    "name": "send a file",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⏳ <b>Connecting to torrent</b>\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8200,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Cancel",
+          "callback_data": "\fcancel|1"
+         }
+        ]
+       ]
+      },
+      "text": "Downloading torrent:\n<b>New &lt;name&gt;</b>\n<i>Show.S01E2.mkv</i>\n<b>Hash:</b> <code>28396299131f8250d7d48f7b971a840b658da769</code>\n<b>Speed: </b>1 B/sec\n<b>Remaining: </b>18h12m16s\n<b>Peers: </b>0 · 0/0\n<b>Progress: </b>49.62% 63 KiB / 127 KiB\n<b>Files: </b>1/4"
+     },
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "Show/Show.S01E2.mkv",
+       "length": 130072,
+       "md5": "3e9108272ae8d6266f98f466d99708ec"
+      },
+      "parse_mode": "HTML",
+      "chat_id": 5,
+      "caption": "Show.S01E2.mkv",
+      "file_name": "Show/Show.S01E2.mkv"
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8200,
+      "parse_mode": "HTML",
+      "text": "Downloading torrent:\n<b>New &lt;name&gt;</b>\n<i>Show.S01E2.rus.srt</i>\n<b>Hash:</b> <code>28396299131f8250d7d48f7b971a840b658da769</code>\n\n<b>Files: </b>2/4\n<b>Finishing download, this may take a while</b>"
+     },
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "Show/Show.S01E2.rus.srt",
+       "length": 32768,
+       "md5": "f73b2d95a625b33431c27628cef2ffda"
+      },
+      "chat_id": 5,
+      "caption": "Show.S01E2.rus.srt",
+      "file_name": "Show/Show.S01E2.rus.srt",
+      "parse_mode": "HTML"
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8200,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Cancel",
+          "callback_data": "\fcancel|1"
+         }
+        ]
+       ]
+      },
+      "text": "Downloading torrent:\n<b>New &lt;name&gt;</b>\n<i>Show.S01E10.mkv</i>\n<b>Hash:</b> <code>28396299131f8250d7d48f7b971a840b658da769</code>\n<b>Speed: </b>1 B/sec\n<b>Remaining: </b>54h53m28s\n<b>Peers: </b>0 · 0/0\n<b>Progress: </b>0.00% 0 B / 193 KiB\n<b>Files: </b>3/4"
+     },
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "Show/Show.S01E10.mkv",
+       "length": 229376,
+       "md5": "9d6b93bf6694890c82cfff2b5380aab5"
+      },
+      "caption": "Show.S01E10.mkv",
+      "file_name": "Show/Show.S01E10.mkv",
+      "parse_mode": "HTML",
+      "chat_id": 5
+     },
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8200,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Cancel",
+          "callback_data": "\fcancel|1"
+         }
+        ]
+       ]
+      },
+      "text": "Downloading torrent:\n<b>New &lt;name&gt;</b>\n<i>Тест &amp;.zzz</i>\n<b>Hash:</b> <code>28396299131f8250d7d48f7b971a840b658da769</code>\n<b>Speed: </b>1 B/sec\n<b>Remaining: </b>18h12m16s\n<b>Peers: </b>0 · 0/0\n<b>Progress: </b>35.16% 35 KiB / 99 KiB\n<b>Files: </b>4/4"
+     },
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "Show/Тест &.zzz",
+       "length": 101072,
+       "md5": "e2c876024f9a31b1f5cd73ba33f8df4a"
+      },
+      "parse_mode": "HTML",
+      "chat_id": 5,
+      "caption": "Тест &.zzz",
+      "file_name": "Show/Тест &.zzz"
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8200
+     }
+    ]
+   },
+   {
+    "name": "range",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "2-3",
+      "reply_to_message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?",
+       "reply_markup": {
+        "inline_keyboard": [
+         [
+          {
+           "text": "x",
+           "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    },
+    "requests": []
+   },
+   {
+    "name": "wrong range",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "x",
+      "reply_to_message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?",
+       "reply_markup": {
+        "inline_keyboard": [
+         [
+          {
+           "text": "x",
+           "callback_data": "\ffall|all|28396299131f8250d7d48f7b971a840b658da769"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    },
+    "requests": []
+   },
+   {
+    "name": "range of another list",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "1-2",
+      "reply_to_message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?",
+       "reply_markup": {
+        "inline_keyboard": [
+         [
+          {
+           "text": "x",
+           "callback_data": "\ffiles|28396299131f8250d7d48f7b971a840b658da769"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    },
+    "requests": []
+   },
+   {
+    "name": "cancel nothing",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fcancel|77"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/settings"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔍 Search",
+          "callback_data": "\ffset|page|1a"
+         },
+         {
+          "text": "📺 Network",
+          "callback_data": "\ffset|page|1b"
+         },
+         {
+          "text": "📦 Other",
+          "callback_data": "\ffset|page|1c"
+         }
+        ],
+        [
+         {
+          "text": "📥 Export",
+          "callback_data": "\ffset|export"
+         },
+         {
+          "text": "📊 Cache",
+          "callback_data": "\ffset|page|2"
+         },
+         {
+          "text": "✏️ Paths",
+          "callback_data": "\ffset|page|3"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b>\n\n🔍 Search: RuTor ❌ · Torznab ✅\n📺 Network: DLNA ❌ · Bonjour ✅ · IPv6 ❌ · DHT ❌ · PEX ✅ · TCP ✅ · UTP ✅\n📦 Other: CacheDrop ❌ · UseDisk ✅\n"
+     }
+    ]
+   },
+   {
+    "name": "settings page 1",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "🔍 Search",
+          "callback_data": "\ffset|page|1a"
+         },
+         {
+          "text": "📺 Network",
+          "callback_data": "\ffset|page|1b"
+         },
+         {
+          "text": "📦 Other",
+          "callback_data": "\ffset|page|1c"
+         }
+        ],
+        [
+         {
+          "text": "📥 Export",
+          "callback_data": "\ffset|export"
+         },
+         {
+          "text": "📊 Cache",
+          "callback_data": "\ffset|page|2"
+         },
+         {
+          "text": "✏️ Paths",
+          "callback_data": "\ffset|page|3"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b>\n\n🔍 Search: RuTor ❌ · Torznab ✅\n📺 Network: DLNA ❌ · Bonjour ✅ · IPv6 ❌ · DHT ❌ · PEX ✅ · TCP ✅ · UTP ✅\n📦 Other: CacheDrop ❌ · UseDisk ✅\n"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 1a",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|1a"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "RuTor ❌",
+          "callback_data": "\ffset|rutor|1a"
+         },
+         {
+          "text": "Torznab ✅",
+          "callback_data": "\ffset|torznab|1a"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Search\n\nRuTor ❌ · Torznab ✅"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 1b",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|1b"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "DLNA ❌",
+          "callback_data": "\ffset|dlna|1b"
+         },
+         {
+          "text": "Bonjour ✅",
+          "callback_data": "\ffset|bonjour|1b"
+         },
+         {
+          "text": "IPv6 ❌",
+          "callback_data": "\ffset|ipv6|1b"
+         },
+         {
+          "text": "Upload ✅",
+          "callback_data": "\ffset|upload|1b"
+         }
+        ],
+        [
+         {
+          "text": "DHT ❌",
+          "callback_data": "\ffset|dht|1b"
+         },
+         {
+          "text": "PEX ✅",
+          "callback_data": "\ffset|pex|1b"
+         },
+         {
+          "text": "TCP ✅",
+          "callback_data": "\ffset|tcp|1b"
+         },
+         {
+          "text": "UTP ✅",
+          "callback_data": "\ffset|utp|1b"
+         }
+        ],
+        [
+         {
+          "text": "UPNP ❌",
+          "callback_data": "\ffset|upnp|1b"
+         },
+         {
+          "text": "Encrypt ❌",
+          "callback_data": "\ffset|encrypt|1b"
+         },
+         {
+          "text": "Debug ❌",
+          "callback_data": "\ffset|debug|1b"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Network\n\nDLNA ❌ · Bonjour ✅ · IPv6 ❌ · Upload ✅ · DHT ❌ · PEX ✅\nTCP ✅ · UTP ✅ · UPNP ❌ · Encrypt ❌ · Debug ❌"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 1c",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|1c"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "CacheDrop ❌",
+          "callback_data": "\ffset|cachedrop|1c"
+         },
+         {
+          "text": "Responsive ✅",
+          "callback_data": "\ffset|responsive|1c"
+         }
+        ],
+        [
+         {
+          "text": "UseDisk ✅",
+          "callback_data": "\ffset|usedisk|1c"
+         },
+         {
+          "text": "FSActive ❌",
+          "callback_data": "\ffset|fsactive|1c"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Other\n\nCacheDrop ❌ · Responsive ✅ · UseDisk ✅ · FSActive ❌"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 2",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|2"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "💾 Cache",
+          "callback_data": "\ffset|page|2a"
+         },
+         {
+          "text": "🔌 Connections",
+          "callback_data": "\ffset|page|2b"
+         },
+         {
+          "text": "⬇️ Speed",
+          "callback_data": "\ffset|page|2c"
+         }
+        ],
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         },
+         {
+          "text": "✏️ Paths",
+          "callback_data": "\ffset|page|3"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits\n\n💾 Cache: 64 MB · Preload 50% · ReadAhead 95%\n🔌 Connections: 25 · Port auto · Timeout 30s\n⬇️ Speed: Down ∞ · Up ∞ · Retr off\n"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 2a",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|2a"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|2"
+         }
+        ],
+        [
+         {
+          "text": "💾 64 ✓",
+          "callback_data": "\ffset|cache|64|2a"
+         },
+         {
+          "text": "128",
+          "callback_data": "\ffset|cache|128|2a"
+         },
+         {
+          "text": "256",
+          "callback_data": "\ffset|cache|256|2a"
+         },
+         {
+          "text": "512",
+          "callback_data": "\ffset|cache|512|2a"
+         }
+        ],
+        [
+         {
+          "text": "📥 25%",
+          "callback_data": "\ffset|preload|25|2a"
+         },
+         {
+          "text": "50% ✓",
+          "callback_data": "\ffset|preload|50|2a"
+         },
+         {
+          "text": "75%",
+          "callback_data": "\ffset|preload|75|2a"
+         },
+         {
+          "text": "95%",
+          "callback_data": "\ffset|preload|95|2a"
+         }
+        ],
+        [
+         {
+          "text": "📖 50%",
+          "callback_data": "\ffset|readahead|50|2a"
+         },
+         {
+          "text": "75%",
+          "callback_data": "\ffset|readahead|75|2a"
+         },
+         {
+          "text": "95% ✓",
+          "callback_data": "\ffset|readahead|95|2a"
+         },
+         {
+          "text": "100%",
+          "callback_data": "\ffset|readahead|100|2a"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits · Cache\n\nCache 64 MB · Preload 50% · ReadAhead 95%"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 2b",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|2b"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|2"
+         }
+        ],
+        [
+         {
+          "text": "🔌 25 ✓",
+          "callback_data": "\ffset|conn|25|2b"
+         },
+         {
+          "text": "50",
+          "callback_data": "\ffset|conn|50|2b"
+         },
+         {
+          "text": "100",
+          "callback_data": "\ffset|conn|100|2b"
+         }
+        ],
+        [
+         {
+          "text": "⏱ 15s",
+          "callback_data": "\ffset|timeout|15|2b"
+         },
+         {
+          "text": "30s ✓",
+          "callback_data": "\ffset|timeout|30|2b"
+         },
+         {
+          "text": "60s",
+          "callback_data": "\ffset|timeout|60|2b"
+         },
+         {
+          "text": "120s",
+          "callback_data": "\ffset|timeout|120|2b"
+         }
+        ],
+        [
+         {
+          "text": "🔌 auto ✓",
+          "callback_data": "\ffset|port|0|2b"
+         },
+         {
+          "text": "6881",
+          "callback_data": "\ffset|port|6881|2b"
+         },
+         {
+          "text": "51413",
+          "callback_data": "\ffset|port|51413|2b"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits · Connections\n\nConnections 25 · Port auto · Timeout 30s"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 2c",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|2c"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|2"
+         }
+        ],
+        [
+         {
+          "text": "⬇️ ∞ ✓",
+          "callback_data": "\ffset|down|0|2c"
+         },
+         {
+          "text": "1M",
+          "callback_data": "\ffset|down|1024|2c"
+         },
+         {
+          "text": "5M",
+          "callback_data": "\ffset|down|5120|2c"
+         },
+         {
+          "text": "10M",
+          "callback_data": "\ffset|down|10240|2c"
+         }
+        ],
+        [
+         {
+          "text": "⬆️ ∞ ✓",
+          "callback_data": "\ffset|up|0|2c"
+         },
+         {
+          "text": "1M",
+          "callback_data": "\ffset|up|1024|2c"
+         },
+         {
+          "text": "5M",
+          "callback_data": "\ffset|up|5120|2c"
+         },
+         {
+          "text": "10M",
+          "callback_data": "\ffset|up|10240|2c"
+         }
+        ],
+        [
+         {
+          "text": "🔄 off ✓",
+          "callback_data": "\ffset|retr|0|2c"
+         },
+         {
+          "text": "add",
+          "callback_data": "\ffset|retr|1|2c"
+         },
+         {
+          "text": "rem",
+          "callback_data": "\ffset|retr|2|2c"
+         },
+         {
+          "text": "repl",
+          "callback_data": "\ffset|retr|3|2c"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits · Speed\n\nDown ∞ · Up ∞ · Retrackers off"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 3",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|3"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         },
+         {
+          "text": "📊 Cache",
+          "callback_data": "\ffset|page|2"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ],
+        [
+         {
+          "text": "✏️ FriendlyName (DLNA/Bonjour)",
+          "callback_data": "\ffset|ask|friendlyname"
+         }
+        ],
+        [
+         {
+          "text": "✏️ TorrentsSavePath",
+          "callback_data": "\ffset|ask|torrentssavepath"
+         }
+        ],
+        [
+         {
+          "text": "🔐 SslCert",
+          "callback_data": "\ffset|ask|sslcert"
+         },
+         {
+          "text": "🔑 SslKey",
+          "callback_data": "\ffset|ask|sslkey"
+         }
+        ],
+        [
+         {
+          "text": "🎬 TMDB API Key",
+          "callback_data": "\ffset|ask|tmdbkey"
+         }
+        ],
+        [
+         {
+          "text": "🔍 Test Torznab",
+          "callback_data": "\ffset|ask|torznab_test"
+         },
+         {
+          "text": "➕ Add Torznab",
+          "callback_data": "\ffset|ask|torznab_add"
+         },
+         {
+          "text": "🗑 Clear Torznab",
+          "callback_data": "\ffset|torznab_clear"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Text parameters\n\n📺 DLNA: TV & more · 💾 Path: ***\n🔐 SSL: — · 🔑 TMDB: — · Torznab: 1\n"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "settings page 4",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|4"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         },
+         {
+          "text": "📊 Cache",
+          "callback_data": "\ffset|page|2"
+         },
+         {
+          "text": "✏️ Paths",
+          "callback_data": "\ffset|page|3"
+         }
+        ],
+        [
+         {
+          "text": "📄 json ✓",
+          "callback_data": "\ffset|storage_set|json"
+         },
+         {
+          "text": "bbolt",
+          "callback_data": "\ffset|storage_set|bbolt"
+         }
+        ],
+        [
+         {
+          "text": "📺 json",
+          "callback_data": "\ffset|storage_view|json"
+         },
+         {
+          "text": "bbolt ✓",
+          "callback_data": "\ffset|storage_view|bbolt"
+         }
+        ],
+        [
+         {
+          "text": "🔄 Reset to defaults",
+          "callback_data": "\ffset|reset_confirm"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Storage & TMDB\n\n📄 Settings: json · 📺 Viewed: bbolt\n🔑 TMDB: — · 🖼 URL: https://image.tmd..."
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "switch",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|dlna|1b"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "DLNA ✅",
+          "callback_data": "\ffset|dlna|1b"
+         },
+         {
+          "text": "Bonjour ✅",
+          "callback_data": "\ffset|bonjour|1b"
+         },
+         {
+          "text": "IPv6 ❌",
+          "callback_data": "\ffset|ipv6|1b"
+         },
+         {
+          "text": "Upload ✅",
+          "callback_data": "\ffset|upload|1b"
+         }
+        ],
+        [
+         {
+          "text": "DHT ❌",
+          "callback_data": "\ffset|dht|1b"
+         },
+         {
+          "text": "PEX ✅",
+          "callback_data": "\ffset|pex|1b"
+         },
+         {
+          "text": "TCP ✅",
+          "callback_data": "\ffset|tcp|1b"
+         },
+         {
+          "text": "UTP ✅",
+          "callback_data": "\ffset|utp|1b"
+         }
+        ],
+        [
+         {
+          "text": "UPNP ❌",
+          "callback_data": "\ffset|upnp|1b"
+         },
+         {
+          "text": "Encrypt ❌",
+          "callback_data": "\ffset|encrypt|1b"
+         },
+         {
+          "text": "Debug ❌",
+          "callback_data": "\ffset|debug|1b"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Network\n\nDLNA ✅ · Bonjour ✅ · IPv6 ❌ · Upload ✅ · DHT ❌ · PEX ✅\nTCP ✅ · UTP ✅ · UPNP ❌ · Encrypt ❌ · Debug ❌"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "switch back",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|dlna|1b"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "DLNA ❌",
+          "callback_data": "\ffset|dlna|1b"
+         },
+         {
+          "text": "Bonjour ✅",
+          "callback_data": "\ffset|bonjour|1b"
+         },
+         {
+          "text": "IPv6 ❌",
+          "callback_data": "\ffset|ipv6|1b"
+         },
+         {
+          "text": "Upload ✅",
+          "callback_data": "\ffset|upload|1b"
+         }
+        ],
+        [
+         {
+          "text": "DHT ❌",
+          "callback_data": "\ffset|dht|1b"
+         },
+         {
+          "text": "PEX ✅",
+          "callback_data": "\ffset|pex|1b"
+         },
+         {
+          "text": "TCP ✅",
+          "callback_data": "\ffset|tcp|1b"
+         },
+         {
+          "text": "UTP ✅",
+          "callback_data": "\ffset|utp|1b"
+         }
+        ],
+        [
+         {
+          "text": "UPNP ❌",
+          "callback_data": "\ffset|upnp|1b"
+         },
+         {
+          "text": "Encrypt ❌",
+          "callback_data": "\ffset|encrypt|1b"
+         },
+         {
+          "text": "Debug ❌",
+          "callback_data": "\ffset|debug|1b"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Network\n\nDLNA ❌ · Bonjour ✅ · IPv6 ❌ · Upload ✅ · DHT ❌ · PEX ✅\nTCP ✅ · UTP ✅ · UPNP ❌ · Encrypt ❌ · Debug ❌"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "switch what is inverted",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|pex|1b"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         }
+        ],
+        [
+         {
+          "text": "DLNA ❌",
+          "callback_data": "\ffset|dlna|1b"
+         },
+         {
+          "text": "Bonjour ✅",
+          "callback_data": "\ffset|bonjour|1b"
+         },
+         {
+          "text": "IPv6 ❌",
+          "callback_data": "\ffset|ipv6|1b"
+         },
+         {
+          "text": "Upload ✅",
+          "callback_data": "\ffset|upload|1b"
+         }
+        ],
+        [
+         {
+          "text": "DHT ❌",
+          "callback_data": "\ffset|dht|1b"
+         },
+         {
+          "text": "PEX ❌",
+          "callback_data": "\ffset|pex|1b"
+         },
+         {
+          "text": "TCP ✅",
+          "callback_data": "\ffset|tcp|1b"
+         },
+         {
+          "text": "UTP ✅",
+          "callback_data": "\ffset|utp|1b"
+         }
+        ],
+        [
+         {
+          "text": "UPNP ❌",
+          "callback_data": "\ffset|upnp|1b"
+         },
+         {
+          "text": "Encrypt ❌",
+          "callback_data": "\ffset|encrypt|1b"
+         },
+         {
+          "text": "Debug ❌",
+          "callback_data": "\ffset|debug|1b"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Network\n\nDLNA ❌ · Bonjour ✅ · IPv6 ❌ · Upload ✅ · DHT ❌ · PEX ❌\nTCP ✅ · UTP ✅ · UPNP ❌ · Encrypt ❌ · Debug ❌"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "choose",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|cache|128|2a"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|2"
+         }
+        ],
+        [
+         {
+          "text": "💾 64",
+          "callback_data": "\ffset|cache|64|2a"
+         },
+         {
+          "text": "128 ✓",
+          "callback_data": "\ffset|cache|128|2a"
+         },
+         {
+          "text": "256",
+          "callback_data": "\ffset|cache|256|2a"
+         },
+         {
+          "text": "512",
+          "callback_data": "\ffset|cache|512|2a"
+         }
+        ],
+        [
+         {
+          "text": "📥 25%",
+          "callback_data": "\ffset|preload|25|2a"
+         },
+         {
+          "text": "50% ✓",
+          "callback_data": "\ffset|preload|50|2a"
+         },
+         {
+          "text": "75%",
+          "callback_data": "\ffset|preload|75|2a"
+         },
+         {
+          "text": "95%",
+          "callback_data": "\ffset|preload|95|2a"
+         }
+        ],
+        [
+         {
+          "text": "📖 50%",
+          "callback_data": "\ffset|readahead|50|2a"
+         },
+         {
+          "text": "75%",
+          "callback_data": "\ffset|readahead|75|2a"
+         },
+         {
+          "text": "95% ✓",
+          "callback_data": "\ffset|readahead|95|2a"
+         },
+         {
+          "text": "100%",
+          "callback_data": "\ffset|readahead|100|2a"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits · Cache\n\nCache 128 MB · Preload 50% · ReadAhead 95%"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "choose a rate",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|down|1024|2c"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|2"
+         }
+        ],
+        [
+         {
+          "text": "⬇️ ∞",
+          "callback_data": "\ffset|down|0|2c"
+         },
+         {
+          "text": "1M ✓",
+          "callback_data": "\ffset|down|1024|2c"
+         },
+         {
+          "text": "5M",
+          "callback_data": "\ffset|down|5120|2c"
+         },
+         {
+          "text": "10M",
+          "callback_data": "\ffset|down|10240|2c"
+         }
+        ],
+        [
+         {
+          "text": "⬆️ ∞ ✓",
+          "callback_data": "\ffset|up|0|2c"
+         },
+         {
+          "text": "1M",
+          "callback_data": "\ffset|up|1024|2c"
+         },
+         {
+          "text": "5M",
+          "callback_data": "\ffset|up|5120|2c"
+         },
+         {
+          "text": "10M",
+          "callback_data": "\ffset|up|10240|2c"
+         }
+        ],
+        [
+         {
+          "text": "🔄 off ✓",
+          "callback_data": "\ffset|retr|0|2c"
+         },
+         {
+          "text": "add",
+          "callback_data": "\ffset|retr|1|2c"
+         },
+         {
+          "text": "rem",
+          "callback_data": "\ffset|retr|2|2c"
+         },
+         {
+          "text": "repl",
+          "callback_data": "\ffset|retr|3|2c"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits · Speed\n\nDown 1024 · Up ∞ · Retrackers off"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "wrong setting",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|what|1a"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Error: unknown button"
+     }
+    ]
+   },
+   {
+    "name": "export settings",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|export"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendDocument",
+      "document": {
+       "name": "torrserver_settings.json",
+       "text": "{\n  \"CacheSize\": 134217728,\n  \"ReaderReadAHead\": 95,\n  \"PreloadCache\": 50,\n  \"UseDisk\": true,\n  \"TorrentsSavePath\": \"DIR/cache\",\n  \"RemoveCacheOnDrop\": false,\n  \"ForceEncrypt\": false,\n  \"RetrackersMode\": 0,\n  \"TrackersListURL\": \"\",\n  \"DefaultTrackers\": \"http://retracker.local/announce\\nhttp://bt4.t-ru.org/ann?magnet\\nhttp://retracker.mgts.by:80/announce\\nhttp://tracker.city9x.com:2710/announce\\nhttp://tracker.electro-torrent.pl:80/announce\\nhttp://tracker.internetwarriors.net:1337/announce\\nhttp://tracker2.itzmx.com:6961/announce\\nudp://opentor.org:2710\\nudp://public.popcorn-tracker.org:6969/announce\\nudp://tracker.opentrackr.org:1337/announce\\nhttp://bt.svao-ix.ru/announce\\nudp://explodie.org:6969/announce\\nwss://tracker.btorrent.xyz\\nwss://tracker.openwebtorrent.com\",\n  \"TorrentDisconnectTimeout\": 30,\n  \"EnableDebug\": false,\n  \"EnableDLNA\": false,\n  \"EnableBonjour\": true,\n  \"FriendlyName\": \"TV \\u0026 more\",\n  \"EnableRutorSearch\": false,\n  \"EnableTorznabSearch\": true,\n  \"TorznabUrls\": [\n    {\n      \"Host\": \"http://127.0.0.1:INDEXER_PORT/ok\",\n      \"Key\": \"k\",\n      \"Name\": \"Two\",\n      \"Categories\": \"\",\n      \"CatType\": \"\"\n    }\n  ],\n  \"TMDBSettings\": {\n    \"APIKey\": \"\",\n    \"APIURL\": \"https://api.themoviedb.org\",\n    \"ImageURL\": \"https://image.tmdb.org\",\n    \"ImageURLRu\": \"https://imagetmdb.com\"\n  },\n  \"EnableIPv6\": false,\n  \"DisableTCP\": false,\n  \"DisableUTP\": false,\n  \"DisableUPNP\": true,\n  \"DisableDHT\": true,\n  \"DisablePEX\": true,\n  \"DisableUpload\": false,\n  \"DownloadRateLimit\": 1024,\n  \"UploadRateLimit\": 0,\n  \"ConnectionsLimit\": 25,\n  \"PeersListenPort\": 0,\n  \"EnableLPD\": false,\n  \"LPDIPv6\": false,\n  \"SslPort\": 0,\n  \"SslCert\": \"\",\n  \"SslKey\": \"\",\n  \"ResponsiveMode\": true,\n  \"ShowFSActiveTorr\": false,\n  \"StoreSettingsInJson\": true,\n  \"StoreViewedInJson\": false,\n  \"TrackTimecode\": false,\n  \"MergeAllM3U\": false\n}"
+      },
+      "file_name": "torrserver_settings.json",
+      "parse_mode": "HTML",
+      "chat_id": 5,
+      "caption": "⚙️ TorrServer settings"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Settings exported"
+     }
+    ]
+   },
+   {
+    "name": "ask for a name",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|ask|friendlyname"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "❌ 👌 Canceled",
+          "callback_data": "\ffset|input_cancel"
+         }
+        ]
+       ]
+      },
+      "text": "✏️ Reply to this message with new value\n\nDLNA server name. clear — to clear"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "name",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "My <TV>",
+      "reply_to_message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ FriendlyName: My <TV>"
+     }
+    ]
+   },
+   {
+    "name": "ask for a path",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|ask|sslcert"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "❌ 👌 Canceled",
+          "callback_data": "\ffset|input_cancel"
+         }
+        ]
+       ]
+      },
+      "text": "✏️ Reply to this message with new value\n\nPath to SSL certificate. clear — to clear"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "cancel the path",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|input_cancel"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 10700
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "👌 Canceled"
+     }
+    ]
+   },
+   {
+    "name": "answer too late",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/x/y.pem",
+      "reply_to_message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "ℹ️ Paste magnet/hash/torrs:// to add torrent"
+     }
+    ]
+   },
+   {
+    "name": "ask for an indexer",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|ask|torznab_add"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "❌ 👌 Canceled",
+          "callback_data": "\ffset|input_cancel"
+         }
+        ]
+       ]
+      },
+      "text": "✏️ Reply to this message with new value\n\nURL or URL|Key or URL|Key|Name"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "indexer",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "idx.local/api|key|Name",
+      "reply_to_message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Torznab added: https://idx.local/api"
+     }
+    ]
+   },
+   {
+    "name": "ask for a test",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|ask|torznab_test"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "❌ 👌 Canceled",
+          "callback_data": "\ffset|input_cancel"
+         }
+        ]
+       ]
+      },
+      "text": "✏️ Reply to this message with new value\n\nURL|Key — test indexer before adding"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "test",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "http://127.0.0.1:INDEXER_PORT/ok|k",
+      "reply_to_message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      }
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Torznab: connection successful"
+     }
+    ]
+   },
+   {
+    "name": "no indexers",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|torznab_clear"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         },
+         {
+          "text": "📊 Cache",
+          "callback_data": "\ffset|page|2"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ],
+        [
+         {
+          "text": "✏️ FriendlyName (DLNA/Bonjour)",
+          "callback_data": "\ffset|ask|friendlyname"
+         }
+        ],
+        [
+         {
+          "text": "✏️ TorrentsSavePath",
+          "callback_data": "\ffset|ask|torrentssavepath"
+         }
+        ],
+        [
+         {
+          "text": "🔐 SslCert",
+          "callback_data": "\ffset|ask|sslcert"
+         },
+         {
+          "text": "🔑 SslKey",
+          "callback_data": "\ffset|ask|sslkey"
+         }
+        ],
+        [
+         {
+          "text": "🎬 TMDB API Key",
+          "callback_data": "\ffset|ask|tmdbkey"
+         }
+        ],
+        [
+         {
+          "text": "🔍 Test Torznab",
+          "callback_data": "\ffset|ask|torznab_test"
+         },
+         {
+          "text": "➕ Add Torznab",
+          "callback_data": "\ffset|ask|torznab_add"
+         },
+         {
+          "text": "🗑 Clear Torznab",
+          "callback_data": "\ffset|torznab_clear"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Text parameters\n\n📺 DLNA: My <TV> · 💾 Path: ***\n🔐 SSL: — · 🔑 TMDB: — · Torznab: 0\n"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Saved"
+     }
+    ]
+   },
+   {
+    "name": "viewed in the database",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|storage_view|bbolt"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Error: unknown button"
+     }
+    ]
+   },
+   {
+    "name": "ask for reset",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|reset_confirm"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Yes",
+          "callback_data": "\ffset|reset_def|1"
+         },
+         {
+          "text": "No",
+          "callback_data": "\ffset|reset_def|0"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Storage & TMDB\n\n📄 Settings: json · 📺 Viewed: bbolt\n🔑 TMDB: — · 🖼 URL: https://image.tmd...\n\n⚠️ Reset to factory defaults?"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "no reset",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|reset_def|0"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Error: unknown button"
+     }
+    ]
+   },
+   {
+    "name": "preset without name",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/preset"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "⚙️ /preset &lt;name&gt; or /preset &lt;key&gt; &lt;value&gt; ...\n\nNamed: performance, storage, streaming, low, default\n\nExamples:\n/preset performance\n/preset cache 256 preload 50\n/preset cache 512 conn 100 down 0"
+     }
+    ]
+   },
+   {
+    "name": "preset",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/preset streaming"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Yes",
+          "callback_data": "\ffpreset|1"
+         },
+         {
+          "text": "No",
+          "callback_data": "\ffpreset|0"
+         }
+        ]
+       ]
+      },
+      "text": "⚠️ Applying preset will reload TorrServer (torrents will be disconnected). Continue?\n\n<code>streaming</code>"
+     }
+    ]
+   },
+   {
+    "name": "no preset",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffpreset|0"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 11900
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "👌 Canceled"
+     }
+    ]
+   },
+   {
+    "name": "preset with values",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/preset cache 64 conn 30 retr add"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Yes",
+          "callback_data": "\ffpreset|1"
+         },
+         {
+          "text": "No",
+          "callback_data": "\ffpreset|0"
+         }
+        ]
+       ]
+      },
+      "text": "⚠️ Applying preset will reload TorrServer (torrents will be disconnected). Continue?\n\n<code>cache 64 conn 30 retr add</code>"
+     }
+    ]
+   },
+   {
+    "name": "apply preset",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": "LAST",
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffpreset|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 12100
+     },
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Preset applied: cache 64 conn 30 retr add"
+     }
+    ]
+   },
+   {
+    "name": "limits",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|2"
+     }
+    },
+    "requests": [
+     {
+      "method": "editMessageText",
+      "chat_id": 5,
+      "message_id": 8,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "💾 Cache",
+          "callback_data": "\ffset|page|2a"
+         },
+         {
+          "text": "🔌 Connections",
+          "callback_data": "\ffset|page|2b"
+         },
+         {
+          "text": "⬇️ Speed",
+          "callback_data": "\ffset|page|2c"
+         }
+        ],
+        [
+         {
+          "text": "◀️ Back",
+          "callback_data": "\ffset|page|1"
+         },
+         {
+          "text": "✏️ Paths",
+          "callback_data": "\ffset|page|3"
+         },
+         {
+          "text": "💾 Storage",
+          "callback_data": "\ffset|page|4"
+         }
+        ]
+       ]
+      },
+      "text": "⚙️ <b>Server settings</b> — Cache & limits\n\n💾 Cache: 64 MB · Preload 50% · ReadAhead 95%\n🔌 Connections: 30 · Port auto · Timeout 30s\n⬇️ Speed: Down 1024 · Up ∞ · Retr add\n"
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "reset",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|reset_def|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Error: unknown button"
+     }
+    ]
+   },
+   {
+    "name": "drop",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/drop 1"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "✅ Torrent disconnected:\n<code>28396299131f8250d7d48f7b971a840b658da769</code>"
+     }
+    ]
+   },
+   {
+    "name": "pressed drop",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffdrop|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Torrent disconnected"
+     }
+    ]
+   },
+   {
+    "name": "wrong button",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fwhat|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "❌ Error: unknown button"
+     }
+    ]
+   },
+   {
+    "name": "number of the page",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffnop"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1"
+     }
+    ]
+   },
+   {
+    "name": "remove nothing",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/remove 18b51b5fb4c93a24861820fefc1d6b274fa849b9"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "❌ Torrent not found:\n<code>18b51b5fb4c93a24861820fefc1d6b274fa849b9</code>"
+     }
+    ]
+   },
+   {
+    "name": "ask for deletion",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/clear"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Yes",
+          "callback_data": "\ffclear|1"
+         },
+         {
+          "text": "No",
+          "callback_data": "\ffclear|0"
+         }
+        ]
+       ]
+      },
+      "text": "🗑 Delete all 1 torrents?"
+     }
+    ]
+   },
+   {
+    "name": "no deletion",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffclear|0"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "👌 Canceled"
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     }
+    ]
+   },
+   {
+    "name": "pressed deletion",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\fdelete|28396299131f8250d7d48f7b971a840b658da769"
+     }
+    },
+    "requests": [
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     },
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "✅ Deleted"
+     }
+    ]
+   },
+   {
+    "name": "empty again",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/list"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "text": "📭 No torrents"
+     }
+    ]
+   },
+   {
+    "name": "ask for shutdown",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/shutdown"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 5,
+      "parse_mode": "HTML",
+      "reply_markup": {
+       "inline_keyboard": [
+        [
+         {
+          "text": "Yes",
+          "callback_data": "\ffshutdown|1"
+         },
+         {
+          "text": "No",
+          "callback_data": "\ffshutdown|0"
+         }
+        ]
+       ]
+      },
+      "text": "⚠️ Shut down server?"
+     }
+    ]
+   },
+   {
+    "name": "no shutdown",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 5,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffshutdown|0"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "👌 Canceled"
+     },
+     {
+      "method": "deleteMessage",
+      "chat_id": 5,
+      "message_id": 8
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "open",
+  "config": {
+   "WhiteIds": [],
+   "BlackIds": [
+    5
+   ]
+  },
+  "settings": {
+   "CacheSize": 67108864,
+   "ReaderReadAHead": 95,
+   "PreloadCache": 50,
+   "UseDisk": true,
+   "TorrentsSavePath": "DIR/cache",
+   "ConnectionsLimit": 25,
+   "TorrentDisconnectTimeout": 30,
+   "DisableUPNP": true,
+   "DisableDHT": true,
+   "RetrackersMode": 0,
+   "StoreSettingsInJson": true,
+   "ResponsiveMode": true,
+   "EnableTorznabSearch": true,
+   "FriendlyName": "TV & more",
+   "TorznabUrls": [
+    {
+     "Host": "http://127.0.0.1:INDEXER_PORT/ok",
+     "Key": "k",
+     "Name": "Two"
+    }
+   ]
+  },
+  "torrent": "d8:announce22:http://127.0.0.1:1/ann4:infod5:filesld6:lengthi197608e4:pathl15:Show.S01E10.mkveed6:lengthi130072e4:pathl14:Show.S01E2.mkveed6:lengthi30000e4:pathl18:Show.S01E2.rus.srteed6:lengthi101072e4:pathl14:Ð¢ÐµÑÑ &.zzzeee4:name4:Show12:piece lengthi65536e6:pieces140:>jÏß\u001dÿí!\u001aæ[bµ'x2=¸øY\u0015«­KÙ,¸úê¨e\tÖj\u0005´©ºÁ³!ýãÎ°ìu²\u0015Ô½ôIÂmÞ\\¸hd3úg·üíQ®®­©5Ë©Ö¦W`å\u001cª×\u001bi\fáDÍ ^ãõ\u0019uKX\u0017\u001c©\rEÏÄ\nq¨HôR.\u0013YÞ\u0017(ÞEee",
+  "steps": [
+   {
+    "name": "start",
+    "requests": [
+     {
+      "method": "getMe"
+     },
+     {
+      "method": "setMyCommands",
+      "commands": [
+       {
+        "command": "help",
+        "description": "Help and user ID"
+       },
+       {
+        "command": "start",
+        "description": "Start bot"
+       },
+       {
+        "command": "list",
+        "description": "List torrents"
+       },
+       {
+        "command": "add",
+        "description": "Add torrent"
+       },
+       {
+        "command": "search",
+        "description": "Search all (RuTor+Torznab)"
+       },
+       {
+        "command": "rutor",
+        "description": "Search RuTor"
+       },
+       {
+        "command": "torznab",
+        "description": "Search Torznab"
+       },
+       {
+        "command": "remove",
+        "description": "Remove torrent"
+       },
+       {
+        "command": "status",
+        "description": "Torrent status"
+       },
+       {
+        "command": "link",
+        "description": "Stream link"
+       },
+       {
+        "command": "m3u",
+        "description": "M3U playlist"
+       },
+       {
+        "command": "preload",
+        "description": "Preload file"
+       },
+       {
+        "command": "queue",
+        "description": "Upload queue status"
+       },
+       {
+        "command": "server",
+        "description": "Server info"
+       },
+       {
+        "command": "stats",
+        "description": "Summary statistics"
+       },
+       {
+        "command": "stat",
+        "description": "Detailed status"
+       },
+       {
+        "command": "snake",
+        "description": "Cache visualization"
+       },
+       {
+        "command": "clear",
+        "description": "Remove all torrents"
+       },
+       {
+        "command": "hash",
+        "description": "Show hashes"
+       },
+       {
+        "command": "export",
+        "description": "Export torrents"
+       },
+       {
+        "command": "import",
+        "description": "Import torrents"
+       },
+       {
+        "command": "categories",
+        "description": "List categories"
+       },
+       {
+        "command": "lang",
+        "description": "Set language RU|EN"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "name": "everybody",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat": {
+       "id": 6,
+       "type": "private"
+      },
+      "text": "/echo"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 6,
+      "parse_mode": "HTML",
+      "text": "🔄 TorrServer MatriX.153"
+     }
+    ]
+   },
+   {
+    "name": "no settings",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat": {
+       "id": 6,
+       "type": "private"
+      },
+      "text": "/settings"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 6,
+      "parse_mode": "HTML",
+      "text": "🔒 Только для администратора"
+     }
+    ]
+   },
+   {
+    "name": "no preset",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat": {
+       "id": 6,
+       "type": "private"
+      },
+      "text": "/preset low"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 6,
+      "parse_mode": "HTML",
+      "text": "🔒 Только для администратора"
+     }
+    ]
+   },
+   {
+    "name": "no shutdown",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat": {
+       "id": 6,
+       "type": "private"
+      },
+      "text": "/shutdown"
+     }
+    },
+    "requests": [
+     {
+      "method": "sendMessage",
+      "chat_id": 6,
+      "parse_mode": "HTML",
+      "text": "🔒 Только для администратора"
+     }
+    ]
+   },
+   {
+    "name": "no buttons",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 6,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffset|page|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "🔒 Только для администратора"
+     }
+    ]
+   },
+   {
+    "name": "no shutdown by button",
+    "update": {
+     "callback_query": {
+      "id": "q1",
+      "from": {
+       "id": 6,
+       "first_name": "Eve"
+      },
+      "chat_instance": "1",
+      "message": {
+       "message_id": 8,
+       "date": 1,
+       "chat": {
+        "id": 6,
+        "type": "private"
+       },
+       "text": "?"
+      },
+      "data": "\ffshutdown|1"
+     }
+    },
+    "requests": [
+     {
+      "method": "answerCallbackQuery",
+      "callback_query_id": "q1",
+      "text": "🔒 Только для администратора"
+     }
+    ]
+   },
+   {
+    "name": "black list",
+    "update": {
+     "message": {
+      "message_id": 7,
+      "date": 1,
+      "from": {
+       "id": 5,
+       "first_name": "Ann",
+       "last_name": "B<c",
+       "username": "ann"
+      },
+      "chat": {
+       "id": 5,
+       "type": "private"
+      },
+      "text": "/echo"
+     }
+    },
+    "requests": []
+   }
+  ]
+ }
+]
