@@ -1,4 +1,3 @@
-use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
@@ -9,7 +8,7 @@ use torrserver::{NAME, VERSION, logging, security, startup};
 /// How long the server may take to stop after a signal.
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn main() -> ExitCode {
+fn main() {
     let args = Args::from_process();
     let web_log = logging::init(args.log_path.as_deref(), args.web_log_path.as_deref());
     let cpus = std::thread::available_parallelism().map_or(1, usize::from);
@@ -31,7 +30,7 @@ fn main() -> ExitCode {
         Ok(runtime) => runtime,
         Err(err) => {
             tracing::error!("cannot start: {err}");
-            return ExitCode::FAILURE;
+            exit(1);
         }
     };
     let code = runtime.block_on(async {
@@ -39,7 +38,7 @@ fn main() -> ExitCode {
             Ok(started) => started,
             Err(err) => {
                 tracing::error!("{err:#}");
-                return ExitCode::FAILURE;
+                return 1;
             }
         };
         if app.args.ui {
@@ -49,11 +48,24 @@ fn main() -> ExitCode {
         server.wait().await;
         app.shutdown().await;
         tracing::info!("Server stopped");
-        ExitCode::SUCCESS
+        0
     });
     // file work that is still going on must not hold up the exit
     runtime.shutdown_timeout(Duration::from_secs(1));
-    code
+    exit(code)
+}
+
+/// Ends the process at once. The usual way out waits on FreeBSD until its system library has found the
+/// addresses it is looking for, which takes half a minute without a working DNS server.
+fn exit(code: i32) -> ! {
+    #[cfg(target_os = "freebsd")]
+    {
+        _ = std::io::Write::flush(&mut std::io::stdout());
+        // SAFETY: nothing of this process runs after it
+        unsafe { libc::_exit(code) }
+    }
+    #[cfg(not(target_os = "freebsd"))]
+    std::process::exit(code)
 }
 
 async fn open_browser(app: Arc<App>) {
@@ -83,7 +95,7 @@ async fn handle_signals(app: Arc<App>) {
         app.stop.cancel();
         sleep(STOP_TIMEOUT).await;
         tracing::error!("Server stop timeout, exiting forcefully");
-        std::process::exit(1);
+        exit(1);
     }
 }
 
