@@ -4,6 +4,8 @@ import axios from 'axios'
 
 import TorrentCard from './index'
 
+let mockGStreamer = false
+
 jest.mock('axios')
 jest.mock('i18n', () => ({ t: key => key }))
 jest.mock('react-i18next', () => ({
@@ -17,8 +19,10 @@ jest.mock('utils/PlayerPreferences', () => ({
   useBooleanPlayerPreference: () => false,
 }))
 jest.mock('utils/GStreamer', () => ({
-  useGStreamerRuntime: () => ({}),
-  shouldUseGStreamerPlayer: () => false,
+  useGStreamerRuntime: () => ({ built_in: mockGStreamer }),
+  shouldUseGStreamerPlayer: path => mockGStreamer && path.endsWith('.mkv'),
+  gstreamerMasterUrl: (hash, id) => `/gst/${hash}/${id}`,
+  gstreamerHeartbeatUrl: () => '',
 }))
 jest.mock('utils/MediaBase', () => ({
   useExternalMediaBase: () => '',
@@ -84,8 +88,8 @@ const render = (value = torrent) =>
   act(() => {
     ReactDOM.render(<TorrentCard torrent={value} />, container)
   })
-const click = text =>
-  act(() => Simulate.click(Array.from(container.querySelectorAll('button')).find(el => el.textContent === text)))
+const button = text => Array.from(container.querySelectorAll('button')).find(el => el.textContent === text)
+const click = text => act(() => Simulate.click(button(text)))
 const items = () => Array.from(container.querySelectorAll('[role="menuitem"]'))
 const flush = async () =>
   act(async () => {
@@ -97,8 +101,14 @@ beforeEach(() => {
   document.body.appendChild(container)
   axios.post.mockReset()
   axios.post.mockResolvedValue({ data: [] })
+  // like a browser, that is no Matroska
+  jest
+    .spyOn(HTMLMediaElement.prototype, 'canPlayType')
+    .mockImplementation(type => (type === 'video/mp4' ? 'maybe' : ''))
 })
 afterEach(() => {
+  mockGStreamer = false
+  jest.restoreAllMocks()
   act(() => {
     ReactDOM.unmountComponentAtNode(container)
   })
@@ -225,4 +235,33 @@ test('pending history is harmless after unmount', async () => {
   })
   expect(error).not.toHaveBeenCalled()
   error.mockRestore()
+})
+
+const matroska = [
+  { id: 1, path: 'Sample.S01E01.mkv', length: 100 },
+  { id: 2, path: 'Sample.S01E02.mkv', length: 200 },
+]
+
+test.each([1, 2])('without GStreamer there is no Play for files the browser cannot play: %p', count => {
+  render({ ...torrent, file_stats: matroska.slice(0, count) })
+  expect(button('Play')).toBeUndefined()
+  expect(container.querySelector('[data-player]')).toBeNull()
+  expect(button('Playlist')).toBeDefined()
+})
+
+test('without GStreamer the menu has only files the browser can play', async () => {
+  render({ ...torrent, file_stats: [...matroska, files[0]] })
+  click('Play')
+  await flush()
+  expect(items().map(el => el.textContent)).toEqual(['S01E02 - Sample200 B'])
+  act(() => Simulate.click(items()[0]))
+  expect(container.querySelector('[data-player]').getAttribute('data-player')).toContain('index=17')
+})
+
+test('with GStreamer all files are in the menu', async () => {
+  mockGStreamer = true
+  render({ ...torrent, file_stats: [...matroska, files[0]] })
+  click('Play')
+  await flush()
+  expect(items()).toHaveLength(3)
 })

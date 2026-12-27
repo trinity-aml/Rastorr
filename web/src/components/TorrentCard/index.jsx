@@ -44,6 +44,7 @@ import {
   shouldUseGStreamerPlayer,
   useGStreamerRuntime,
 } from 'utils/GStreamer'
+import { canBrowserPlay } from 'utils/GoogleCast'
 import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
 
 import {
@@ -146,6 +147,8 @@ const sameFileList = (left, right) => {
     })
   )
 }
+
+const canPlay = ({ hls, videoSrc }) => hls || canBrowserPlay(videoSrc)
 
 const Torrent = ({ torrent }) => {
   const { t } = useTranslation()
@@ -285,7 +288,7 @@ const Torrent = ({ torrent }) => {
     }
   }
   const players = playableVideoList.map(createPlayer)
-  const availablePlayers = players.filter(player => !unsupportedPlayers[player.key])
+  const availablePlayers = players.filter(player => canPlay(player) && !unsupportedPlayers[player.key])
   const singlePlayer = players.length === 1 ? players[0] : null
 
   const openSingleFileInVlc = () => {
@@ -420,16 +423,16 @@ const Torrent = ({ torrent }) => {
 
       const loadedPlayers = files.filter(({ path }) => isFilePlayable(path)).map(createPlayer)
       setResolvedFileList(files)
-      if (loadedPlayers.length === 1) {
+      if (!loadedPlayers.some(canPlay)) {
+        setPlayerResolveFailed(true)
+      } else if (loadedPlayers.length === 1) {
         if (loadedPlayers[0].hls) {
           await resolveAudioTracks(loadedPlayers[0])
         } else {
           setSelectedPlayer(loadedPlayers[0])
         }
-      } else if (loadedPlayers.length > 1) {
-        setOpenEpisodeMenuAfterResolve(true)
       } else {
-        setPlayerResolveFailed(true)
+        setOpenEpisodeMenuAfterResolve(true)
       }
     } catch (_) {
       if (isMounted.current) setPlayerResolveFailed(true)
@@ -458,7 +461,7 @@ const Torrent = ({ torrent }) => {
             </StyledButton>
           )}
 
-          {singlePlayer && !unsupportedPlayers[singlePlayer.key] ? (
+          {singlePlayer && availablePlayers.length ? (
             singlePlayer.hls ? (
               <StyledButton
                 ref={audioButtonRef}

@@ -66,6 +66,9 @@ export const getVideoMimeType = source => {
   return { mp4: 'video/mp4', webm: 'video/webm', ogg: 'video/ogg', ogv: 'video/ogg' }[extension] || ''
 }
 
+// Whether the browser itself can play a file, without GStreamer on the server
+export const canBrowserPlay = source => Boolean(document.createElement('video').canPlayType(getVideoMimeType(source)))
+
 export const castMedia = (source, base, hls = false) => {
   let url
   try {

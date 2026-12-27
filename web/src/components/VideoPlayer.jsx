@@ -32,7 +32,7 @@ import Hls from 'hls.js'
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import { StyledDialog } from 'style/CustomMaterialUiStyles'
 import { useTranslation } from 'react-i18next'
-import { getVideoMimeType } from 'utils/GoogleCast'
+import { canBrowserPlay } from 'utils/GoogleCast'
 import { useExternalMediaBase } from 'utils/MediaBase'
 import useGoogleCast from 'utils/useGoogleCast'
 
@@ -366,10 +366,9 @@ const VideoPlayer = ({
   }, [onNotSupported])
 
   useEffect(() => {
-    const vid = document.createElement('video')
     const supported = hls
-      ? Hls.isSupported() || canPlayNativeHls(vid)
-      : Boolean(vid.canPlayType(getVideoMimeType(videoSrc)))
+      ? Hls.isSupported() || canPlayNativeHls(document.createElement('video'))
+      : canBrowserPlay(videoSrc)
     if (!supported) onNotSupportedRef.current?.()
   }, [hls, videoSrc])
 

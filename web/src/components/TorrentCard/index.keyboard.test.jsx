@@ -63,6 +63,7 @@ beforeEach(() => {
     width: 100,
     height: 20,
   })
+  jest.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
   axios.post.mockReset()
 })
 afterEach(() => {
