@@ -4,12 +4,13 @@ use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 use torrserver::app::App;
 use torrserver::cli::Args;
-use torrserver::{NAME, VERSION, logging, security, startup};
+use torrserver::{NAME, VERSION, logging, memory, security, startup};
 
 /// How long the server may take to stop after a signal.
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn main() {
+    memory::configure();
     let args = Args::from_process();
     let web_log = logging::init(args.log_path.as_deref(), args.web_log_path.as_deref());
     let cpus = std::thread::available_parallelism().map_or(1, usize::from);

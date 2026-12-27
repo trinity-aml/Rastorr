@@ -420,11 +420,14 @@ async fn run(
     let mut torrents = JoinSet::new();
     let handle = async {
         while let Some(command) = commands.recv().await {
-            while torrents.try_join_next().is_some() {}
+            while torrents.try_join_next().is_some() || tasks.try_join_next().is_some() {}
             match command {
                 Command::Add(torrent, events) => {
                     let swarm = Swarm::new(Arc::clone(&torrent), Rc::clone(&shared));
-                    swarms.borrow_mut().insert(torrent.hash, Rc::downgrade(&swarm));
+                    let mut known = swarms.borrow_mut();
+                    known.retain(|_, swarm| swarm.strong_count() > 0);
+                    known.insert(torrent.hash, Rc::downgrade(&swarm));
+                    drop(known);
                     if !lpd.is_empty() {
                         tasks.spawn_local(announce_lpd(lpd.clone(), torrent, shared.port.get()));
                     }

@@ -304,6 +304,14 @@ impl Cache {
         }
     }
 
+    /// Frees everything. The cache must not be used after that.
+    pub fn clear(&mut self) {
+        self.pieces.clear();
+        self.readers.clear();
+        self.wanted = Vec::new();
+        self.filled = 0;
+    }
+
     pub fn info(&self) -> &Arc<Info> {
         &self.info
     }

@@ -21,6 +21,7 @@ pub mod library;
 pub mod logging;
 pub mod mcp;
 pub mod mdns;
+pub mod memory;
 pub mod net;
 pub mod search;
 pub mod security;

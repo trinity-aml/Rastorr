@@ -493,7 +493,10 @@ impl Swarm {
         stream.count_for(&self.torrent);
         let hash = self.torrent.hash.0;
         let greeting = pwp::channels_for_inbound_connection(&self.shared.peer_id, &hash, true, addr, stream, None);
-        if let Ok(channels) = greeting.await {
+        // a task that starts after the end of the others would stay with the swarm for good
+        if let Ok(channels) = greeting.await
+            && !self.torrent.is_closed()
+        {
             let swarm = Rc::clone(&self);
             self.spawn(async move { swarm.talk(addr, false, channels).await });
         }

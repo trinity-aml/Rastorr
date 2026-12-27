@@ -361,6 +361,7 @@ async fn remove_all(tasks: Vec<Arc<Task>>) {
     if !tasks.is_empty() {
         let removal = async move { join_all(tasks.iter().map(|task| task.remove())).await };
         let _ = tokio::spawn(removal).await;
+        crate::memory::give_back(&tokio::runtime::Handle::current());
     }
 }
 

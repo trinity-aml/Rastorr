@@ -4,6 +4,7 @@ use super::cache::{BLOCK, BlockId, Cache, Job, Limits, Pace, PeerKey, PieceState
 use super::disk::{self, PieceDir};
 use super::metainfo::{Info, Spec, TorrentFile};
 use crate::config::InfoHash;
+use crate::memory;
 use bytes::Bytes;
 use sha1::{Digest, Sha1};
 use portable_atomic::AtomicU64;
@@ -189,7 +190,8 @@ impl Torrent {
         self.stop.cancelled().await;
     }
 
-    /// Ends all readers and connections. The cache on disk is deleted if the settings say so.
+    /// Ends all readers and connections, and frees the cache. That on disk is deleted if the
+    /// settings say so.
     pub fn close(self: &Arc<Self>) {
         if self.is_closed() {
             return;
@@ -201,6 +203,14 @@ impl Torrent {
         if self.settings.remove_on_drop {
             self.delete_files();
         }
+        // Not left to the last owner: the connection of a player on pause may stay for hours
+        let torrent = Arc::clone(self);
+        self.runtime.spawn_blocking(move || {
+            if let Some(data) = torrent.data.get() {
+                data.cache.lock().unwrap().clear();
+            }
+        });
+        memory::give_back(&self.runtime);
     }
 
     /// Deletes the pieces on disk; the torrent must be closed.
@@ -222,12 +232,16 @@ impl Torrent {
         self.work.subscribe()
     }
 
-    /// Works with the cache and does what follows from the changes.
+    /// Works with the cache and does what follows from the changes. There is none any more once
+    /// the torrent is closed.
     fn with_cache<T: Default>(self: &Arc<Self>, action: impl FnOnce(&mut Cache, &mut Vec<Job>) -> T) -> T {
         let Some(data) = self.data.get() else { return T::default() };
         let mut jobs = Vec::new();
         let (result, has_changed) = {
             let mut cache = data.cache.lock().unwrap();
+            if self.is_closed() {
+                return T::default();
+            }
             let result = action(&mut cache, &mut jobs);
             (result, cache.update(&mut jobs))
         };
@@ -327,6 +341,8 @@ impl Torrent {
                 match jobs.queue.pop_front().filter(|_| !self.is_closed()) {
                     Some(job) => job,
                     None => {
+                        // what is left when the torrent is closed
+                        jobs.queue.clear();
                         jobs.is_running = false;
                         return;
                     }
@@ -547,7 +563,9 @@ impl TorrentStreamReader {
                     self.reading = Some((piece, self.torrent.runtime.spawn_blocking(read)));
                 }
                 Some(Read::Wait) => self.waiting = notified.map(|listener| listener as _),
-                Some(Read::End) | None => return Poll::Ready(Ok(Bytes::new())),
+                Some(Read::End) => return Poll::Ready(Ok(Bytes::new())),
+                // closed a moment ago
+                None => {}
             }
         }
     }
@@ -680,6 +698,25 @@ pub mod tests {
         torrent.close();
         assert_eq!(read.await.unwrap().unwrap_err().kind(), io::ErrorKind::NotConnected);
         assert_eq!(torrent.wait_info().await.map(|info| info.hash), None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn closing_the_torrent_frees_the_cache_even_if_a_reader_stays() {
+        let (torrent, data, _events) = torrent(settings(10_000_000, None));
+        let info = torrent.info().unwrap();
+        let peer = tokio::spawn(serve(Arc::clone(&torrent), data));
+        let mut reader = torrent.reader(&info.files[1], ReaderKind::Stream { responsive: false }).unwrap();
+        // shares the memory of its piece with the cache
+        let chunk = reader.next_chunk(100).await.unwrap();
+        assert!(!chunk.is_unique() && torrent.downloaded() > 0);
+        torrent.close();
+        while !chunk.is_unique() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // nothing gets in any more
+        assert_eq!((torrent.pick(|_| true, |_| false, 7, &Pace::default()), torrent.downloaded()), (Vec::new(), 0));
+        assert_eq!(reader.next_chunk(100).await.unwrap_err().kind(), io::ErrorKind::NotConnected);
+        peer.abort();
     }
 
     #[tokio::test]

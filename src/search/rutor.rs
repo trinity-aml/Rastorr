@@ -70,6 +70,8 @@ impl Rutor {
 
     fn set_list(&self, list: Option<Arc<List>>) {
         *self.list.write().unwrap_or_else(PoisonError::into_inner) = list;
+        // the old list, or what loading the new one took
+        crate::memory::give_back(&tokio::runtime::Handle::current());
     }
 
     fn list(&self) -> Option<Arc<List>> {
