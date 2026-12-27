@@ -19,8 +19,13 @@ In `src/upnp.rs` the end of the server does not wait for the search for a router
 
 ## mtorrent-base
 
-One change in `src/trackers/http.rs`, for the same reason: requests to trackers are not bound to an
-interface on FreeBSD, where reqwest cannot do it.
+In `src/trackers/http.rs`, for the same reason: requests to trackers are not bound to an interface on
+FreeBSD, where reqwest cannot do it.
+
+In `src/utp` connections are told apart by the address of the peer and the connection ID, as
+[BEP 29](https://www.bittorrent.org/beps/bep_0029.html) says. The original knows only the address: a
+peer could not have a connection for each of two torrents, and a packet with another ID ended the
+one there was. The unit tests run in a copy, as those of `mtorrent-dht` below.
 
 ## mtorrent-dht
 

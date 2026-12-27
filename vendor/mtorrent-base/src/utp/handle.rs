@@ -6,10 +6,11 @@ use futures_util::{FutureExt, Stream, StreamExt};
 use local_async_utils::prelude::*;
 use log::log_enabled;
 use mtorrent_utils::split_stream::SplitStream;
-use std::hash::RandomState;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::net::SocketAddr;
-use std::ops::Deref;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll, ready};
@@ -57,11 +58,27 @@ impl Stream for InboundListener {
     }
 }
 
+type OutboundIds = Rc<RefCell<HashSet<(SocketAddr, u16)>>>;
+
+/// Connection ID that is used by an outbound connection until dropped
+struct OutboundId {
+    remote_addr: SocketAddr,
+    conn_id: u16,
+    used: OutboundIds,
+}
+
+impl Drop for OutboundId {
+    fn drop(&mut self) {
+        self.used.borrow_mut().remove(&(self.remote_addr, self.conn_id));
+    }
+}
+
 /// Handle for creating new uTP connections.
 #[derive(Clone)]
 pub struct EndpointHandle {
     cmds: mpsc::Sender<udp::Command>,
     hasher_state: Rc<RandomState>,
+    outbound_ids: OutboundIds,
 }
 
 impl EndpointHandle {
@@ -72,6 +89,22 @@ impl EndpointHandle {
         Self {
             cmds,
             hasher_state: Rc::new(RandomState::new()),
+            outbound_ids: Default::default(),
+        }
+    }
+
+    /// Choose a random connection ID which is constant for a given addr, so that we don't drop
+    /// late packets after reconnect. Further connections with the same peer get other IDs.
+    fn new_outbound_id(&self, remote_addr: SocketAddr) -> OutboundId {
+        let mut conn_id = self.hasher_state.hash_one(remote_addr) as u16;
+        // each connection has two IDs, this one and the next
+        while !self.outbound_ids.borrow_mut().insert((remote_addr, conn_id)) {
+            conn_id = conn_id.wrapping_add(2);
+        }
+        OutboundId {
+            remote_addr,
+            conn_id,
+            used: self.outbound_ids.clone(),
         }
     }
 
@@ -81,13 +114,19 @@ impl EndpointHandle {
     /// The handshake packet is retransmitted until a reply is received, so the caller should
     /// apply a timeout.
     /// # Error
-    /// If [`IoDriver`](super::IoDriver) has been shut down or if uTP handshake failed or if the
-    /// connection already exists.
+    /// If [`IoDriver`](super::IoDriver) has been shut down or if uTP handshake failed.
     pub async fn add_outbound_connection(&self, remote_addr: SocketAddr) -> io::Result<DataStream> {
+        let id = self.new_outbound_id(remote_addr);
+        let conn_id = id.conn_id;
         let (left, right) = local_pipe::duplex_pipe(Self::PIPE_CAPACITY);
         let (egress_sender, egress_receiver) = local_bounded::channel(1);
         let (ingress_sender, ingress_receiver) = local_bounded::channel(Self::INGRESS_QUEUE);
-        let handle = udp::ConnectionHandle::new(egress_receiver, ingress_sender);
+        let handle = udp::ConnectionHandle::new(
+            conn_id,
+            conn_id.wrapping_add(1),
+            egress_receiver,
+            ingress_sender,
+        );
         self.cmds
             .send(udp::Command::AddConnection(remote_addr, handle))
             .await
@@ -98,13 +137,14 @@ impl EndpointHandle {
             right,
             ingress_receiver,
             egress_sender,
-            self.hasher_state.deref(),
+            conn_id,
         )
         .await?;
         log::debug!("Outbound connection to {remote_addr} established");
 
         let (notifier, receiver) = local_condvar::condvar();
         task::spawn_local(connection.run(receiver).inspect(move |result| {
+            let _id = id;
             log::log!(
                 exit_log_level(result),
                 "Outbound connection to {remote_addr} exited: {result:?}"
@@ -133,7 +173,12 @@ impl EndpointHandle {
         let (left, right) = local_pipe::duplex_pipe(Self::PIPE_CAPACITY);
         let (egress_sender, egress_receiver) = local_bounded::channel(1);
         let (ingress_sender, ingress_receiver) = local_bounded::channel(Self::INGRESS_QUEUE);
-        let handle = udp::ConnectionHandle::new(egress_receiver, ingress_sender);
+        let handle = udp::ConnectionHandle::new(
+            syn.connection_id.wrapping_add(1),
+            syn.connection_id,
+            egress_receiver,
+            ingress_sender,
+        );
         self.cmds
             .send(udp::Command::AddConnection(remote_addr, handle))
             .await

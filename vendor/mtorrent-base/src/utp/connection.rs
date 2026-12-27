@@ -10,7 +10,6 @@ use futures_util::{FutureExt, StreamExt};
 use local_async_utils::prelude::*;
 use log::log_enabled;
 use mtorrent_utils::local_watch;
-use std::hash::BuildHasher;
 use std::net::SocketAddr;
 use std::pin::pin;
 use std::time::Duration;
@@ -338,11 +337,8 @@ impl Connection {
         pipe: local_pipe::DuplexEnd,
         mut ingress: local_bounded::Receiver<Bytes>,
         mut egress: local_bounded::Sender<Bytes>,
-        hasher_factory: &impl BuildHasher,
+        conn_id: u16,
     ) -> io::Result<Self> {
-        // create random connection id which is constant for a given addr, so that we don't drop
-        // late packets after reconnect
-        let conn_id = hasher_factory.hash_one(peer_addr) as u16;
         let mut state = ConnectionState::new_outbound(conn_id);
 
         let (ack_received_reporter, ack_received_notifier) = local_watch::channel(Seq::ZERO);
@@ -498,7 +494,6 @@ mod tests {
     use super::*;
     use crate::utp::seq::seq;
     use rstest::rstest;
-    use std::hash::RandomState;
     use std::net::Ipv4Addr;
     use tokio::io::AsyncReadExt;
     use tokio::{join, task};
@@ -535,8 +530,7 @@ mod tests {
         let (pipe, _pipe) = local_pipe::duplex_pipe(1024);
 
         let connect_task = task::spawn_local(async move {
-            let hasher_factory = RandomState::new();
-            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, &hasher_factory).await
+            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, rand::random()).await
         });
 
         task::yield_now().await;
@@ -574,8 +568,7 @@ mod tests {
         let (pipe, _pipe) = local_pipe::duplex_pipe(1024);
 
         let connect_task = task::spawn_local(async move {
-            let hasher_factory = RandomState::new();
-            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, &hasher_factory).await
+            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, rand::random()).await
         });
 
         task::yield_now().await;
@@ -601,8 +594,7 @@ mod tests {
         let (pipe, _pipe) = local_pipe::duplex_pipe(1024);
 
         let connect_task = task::spawn_local(async move {
-            let hasher_factory = RandomState::new();
-            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, &hasher_factory).await
+            Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, rand::random()).await
         });
 
         task::yield_now().await;
@@ -783,8 +775,7 @@ mod tests {
             let (pipe, remote_pipe) = local_pipe::duplex_pipe(1024);
 
             let connect_task = task::spawn_local(async move {
-                let hasher_factory = RandomState::new();
-                Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, &hasher_factory).await
+                Connection::outbound(PEER_ADDR, pipe, ingress_rx, egress_tx, rand::random()).await
             });
             task::yield_now().await;
             let mut syn = egress_rx.next().now_or_never().expect("SYN not sent").unwrap();

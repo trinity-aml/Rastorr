@@ -1,3 +1,4 @@
+use super::protocol::{Header, TypeVer};
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
 use local_async_utils::prelude::*;
@@ -14,22 +15,35 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+/// The address of the peer and the connection ID in the packets it sends. There may be several
+/// connections with the same peer.
+type ConnectionKey = (SocketAddr, u16);
+
 pub(super) enum Command {
     AddConnection(SocketAddr, ConnectionHandle),
     ResetConnections,
 }
 
 pub(super) struct ConnectionHandle {
+    conn_id_recv: u16,
+    conn_id_send: u16,
     egress: local_bounded::Receiver<Bytes>,
     ingress: local_bounded::Sender<Bytes>,
 }
 
 impl ConnectionHandle {
     pub(super) fn new(
+        conn_id_recv: u16,
+        conn_id_send: u16,
         egress: local_bounded::Receiver<Bytes>,
         ingress: local_bounded::Sender<Bytes>,
     ) -> Self {
-        Self { egress, ingress }
+        Self {
+            conn_id_recv,
+            conn_id_send,
+            egress,
+            ingress,
+        }
     }
 }
 
@@ -52,8 +66,8 @@ fn is_transient_error(e: &io::ErrorKind) -> bool {
 pub struct IoDriver {
     commands: mpsc::Receiver<Command>,
     socket: UdpSocket,
-    connections: HashMap<SocketAddr, ConnectionHandle>,
-    pending_tx: Vec<(SocketAddr, Bytes)>,
+    connections: HashMap<ConnectionKey, ConnectionHandle>,
+    pending_tx: Vec<(ConnectionKey, Bytes)>,
     rx_buffer: Box<[MaybeUninit<u8>]>,
     new_source_reporter: local_bounded::Sender<(SocketAddr, Bytes)>,
     reset_in_progress: bool,
@@ -119,13 +133,14 @@ impl IoDriver {
 
         match ready!(self.commands.poll_recv(cx)) {
             Some(Command::AddConnection(peer_addr, connection)) => {
-                match self.connections.entry(peer_addr) {
+                match self.connections.entry((peer_addr, connection.conn_id_recv)) {
                     Entry::Occupied(mut entry) => {
                         if entry.get().ingress.is_closed() || entry.get().egress.is_closed() {
                             // replace closed connection
                             entry.insert(connection);
                         } else {
-                            log::error!("Not adding connection to {peer_addr}: already exists");
+                            // the peer has repeated its SYN
+                            log::debug!("Not adding connection to {peer_addr}: already exists");
                         }
                     }
                     Entry::Vacant(e) => {
@@ -157,7 +172,8 @@ impl IoDriver {
     fn poll_egress(&mut self, cx: &mut Context<'_>) -> Poll<ControlFlow<()>> {
         let mut made_progress = false;
 
-        if let Some((remote_addr, packet)) = self.pending_tx.last() {
+        if let Some((key, packet)) = self.pending_tx.last() {
+            let (remote_addr, _) = key;
             // has pending egress, try sending it
             if let Poll::Ready(ret) = self.socket.poll_send_to(cx, packet, *remote_addr) {
                 match ret {
@@ -166,12 +182,12 @@ impl IoDriver {
                             "Incomplete send to {remote_addr}: {bytes_sent}/{}",
                             packet.len()
                         );
-                        self.connections.remove(remote_addr);
+                        self.connections.remove(key);
                     }
                     Err(e) => {
                         // `e` is guaranteed to never be WouldBlock here
                         log::error!("Send failed to {remote_addr}: {e}");
-                        self.connections.remove(remote_addr);
+                        self.connections.remove(key);
                     }
                     Ok(_) => {
                         if log_enabled!(log::Level::Trace) {
@@ -185,7 +201,7 @@ impl IoDriver {
         } else {
             // iterate through connections and fill the egress queue with at most 1 packet from each
             // connection
-            self.connections.retain(|remote_addr, connection| {
+            self.connections.retain(|key, connection| {
                 match connection.egress.poll_next_unpin(cx) {
                     Poll::Ready(None) => {
                         made_progress = true;
@@ -193,7 +209,7 @@ impl IoDriver {
                     }
                     Poll::Ready(Some(packet)) => {
                         made_progress = true;
-                        self.pending_tx.push((*remote_addr, packet));
+                        self.pending_tx.push((*key, packet));
                         true
                     }
                     Poll::Pending => true,
@@ -205,6 +221,24 @@ impl IoDriver {
             Poll::Ready(ControlFlow::Continue(()))
         } else {
             Poll::Pending
+        }
+    }
+
+    /// Finds the connection a packet belongs to, or the key it would have.
+    fn key_for(&self, source_addr: SocketAddr, header: &Header) -> ConnectionKey {
+        let id = header.connection_id;
+        match header.type_ver {
+            // the only packet with the ID that the peer wants to receive
+            TypeVer::Syn => (source_addr, id.wrapping_add(1)),
+            // a peer that does not know the connection sends our own ID back
+            TypeVer::Reset if !self.connections.contains_key(&(source_addr, id)) => {
+                [id.wrapping_sub(1), id.wrapping_add(1)]
+                    .map(|recv_id| (source_addr, recv_id))
+                    .into_iter()
+                    .find(|key| self.connections.get(key).is_some_and(|c| c.conn_id_send == id))
+                    .unwrap_or((source_addr, id))
+            }
+            _ => (source_addr, id),
         }
     }
 
@@ -230,7 +264,14 @@ impl IoDriver {
             log::trace!("RX-{source_addr}: {}", String::from_utf8_lossy(&packet));
         }
 
-        match self.connections.entry(source_addr) {
+        let Ok(header) = Header::decode_from(&mut packet.as_ref()) else {
+            self.dropped_packets += 1;
+            return Poll::Ready(ControlFlow::Continue(()));
+        };
+        match self.connections.entry(self.key_for(source_addr, &header)) {
+            // a repeated SYN: we have answered already, or are going to do so again
+            Entry::Occupied(connection)
+                if header.type_ver == TypeVer::Syn && !connection.get().ingress.is_closed() => {}
             Entry::Occupied(mut connection) => {
                 match connection.get_mut().ingress.try_send(packet) {
                     Ok(_) => {}
@@ -269,8 +310,34 @@ mod tests {
     }
 
     const INGRESS_CHANNEL_CAPACITY: usize = 10;
+    const CONN_ID: u16 = 100;
+
+    fn packet_of(type_ver: TypeVer, connection_id: u16, payload: &[u8]) -> Bytes {
+        let header = Header {
+            type_ver,
+            extension: 0,
+            connection_id,
+            timestamp_us: 0,
+            timestamp_diff_us: 0,
+            wnd_size: 0,
+            seq_nr: 0u16.into(),
+            ack_nr: 0u16.into(),
+        };
+        let mut buf = BytesMut::new();
+        header.encode_to(&mut buf).unwrap();
+        buf.extend_from_slice(payload);
+        buf.freeze()
+    }
+
+    fn packet(payload: impl AsRef<[u8]>) -> Bytes {
+        packet_of(TypeVer::Data, CONN_ID, payload.as_ref())
+    }
 
     fn new_connection() -> (Connection, ConnectionHandle) {
+        new_connection_with_ids(CONN_ID, CONN_ID + 1)
+    }
+
+    fn new_connection_with_ids(recv: u16, send: u16) -> (Connection, ConnectionHandle) {
         let (egress_tx, egress_rx) = local_bounded::channel(1);
         let (ingress_tx, ingress_rx) = local_bounded::channel(INGRESS_CHANNEL_CAPACITY);
         (
@@ -278,10 +345,7 @@ mod tests {
                 egress: egress_tx,
                 ingress: ingress_rx,
             },
-            ConnectionHandle {
-                egress: egress_rx,
-                ingress: ingress_tx,
-            },
+            ConnectionHandle::new(recv, send, egress_rx, ingress_tx),
         )
     }
 
@@ -307,7 +371,7 @@ mod tests {
         let (mut conn2, handle2) = new_connection();
         cmd_tx.send(Command::AddConnection(peer2_addr, handle2)).await.unwrap();
 
-        let msg1 = Bytes::from("Hello, Peer 1!");
+        let msg1 = packet("Hello, Peer 1!");
         conn1.egress.send(msg1.clone()).await.unwrap();
 
         let mut buf1 = [0u8; 1024];
@@ -315,7 +379,7 @@ mod tests {
         assert_eq!(addr, driver_addr);
         assert_eq!(&buf1[..len1], &msg1[..]);
 
-        let msg2 = Bytes::from("Hello, Peer 2!");
+        let msg2 = packet("Hello, Peer 2!");
         conn2.egress.send(msg2.clone()).await.unwrap();
 
         let mut buf2 = [0u8; 1024];
@@ -323,10 +387,10 @@ mod tests {
         assert_eq!(addr, driver_addr);
         assert_eq!(&buf2[..len2], &msg2[..]);
 
-        let msg2 = Bytes::from("Second message to Peer 2");
+        let msg2 = packet("Second message to Peer 2");
         conn2.egress.send(msg2.clone()).await.unwrap();
 
-        let msg1 = Bytes::from("Second message to Peer 1");
+        let msg1 = packet("Second message to Peer 1");
         for _ in 0..5 {
             conn1.egress.send(msg1.clone()).await.unwrap();
         }
@@ -366,10 +430,10 @@ mod tests {
         let (mut conn2, handle2) = new_connection();
         cmd_tx.send(Command::AddConnection(peer2_addr, handle2)).await.unwrap();
 
-        let msg1 = Bytes::from("Hello from Peer 1!");
+        let msg1 = packet("Hello from Peer 1!");
         peer1_socket.send_to(&msg1, driver_addr).await.unwrap();
 
-        let msg2 = Bytes::from("Hello from Peer 2!");
+        let msg2 = packet("Hello from Peer 2!");
         peer2_socket.send_to(&msg2, driver_addr).await.unwrap();
 
         let received1 = conn1.ingress.next().await.unwrap();
@@ -395,7 +459,7 @@ mod tests {
         let driver = IoDriver::new(cmd_rx, driver_socket, unknown_tx);
         task::spawn_local(driver.run());
 
-        let msg = Bytes::from("Hello from unknown source!");
+        let msg = packet("Hello from unknown source!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let (reported_addr, reported_msg) = unknown_rx.next().await.unwrap();
@@ -443,7 +507,7 @@ mod tests {
         task::yield_now().await;
 
         // verify the connection hasn't been added yet
-        let msg = Bytes::from("Hello during reset!");
+        let msg = packet("Hello during reset!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let (reported_addr, reported_msg) = unknown_rx.next().await.unwrap();
@@ -458,7 +522,7 @@ mod tests {
         task::yield_now().await;
 
         // now the pending command should be processed
-        let msg = Bytes::from("Hello after reset complete!");
+        let msg = packet("Hello after reset complete!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let received_msg = conn.ingress.next().await.unwrap();
@@ -483,7 +547,7 @@ mod tests {
         let (mut conn, handle) = new_connection();
         cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
 
-        let msg = Bytes::from("Hello after initial reset!");
+        let msg = packet("Hello after initial reset!");
         conn.egress.send(msg.clone()).await.unwrap();
 
         let mut buf = [0u8; 1024];
@@ -491,7 +555,7 @@ mod tests {
         assert_eq!(addr, driver_addr);
         assert_eq!(&buf[..len], &msg[..]);
 
-        let msg = Bytes::from("Hello from Peer after initial reset!");
+        let msg = packet("Hello from Peer after initial reset!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let received_msg = conn.ingress.next().await.unwrap();
@@ -519,7 +583,7 @@ mod tests {
         drop(conn.egress);
 
         // Send a packet from the same peer
-        let msg = Bytes::from("Hello after deletion!");
+        let msg = packet("Hello after deletion!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         // It should be reported as unknown
@@ -543,7 +607,7 @@ mod tests {
         let (mut conn, handle) = new_connection();
         cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
 
-        let msg = Bytes::from("Hello to unreachable peer!");
+        let msg = packet("Hello to unreachable peer!");
         conn.egress.send(msg.clone()).await.unwrap();
 
         assert!(conn.ingress.next().await.is_none());
@@ -569,7 +633,7 @@ mod tests {
             let (mut conn, handle) = new_connection();
             cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
 
-            let msg = Bytes::from("Hello to unreachable peer!");
+            let msg = packet("Hello to unreachable peer!");
             conn.egress.send(msg.clone()).await.unwrap();
         }
 
@@ -581,7 +645,7 @@ mod tests {
             let (mut conn, handle) = new_connection();
             cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
 
-            let msg = Bytes::from("Retry hello to unreachable peer!");
+            let msg = packet("Retry hello to unreachable peer!");
             conn.egress.send(msg.clone()).await.unwrap();
         }
     }
@@ -608,7 +672,7 @@ mod tests {
             32 * 1024
         };
 
-        let long_msg = Bytes::from(vec![rand::random::<u8>(); packet_size]);
+        let long_msg = packet(vec![rand::random::<u8>(); packet_size - Header::MIN_SIZE]);
         peer_socket.send_to(&long_msg, driver_addr).await.unwrap();
 
         let (reported_addr, reported_msg) = unknown_rx.next().await.unwrap();
@@ -626,7 +690,7 @@ mod tests {
         assert_eq!(len, long_msg.len());
         assert_eq!(&buf[..len], &long_msg[..]);
 
-        let long_msg = Bytes::from(vec![rand::random::<u8>(); packet_size]);
+        let long_msg = packet(vec![rand::random::<u8>(); packet_size - Header::MIN_SIZE]);
         peer_socket.send_to(&long_msg, driver_addr).await.unwrap();
 
         let received_msg = conn.ingress.next().await.unwrap();
@@ -699,7 +763,7 @@ mod tests {
 
         // Fill the ingress channel
         let packets: Vec<_> = (0..=INGRESS_CHANNEL_CAPACITY)
-            .map(|i| Bytes::from(format!("Packet {}", i)))
+            .map(|i| packet(format!("Packet {}", i)))
             .collect();
 
         for packet in &packets {
@@ -716,7 +780,7 @@ mod tests {
         task::yield_now().await;
         assert!(conn.ingress.next().now_or_never().is_none());
 
-        let msg = Bytes::from("This packet will be received instead of packet 10");
+        let msg = packet("This packet will be received instead of packet 10");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let received_packet = conn.ingress.next().await.unwrap();
@@ -768,10 +832,10 @@ mod tests {
         let (mut conn2, handle2) = new_connection();
         cmd_tx.send(Command::AddConnection(peer_addr, handle2)).await.unwrap();
 
-        let msg1 = Bytes::from("Hello from new connection 1");
+        let msg1 = packet("Hello from new connection 1");
         conn1.egress.send(msg1.clone()).await.unwrap();
 
-        let msg2 = Bytes::from("Hello from new connection 2");
+        let msg2 = packet("Hello from new connection 2");
         conn2.egress.send(msg2.clone()).await.unwrap();
 
         let mut buf = [0u8; 1024];
@@ -779,12 +843,67 @@ mod tests {
         assert_eq!(addr, driver_addr);
         assert_eq!(&buf[..len], &msg2[..]);
 
-        let msg = Bytes::from("Hello from Peer to new connection!");
+        let msg = packet("Hello from Peer to new connection!");
         peer_socket.send_to(&msg, driver_addr).await.unwrap();
 
         let received_msg = conn2.ingress.next().await.unwrap();
         assert_eq!(received_msg, msg);
 
         assert!(peer_socket.recv_from(&mut buf).now_or_never().is_none());
+    }
+
+    #[tokio::test(flavor = "local")]
+    async fn test_route_packets_by_connection_id() {
+        let peer_socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0u16)).await.unwrap();
+        let peer_addr = peer_socket.local_addr().unwrap();
+
+        let driver_socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0u16)).await.unwrap();
+        let driver_addr = driver_socket.local_addr().unwrap();
+
+        let (cmd_tx, cmd_rx) = mpsc::channel(1);
+        let (unknown_tx, mut unknown_rx) = local_bounded::channel(10);
+        let driver = IoDriver::new(cmd_rx, driver_socket, unknown_tx);
+        task::spawn_local(driver.run());
+
+        // an outbound and an inbound connection with the same peer
+        let (mut outbound, handle) = new_connection_with_ids(100, 101);
+        cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
+        let (mut inbound, handle) = new_connection_with_ids(201, 200);
+        cmd_tx.send(Command::AddConnection(peer_addr, handle)).await.unwrap();
+
+        // (packet type, connection ID, whether it's for the outbound one)
+        let expected = [
+            (TypeVer::Data, 201, false),
+            (TypeVer::Data, 100, true),
+            (TypeVer::Reset, 201, false),
+            (TypeVer::Reset, 200, false),
+            (TypeVer::Reset, 100, true),
+            (TypeVer::Reset, 101, true),
+        ];
+        for (type_ver, conn_id, is_outbound) in expected {
+            let msg = packet_of(type_ver, conn_id, b"hello");
+            peer_socket.send_to(&msg, driver_addr).await.unwrap();
+            let (receiver, other) = if is_outbound {
+                (&mut outbound, &mut inbound)
+            } else {
+                (&mut inbound, &mut outbound)
+            };
+            assert_eq!(receiver.ingress.next().await.unwrap(), msg);
+            assert!(other.ingress.next().now_or_never().is_none());
+        }
+
+        // a repeated SYN, garbage, and packets that belong to neither
+        for ignored in [packet_of(TypeVer::Syn, 200, b""), Bytes::from("garbage")] {
+            peer_socket.send_to(&ignored, driver_addr).await.unwrap();
+        }
+        for (type_ver, conn_id) in
+            [(TypeVer::Data, 101), (TypeVer::Reset, 102), (TypeVer::Syn, 300), (TypeVer::Syn, 100)]
+        {
+            let msg = packet_of(type_ver, conn_id, b"");
+            peer_socket.send_to(&msg, driver_addr).await.unwrap();
+            assert_eq!(unknown_rx.next().await.unwrap(), (peer_addr, msg));
+        }
+        assert!(outbound.ingress.next().now_or_never().is_none());
+        assert!(inbound.ingress.next().now_or_never().is_none());
     }
 }

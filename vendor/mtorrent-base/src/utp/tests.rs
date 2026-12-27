@@ -271,3 +271,58 @@ async fn test_reconnect_after_local_disconnect() {
 
     join!(inbound, outbound);
 }
+
+#[tokio::test(flavor = "local")]
+async fn test_several_connections_between_same_endpoints() {
+    let socket1 = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0u16)).await.unwrap();
+    let addr1 = socket1.local_addr().unwrap();
+
+    let socket2 = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0u16)).await.unwrap();
+    let addr2 = socket2.local_addr().unwrap();
+
+    let (spawner1, mut reporter1, driver) = new_endpoint(socket1);
+    task::spawn_local(driver.run());
+
+    let (spawner2, mut reporter2, driver) = new_endpoint(socket2);
+    task::spawn_local(driver.run());
+
+    async fn connect(spawner: &EndpointHandle, addr: std::net::SocketAddr, id: u8) -> DataStream {
+        let mut pipe = spawner.add_outbound_connection(addr).await.unwrap();
+        pipe.write_all(&[id]).await.unwrap();
+        pipe
+    }
+
+    async fn accept(
+        spawner: &EndpointHandle,
+        listener: &mut InboundListener,
+        addr: std::net::SocketAddr,
+    ) -> (u8, DataStream) {
+        let (remote_addr, data) = listener.next().await.unwrap();
+        assert_eq!(remote_addr, addr);
+        let mut pipe = spawner.add_inbound_connection(remote_addr, data).await.unwrap();
+        (pipe.read_u8().await.unwrap(), pipe)
+    }
+
+    // two in one direction and one in the other
+    let (mut a, (id_a, mut peer_a)) =
+        join!(connect(&spawner1, addr2, 1), accept(&spawner2, &mut reporter2, addr1));
+    let (mut b, (id_b, mut peer_b)) =
+        join!(connect(&spawner1, addr2, 2), accept(&spawner2, &mut reporter2, addr1));
+    let (mut c, (id_c, mut peer_c)) =
+        join!(connect(&spawner2, addr1, 3), accept(&spawner1, &mut reporter1, addr2));
+    assert_eq!([id_a, id_b, id_c], [1, 2, 3]);
+
+    // all of them work, also after one was closed
+    for (i, pipes) in
+        [(&mut a, &mut peer_a), (&mut b, &mut peer_b), (&mut c, &mut peer_c)].into_iter().enumerate()
+    {
+        pipes.1.write_u8(i as u8).await.unwrap();
+        assert_eq!(pipes.0.read_u8().await.unwrap(), i as u8);
+    }
+    drop(a);
+    assert_eq!(peer_a.read(&mut [0u8; 1]).await.unwrap_or(0), 0);
+    for (pipe, peer_pipe) in [(&mut b, &mut peer_b), (&mut c, &mut peer_c)] {
+        pipe.write_u8(42).await.unwrap();
+        assert_eq!(peer_pipe.read_u8().await.unwrap(), 42);
+    }
+}

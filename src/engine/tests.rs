@@ -187,6 +187,62 @@ async fn downloads_over_utp() {
     assert!(flags(&status).contains('E'), "{status}");
 }
 
+/// Over uTP a peer connects from the port it listens on, so we may hear of its address again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_that_has_connected_to_us_is_not_dialled() {
+    let (data, tracker) = (data(), Tracker::start().await);
+    let hash = torrent_info(&data).hash;
+    let start = |change: &dyn Fn(&mut Config)| {
+        let mut config = config(settings(100 << 20, None));
+        config.utp = true;
+        change(&mut config);
+        let engine = Engine::start(config).unwrap();
+        let torrent = engine.add(tracker.spec(hash, Some(torrent_info(&data))), Handle::current());
+        let reader = torrent.reader(&torrent.info().unwrap().files[1], ReaderKind::Stream { responsive: true }).unwrap();
+        (engine, torrent, reader)
+    };
+    let (engine, torrent, _reader) = start(&|_| {});
+    tracker.wait_for(1).await;
+    // the peer has only uTP, so that this gets whoever dials it: TCP is tried first
+    let dialled = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = dialled.local_addr().unwrap().port();
+    let (peer, _torrent, _other_reader) = start(&|config| (config.port, config.tcp) = (port, false));
+    assert_eq!(peer.port, port);
+    let is_connected = async {
+        while torrent.stats.peers.lock().unwrap().active == 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(10), is_connected).await.expect("the peer does not connect");
+    let more = Tracker::start().await;
+    more.ports.lock().unwrap().push(port);
+    engine.add_trackers(hash, vec![more.url.clone()]);
+    more.wait_for(2).await;
+    assert!(timeout(Duration::from_secs(2), dialled.accept()).await.is_err(), "it is dialled again");
+    assert_eq!(torrent.stats.peers.lock().unwrap().active, 1);
+}
+
+/// A second connection between the same ports must not harm the first one.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_torrents_come_from_one_peer_over_utp() {
+    let (dir, data, tracker) = (tempfile::tempdir().unwrap(), data(), Tracker::start().await);
+    let more: Vec<u8> = data.iter().map(|byte| !byte).collect();
+    let (hash, more_hash) = (torrent_info(&data).hash, torrent_info(&more).hash);
+    let (seeder, _seed) = tracker.seeder(dir.path(), &data, hash, |config| (config.tcp, config.utp) = (false, true)).await;
+    let (pieces, _) = PieceDir::open(dir.path(), more_hash).unwrap();
+    more.chunks(PIECE).enumerate().for_each(|(i, piece)| pieces.save(i as u32, piece).unwrap());
+    let _more_seed = seeder.add(tracker.spec(more_hash, Some(torrent_info(&more))), Handle::current());
+    tracker.wait_for(2).await;
+
+    let mut config = config(settings(100 << 20, None));
+    (config.tcp, config.utp) = (false, true);
+    let engine = Engine::start(config).unwrap();
+    let (first, second) = (engine.add(tracker.spec(hash, None), Handle::current()), engine.add(tracker.spec(more_hash, None), Handle::current()));
+    let both = async { tokio::join!(read_all(&first, 1, true), read_all(&second, 1, true)) };
+    let (one, other) = timeout(Duration::from_secs(40), both).await.expect("one of them gets nothing");
+    assert!(one == data[FIRST_FILE..] && other == more[FIRST_FILE..]);
+}
+
 /// A SOCKS5 proxy that remembers the ports it was asked to connect to.
 async fn start_proxy(mode: ProxyMode) -> (Proxy, Arc<Mutex<Vec<u16>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

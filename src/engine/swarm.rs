@@ -53,6 +53,12 @@ struct Known {
     prefers_plain: bool,
 }
 
+impl Known {
+    fn is_ready(&self, now: Instant) -> bool {
+        !self.is_busy && self.next_try <= now && self.failures < MAX_FAILURES
+    }
+}
+
 /// Parts of the info received so far
 struct Collection {
     blocks: Vec<Option<Vec<u8>>>,
@@ -354,20 +360,29 @@ impl Swarm {
 
     /// The peer to try next: those that never failed first.
     fn next_candidate(&self) -> Option<(SocketAddr, bool)> {
+        let connected = self.connected_addresses();
         let mut known = self.known.borrow_mut();
         let now = Instant::now();
-        let ready = known.iter_mut().filter(|(_, known)| !known.is_busy && known.next_try <= now && known.failures < MAX_FAILURES);
+        let ready = known.iter_mut().filter(|(addr, known)| known.is_ready(now) && !connected.contains(addr));
         let (addr, known) = ready.min_by_key(|(_, known)| (known.failures, known.next_try))?;
         known.is_busy = true;
         Some((*addr, known.prefers_plain))
+    }
+
+    /// Where the connected peers are and listen. Those that have connected to us may be known from
+    /// others too: over uTP the address is the same.
+    fn connected_addresses(&self) -> HashSet<SocketAddr> {
+        let connected = self.connected.borrow();
+        let addrs = connected.values().flat_map(|(peer, _)| [Some(peer.addr), peer.listens_at.get()]).flatten();
+        addrs.map(|addr| SocketAddr::new(addr.ip().to_canonical(), addr.port())).collect()
     }
 
     /// Makes room for another peer if all places are taken.
     fn drop_useless_peer(&self) {
         let connected = self.connected.borrow();
         let has_candidates = || {
-            let now = Instant::now();
-            self.known.borrow().values().any(|known| !known.is_busy && known.next_try <= now && known.failures < MAX_FAILURES)
+            let (now, connected) = (Instant::now(), self.connected_addresses());
+            self.known.borrow().iter().any(|(addr, known)| known.is_ready(now) && !connected.contains(addr))
         };
         if connected.len() < self.shared.config.connections || !has_candidates() {
             return;
