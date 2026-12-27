@@ -45,7 +45,8 @@ import {
   useGStreamerRuntime,
 } from 'utils/GStreamer'
 import { canBrowserPlay } from 'utils/GoogleCast'
-import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
+import { useExternalMediaBase } from 'utils/MediaBase'
+import { vlcLink } from 'utils/Vlc'
 
 import {
   StatusIndicators,
@@ -293,8 +294,7 @@ const Torrent = ({ torrent }) => {
 
   const openSingleFileInVlc = () => {
     if (!singlePlayer) return
-    const streamUrl = externalLink(singlePlayer.downloadSrc, mediaBase)
-    window.location.href = `vlc://${streamUrl}`
+    window.location.href = vlcLink(singlePlayer.downloadSrc, mediaBase)
   }
   const audioMenuTracks = audioMenuPlayer ? audioTracksByFile[audioMenuPlayer.id] || [] : []
 

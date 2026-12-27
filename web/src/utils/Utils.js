@@ -113,6 +113,9 @@ export const isMacOS = () => {
   return isMac && !isIOS
 }
 
+// TVs and phones have Linux too, but no X11
+export const isLinuxDesktop = () => /X11;.*Linux/.test(navigator.userAgent)
+
 export const isDesktop = () => {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return false

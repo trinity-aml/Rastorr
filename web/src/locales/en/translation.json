@@ -347,6 +347,7 @@
     "UseVLC": "Prompt to open video in VLC",
     "UseVLCDesktopHintPrefix": "Desktop requires",
     "UseVLCHint": "Add VLC player button to torrent content list",
+    "UseVLCLinuxHint": "If the button does not open VLC, run this once:",
     "TrackTimecode": "Track playback timecode",
     "TrackTimecodeHint": "Store playback position (timecode) in viewed data for resuming playback in clients like Lampa",
     "ViewedHistoryStorage": "Viewed History Storage:",

@@ -1,5 +1,6 @@
 import { FormControlLabel, FormGroup, FormHelperText, Switch, Link } from '@material-ui/core'
-import { isMacOS, isAppleDevice, isDesktop } from 'utils/Utils'
+import { isMacOS, isAppleDevice, isDesktop, isLinuxDesktop } from 'utils/Utils'
+import { LINUX_VLC_SCHEME } from 'utils/Vlc'
 import { useTranslation } from 'react-i18next'
 
 import { SecondarySettingsContent, SettingSectionLabel } from './style'
@@ -46,7 +47,15 @@ export default function MobileAppSettings({
           labelPlacement='start'
         />
         <FormHelperText margin='none'>{t('SettingsDialog.ShowQuickVLCButtonHint')}</FormHelperText>
-        {isDesktopPlatform && (
+        {isLinuxDesktop() && (
+          <FormHelperText margin='none'>
+            {t('SettingsDialog.UseVLCLinuxHint')}{' '}
+            <code style={{ userSelect: 'all' }}>
+              {`xdg-mime default vlc.desktop x-scheme-handler/${LINUX_VLC_SCHEME}`}
+            </code>
+          </FormHelperText>
+        )}
+        {isDesktopPlatform && !isLinuxDesktop() && (
           <FormHelperText margin='none'>
             {t('SettingsDialog.UseVLCDesktopHintPrefix')}{' '}
             <Link

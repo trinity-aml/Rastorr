@@ -353,6 +353,7 @@
     "UseVLC": "Solicitare pentru deschiderea videoclipului în VLC",
     "UseVLCDesktopHintPrefix": "Pe PC este necesar",
     "UseVLCHint": "Adăugați butonul VLC player la lista de conținut torrent",
+    "UseVLCLinuxHint": "Dacă butonul nu deschide VLC, rulați o singură dată:",
     "TrackTimecode": "Urmărire timecode",
     "TrackTimecodeHint": "Salvați poziția de redare (timecode) în istoricul vizionărilor pentru reluarea redării în clienți precum Lampa",
     "ViewedHistoryStorage": "Istoricul vizualizărilor stocate:",

@@ -12,6 +12,7 @@ import {
   useGStreamerRuntime,
 } from 'utils/GStreamer'
 import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
+import { vlcLink } from 'utils/Vlc'
 
 import VideoPlayer from '../../VideoPlayer'
 import { TableStyle, ShortTableWrapper, ShortTable } from './style'
@@ -139,7 +140,7 @@ const Table = memo(
                           </a>
                         )}
                         {isVlcUsed && (
-                          <a style={{ textDecoration: 'none' }} href={`vlc://${fullLink}`}>
+                          <a style={{ textDecoration: 'none' }} href={vlcLink(link, mediaBase)}>
                             <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
                               VLC
                             </Button>
@@ -270,7 +271,7 @@ const Table = memo(
                     )}
 
                     {isVlcUsed && (
-                      <a style={{ textDecoration: 'none' }} href={`vlc://${fullLink}`}>
+                      <a style={{ textDecoration: 'none' }} href={vlcLink(link, mediaBase)}>
                         <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
                           VLC
                         </Button>
