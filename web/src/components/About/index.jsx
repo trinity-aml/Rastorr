@@ -87,49 +87,6 @@ export default function AboutDialog() {
               <span>{t('SpecialThanks')}</span>
 
               <div>
-                <LinkComponent name='Matt Joiner' link='https://github.com/anacrolix' />
-                <LinkComponent name='Daniel Shleifman' link='https://github.com/dancheskus' />
-                <LinkComponent name='nikk' link='https://github.com/tsynik' />
-                <LinkComponent name='Pavel Pikta' link='https://github.com/pavelpikta' />
-                <LinkComponent name='kolsys' link='https://github.com/kolsys' />
-                <LinkComponent name='tw1cker' link='https://github.com/Nemiroff' />
-                <LinkComponent name='Alexander' link='https://github.com/spawnlmg' />
-                <LinkComponent name='damiva' link='https://github.com/damiva' />
-                <LinkComponent name='Vladlenas' link='https://github.com/vladlenas' />
-                <LinkComponent name='Anton Potekhin' link='https://github.com/Anton111111' />
-                <LinkComponent name='FaintGhost' link='https://github.com/FaintGhost' />
-                <LinkComponent name='TopperBG' link='https://github.com/TopperBG' />
-                <LinkComponent name='Evgeni' link='https://github.com/lieranderl' />
-                <LinkComponent name='cocool97' link='https://github.com/cocool97' />
-                <LinkComponent name='shadeov' link='https://github.com/shadeov' />
-                <LinkComponent name='Pavel' link='https://github.com/butaford' />
-                <LinkComponent name='Alexey Filimonov' link='https://github.com/filimonic' />
-                <LinkComponent name='Viacheslav Evseev' link='https://github.com/leporel' />
-                <LinkComponent name='Vuzzy' link='https://github.com/VuzzyM' />
-                <LinkComponent name='GriefNorth' link='https://github.com/GriefNorth' />
-                <LinkComponent name='Nikita' link='https://github.com/nikita322' />
-                <LinkComponent name='Dima Aratin' link='https://github.com/staners2' />
-                <LinkComponent name='kostiavn' link='https://github.com/kostiavn' />
-                <LinkComponent name='srgsf' link='https://github.com/srgsf' />
-                <LinkComponent name='ngcores' link='https://github.com/ngcores' />
-                <LinkComponent name='Kirill Pimenov' link='https://github.com/Cleste' />
-                <LinkComponent name='Fikirsiz' link='https://github.com/Fikirsiz' />
-                <LinkComponent name='kirill-782' link='https://github.com/kirill-782' />
-                <LinkComponent name='Ilya Nikitenkov' link='https://github.com/nikitenich' />
-                <LinkComponent name='Nicu' link='https://github.com/nicuvam' />
-                <LinkComponent name='letov404-ai' link='https://github.com/tov404-ai' />
-                <LinkComponent name='Renat Sharipov' link='https://github.com/SHAREN' />
-                <LinkComponent name='Artem' link='https://github.com/DrachenClon22' />
-                <LinkComponent name='Nicholas Velten' link='https://github.com/nfvelten' />
-                <LinkComponent name='Struchkov Mark' link='https://github.com/uPagge' />
-                <LinkComponent name='Alexander' link='https://github.com/LuckyRu' />
-                <LinkComponent name='Mikhail' link='https://github.com/ManSio' />
-                <LinkComponent name='Vladis.Shkarubov' link='https://github.com/vladikshkwok' />
-                <LinkComponent name='Jay Hemnani' link='https://github.com/jayhemnani9910' />
-                <LinkComponent name='Artem Draft' link='https://github.com/Drafteed' />
-                <LinkComponent name='LLlnak' link='https://github.com/LLlnak' />
-                <LinkComponent name='Matt Van Horn' link='https://github.com/mvanhorn' />
-                <LinkComponent name='BL4DCP' link='https://github.com/BL4DCP' />
                 <LinkComponent name='@Kigba' link='https://t.me/Kigba' />
                 <LinkComponent name='@wpresident' link='https://t.me/wpresident' />
               </div>
