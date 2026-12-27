@@ -73,6 +73,60 @@ fn bind(address: SocketAddr) -> io::Result<TcpListener> {
     Ok(socket.into())
 }
 
+/// Every connection counts as an open file, and some systems allow only 256 of them unless a program
+/// asks for more. Go does this by itself.
+pub fn allow_many_sockets() {
+    #[cfg(unix)]
+    if let Err(err) = raise_file_limit() {
+        tracing::warn!("Cannot raise the limit of open files: {err}");
+    }
+}
+
+#[cfg(unix)]
+fn raise_file_limit() -> io::Result<()> {
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: `limit` is valid, and the call only writes to it
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // programs that this one starts get the same limit, and some close every file up to it
+    #[cfg_attr(not(target_vendor = "apple"), expect(unused_mut))]
+    let mut wanted = limit.rlim_max.min(1 << 20);
+    // it may say that there is no limit, but does not accept that
+    #[cfg(target_vendor = "apple")]
+    {
+        let (mut most, mut size) = (0 as libc::c_int, size_of::<libc::c_int>());
+        // SAFETY: the name ends with a zero, and `most` has room for `size` bytes
+        let result = unsafe {
+            libc::sysctlbyname(c"kern.maxfilesperproc".as_ptr(), (&raw mut most).cast(), &raw mut size, std::ptr::null_mut(), 0)
+        };
+        if result != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        wanted = wanted.min(most.try_into().unwrap_or_default());
+    }
+    if wanted <= limit.rlim_cur {
+        return Ok(());
+    }
+    limit.rlim_cur = wanted;
+    // SAFETY: the call only reads `limit`
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raw const limit) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Names of the interfaces with an IPv4 address that other computers can use.
+pub fn ipv4_interfaces() -> Vec<String> {
+    let mut names = Vec::new();
+    for interface in if_addrs::get_if_addrs().unwrap_or_default() {
+        if interface.ip().is_ipv4() && is_public(interface.ip()) && !names.contains(&interface.name) {
+            names.push(interface.name);
+        }
+    }
+    names
+}
+
 /// Socket options of an accepted connection: no delay for small writes, and keepalive probes, so
 /// a player that disappeared does not hold its stream forever.
 pub fn tune(stream: &tokio::net::TcpStream) {
@@ -133,6 +187,24 @@ pub fn is_link_local(ip: IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn as_many_files_as_possible_may_be_open() {
+        let limit = || {
+            let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+            // SAFETY: `limit` is valid
+            assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) }, 0);
+            limit
+        };
+        // enough for the tests that run at the same time
+        let low = libc::rlimit { rlim_cur: 10_000.min(limit().rlim_max - 1), ..limit() };
+        // SAFETY: as above
+        assert_eq!(unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &raw const low) }, 0);
+        raise_file_limit().unwrap();
+        assert!(limit().rlim_cur > low.rlim_cur, "{}", limit().rlim_cur);
+        assert_eq!(limit().rlim_max, low.rlim_max);
+    }
 
     fn hosts(list: &[&str]) -> Vec<String> {
         list.iter().map(|host| (*host).to_owned()).collect()

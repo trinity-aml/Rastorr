@@ -12,7 +12,9 @@ use super::swarm::{Swarm, identify};
 use super::torrent::{CacheSettings, DataEvent, Torrent};
 use crate::cli::{Args, ProxyMode};
 use crate::config::{BtSets, InfoHash, Store};
+use crate::net;
 use futures_util::StreamExt;
+use futures_util::future::join_all;
 use mtorrent_base::utp;
 use mtorrent_dht as dht;
 use mtorrent_utils::net::bound_udp_socket;
@@ -517,14 +519,25 @@ async fn accept_tcp(listener: TcpListener, shared: Rc<Shared>, swarms: Swarms, u
 
 /// Opens a port on the router while the engine runs.
 async fn map_port(protocol: PortMappingProtocol, port: u16, stop: CancellationToken) {
-    let mut mapping = upnp::launch(protocol, port, Some(port), None);
-    match stop.run_until_cancelled(mapping.get_external_addr()).await {
-        Some(Ok(address)) => tracing::info!("UPnP: {protocol} port {port} is open as {address}"),
-        Some(Err(err)) => tracing::info!("UPnP: {protocol} port {port} is not open: {err}"),
-        None => {}
+    // the router may be in any of the networks: a phone also has a mobile one, others have those of containers
+    let interfaces = net::ipv4_interfaces();
+    let mut mappings: Vec<_> = match interfaces.is_empty() {
+        true => vec![upnp::launch(protocol, port, Some(port), None)],
+        false => interfaces.into_iter().map(|name| upnp::launch(protocol, port, Some(port), Some(name))).collect(),
+    };
+    let results = join_all(mappings.iter_mut().map(|mapping| mapping.get_external_addr()));
+    if let Some(results) = stop.run_until_cancelled(results).await {
+        let is_open = results.iter().any(Result::is_ok);
+        for result in results {
+            match result {
+                Ok(address) => tracing::info!("UPnP: {protocol} port {port} is open as {address}"),
+                Err(err) if !is_open => tracing::info!("UPnP: {protocol} port {port} is not open: {err}"),
+                Err(_) => {}
+            }
+        }
     }
     stop.cancelled().await;
-    let _ = mapping.shutdown().await;
+    join_all(mappings.into_iter().map(|mapping| mapping.shutdown())).await;
 }
 
 // ---- local peers ----

@@ -5,7 +5,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, Once, PoisonError};
 use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::fmt::format::{FormatEvent, FormatFields, Writer};
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
@@ -100,6 +100,40 @@ fn redirect_std_streams(file: &File) -> io::Result<()> {
 #[cfg(not(unix))]
 fn redirect_std_streams(_: &File) -> io::Result<()> {
     Ok(())
+}
+
+/// Starts logging to files in a program that goes on without the server: its own output stays where it
+/// is, and the next server may log elsewhere.
+pub fn init_embedded(log_path: &Path, web_log_path: &Path) -> io::Result<WebLog> {
+    static FIRST: Once = Once::new();
+    let web_log = open_log(web_log_path)?;
+    *EMBEDDED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(open_log(log_path)?));
+    FIRST.call_once(|| {
+        let layer = tracing_subscriber::fmt::layer().with_writer(|| EmbeddedLog).event_format(GoFormat { to_file: true });
+        let layer = layer.with_filter(filter::dynamic_filter_fn(|meta, _| enabled(meta.target(), *meta.level())));
+        let _ = tracing_subscriber::registry().with(layer).try_init();
+        let usual = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            tracing::error!("{info}");
+            usual(info);
+        }));
+    });
+    Ok(WebLog(Mutex::new(web_log)))
+}
+
+static EMBEDDED: Mutex<Option<Arc<File>>> = Mutex::new(None);
+
+struct EmbeddedLog;
+
+impl Write for EmbeddedLog {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let file = EMBEDDED.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        file.map_or(Ok(data.len()), |file| (&*file).write(data))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 struct LogFile(Arc<File>);

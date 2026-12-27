@@ -8,14 +8,15 @@
 # The result is dist/TorrServer-RS-<platform>. Build the web interface first (see README.md).
 #
 # Linux needs zig and cargo-zigbuild (pip install ziglang cargo-zigbuild), Android the NDK in
-# ANDROID_NDK_HOME, FreeBSD clang. Programs for macOS and Windows are built on these systems.
+# ANDROID_NDK_HOME, FreeBSD clang. Programs for macOS and Windows are built on these systems, the
+# library for iOS on macOS with Xcode.
 #
 # TS_VERSION   the version to show, that of build.rs by default
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The platforms of TorrServer without iOS, and FreeBSD on arm64. A name with "gst" is a server that
-# converts films with GStreamer: it loads the libraries while it runs, which a static program cannot.
+# The platforms of TorrServer, and FreeBSD on arm64. A name with "gst" is a server that converts films
+# with GStreamer: it loads the libraries while it runs, which a static program cannot.
 # The bash of macOS is old, so there are no associative arrays here
 TARGETS='linux-amd64 x86_64-unknown-linux-musl
 linux-arm64 aarch64-unknown-linux-musl
@@ -38,6 +39,7 @@ android-amd64 x86_64-linux-android
 android-arm64 aarch64-linux-android
 android-arm7 armv7-linux-androideabi
 android-386 i686-linux-android
+ios *-apple-ios
 gst-linux-amd64 x86_64-unknown-linux-gnu
 gst-linux-arm64 aarch64-unknown-linux-gnu
 gst-windows-amd64 x86_64-pc-windows-msvc
@@ -62,6 +64,7 @@ build() {
     target=$(sed -n "s/^$platform //p" <<< "$TARGETS")
     [[ $platform != gst-* ]] || options+=(--features gst)
     case $target in
+        *-ios) build/ios.sh; return ;;
         *-freebsd) FEATURES='' build/freebsd.sh "${platform#*-}"; return ;;
         *-linux-gnu | *-linux-musl*) build=zigbuild ;;
         *-android*)

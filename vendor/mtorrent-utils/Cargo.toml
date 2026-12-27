@@ -122,8 +122,8 @@ version = "0.4"
 [target."cfg(not(windows))".dependencies.libc]
 version = "0.2"
 
-[target."cfg(not(windows))".dependencies.sysinfo]
-version = "0.39"
+[target."cfg(not(windows))".dependencies.if-addrs]
+version = "0.15"
 
 [target."cfg(windows)".dependencies.ipconfig]
 version = "0.3"

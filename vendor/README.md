@@ -12,7 +12,10 @@ stack and aborts the server: <https://github.com/DanglingPointer/mtorrent/issues
 
 `tests/nesting.rs` checks this. The change can go once a release of mtorrent has a limit of its own.
 
-In `src/net.rs` the crate compiles for FreeBSD: sockets cannot be bound to an interface there.
+In `src/net.rs` the crate compiles for FreeBSD: sockets cannot be bound to an interface there. The
+addresses of this computer come from `if-addrs`, as `sysinfo` does not compile for iOS.
+
+In `src/upnp.rs` the end of the server does not wait for the search for a router, which takes 5 s.
 
 ## mtorrent-base
 

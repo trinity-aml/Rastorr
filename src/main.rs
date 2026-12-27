@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
+use tokio_util::sync::CancellationToken;
 use torrserver::app::App;
 use torrserver::cli::Args;
 use torrserver::{NAME, VERSION, logging, security, startup};
@@ -26,33 +27,23 @@ fn main() {
         // SAFETY: as above
         unsafe { gst::runtime::configure(&config.gst_path) };
     }
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
-        Ok(runtime) => runtime,
-        Err(err) => {
-            tracing::error!("cannot start: {err}");
-            exit(1);
-        }
-    };
-    let code = runtime.block_on(async {
-        let (app, server) = match startup::start(args, web_log) {
-            Ok(started) => started,
-            Err(err) => {
-                tracing::error!("{err:#}");
-                return 1;
-            }
-        };
+    // before anything that has to be undone at the end, such as ports opened on the router
+    let stop = CancellationToken::new();
+    if let Err(err) = handle_signals(args.dont_kill, stop.clone()) {
+        tracing::error!("Signals are not handled: {err}");
+    }
+    let result = startup::run(args, web_log, stop, |app| {
         if app.args.ui {
-            tokio::spawn(open_browser(Arc::clone(&app)));
+            tokio::spawn(open_browser(Arc::clone(app)));
         }
-        tokio::spawn(handle_signals(Arc::clone(&app)));
-        server.wait().await;
-        app.shutdown().await;
-        tracing::info!("Server stopped");
-        0
     });
-    // file work that is still going on must not hold up the exit
-    runtime.shutdown_timeout(Duration::from_secs(1));
-    exit(code)
+    exit(match result {
+        Ok(()) => 0,
+        Err(err) => {
+            tracing::error!("{err:#}");
+            1
+        }
+    })
 }
 
 /// Ends the process at once. The usual way out waits on FreeBSD until its system library has found the
@@ -79,24 +70,30 @@ async fn open_browser(app: Arc<App>) {
     }
 }
 
-async fn handle_signals(app: Arc<App>) {
-    let mut signals = match Signals::new() {
-        Ok(signals) => signals,
-        Err(err) => return tracing::error!("Signals are not handled: {err}"),
+/// Waits for signals in a thread of its own, as the server may still be starting when one comes.
+fn handle_signals(dont_kill: bool, stop: CancellationToken) -> std::io::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let mut signals = {
+        let _guard = runtime.enter();
+        Signals::new()?
     };
-    loop {
-        let name = signals.next().await;
-        if app.args.dont_kill {
-            tracing::info!("Signal catched: {name}");
-            tracing::info!("To stop server, close it from web / api");
-            continue;
+    let handle = async move {
+        loop {
+            let name = signals.next().await;
+            if dont_kill {
+                tracing::info!("Signal catched: {name}");
+                tracing::info!("To stop server, close it from web / api");
+                continue;
+            }
+            tracing::info!("Signal catched: {name}, stopping server...");
+            stop.cancel();
+            sleep(STOP_TIMEOUT).await;
+            tracing::error!("Server stop timeout, exiting forcefully");
+            exit(1);
         }
-        tracing::info!("Signal catched: {name}, stopping server...");
-        app.stop.cancel();
-        sleep(STOP_TIMEOUT).await;
-        tracing::error!("Server stop timeout, exiting forcefully");
-        exit(1);
-    }
+    };
+    std::thread::Builder::new().name("signals".to_owned()).spawn(move || runtime.block_on(handle))?;
+    Ok(())
 }
 
 #[cfg(unix)]

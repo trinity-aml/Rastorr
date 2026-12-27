@@ -34,7 +34,31 @@ cannot use GStreamer.
 
 **Other systems:** `build/build.sh <platform>...` builds for the platforms of the original, for example
 `linux-mipsle`, `android-arm7` or `gst-linux-arm64`; `build/build.sh --list all` shows them. Its first
-lines say what has to be installed. Only the library for iOS is missing.
+lines say what has to be installed.
+
+### iOS
+
+Apps on iOS cannot start other programs, so the server is a library for them, as in the original:
+`TorrServer-RS-ios-TorrServerKit.xcframework.zip`, for iOS 18.0 and newer, devices and simulators.
+`build/ios.sh` makes it on macOS with Xcode. The names are the same, so an app can take either:
+
+```swift
+import TorrServerKit
+
+let error = TorrserverkitStartServer(8090, folder) // empty if all is well
+// http://127.0.0.1:8090 answers now
+TorrserverkitStopServer()
+```
+
+The app needs `NSAllowsLocalNetworking` in `NSAppTransportSecurity` and a text in
+`NSLocalNetworkUsageDescription`. Settings, torrents and logs are kept in `folder`. FUSE, GStreamer and
+ffprobe are not available there. An app that contains the library falls under GPL-3.0.
+
+## Posters
+
+To find posters the web interface needs a key of [TMDB](https://www.themoviedb.org/settings/api):
+**Settings → Application → TMDB**. It is saved in the settings of the server, so it has to be entered only once.
+The addresses of TMDB can be changed there as well.
 
 ## Builds on GitHub
 

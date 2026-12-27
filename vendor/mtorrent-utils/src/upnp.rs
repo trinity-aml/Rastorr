@@ -199,7 +199,7 @@ async fn maintain_port_mapping<G: GatewayFactory>(
         desired_external_port,
         interface,
         get_external_addr_tx,
-        stop_receiver: canceller,
+        stop_receiver: mut canceller,
     } = ctx;
 
     let port_opener = match PortOpener::new(
@@ -209,6 +209,7 @@ async fn maintain_port_mapping<G: GatewayFactory>(
         interface.as_deref(),
         PORT_LEASE_DURATION_SEC,
         gateway_factory,
+        &mut canceller,
     )
     .await
     {
@@ -219,7 +220,8 @@ async fn maintain_port_mapping<G: GatewayFactory>(
             opener
         }
         Err(e) => {
-            log::error!("UPnP: {proto:?} port mapping failed: {e}");
+            // the caller gets it, and knows whether another interface was enough
+            log::debug!("UPnP: {proto:?} port mapping failed: {e}");
             _ = get_external_addr_tx.send(Err(e.clone()));
             return Err(e);
         }
@@ -397,6 +399,7 @@ impl<G: GatewayFactory> PortOpener<G> {
         interface: Option<&str>,
         lease_duration_sec: u32,
         gateway_factory: G,
+        stopped: &mut oneshot::Receiver<()>,
     ) -> Result<Self> {
         // get our IP on the local network
         let internal_ip = if let Some(iface) = interface {
@@ -410,13 +413,17 @@ impl<G: GatewayFactory> PortOpener<G> {
         let internal_addr = SocketAddr::new(internal_ip, internal_port);
 
         // see if the gateway supports UPnP
-        let gateway = gateway_factory
-            .search(igd_next::SearchOptions {
-                timeout: Some(sec!(5)),
-                bind_addr: (internal_ip, 0).into(),
-                ..Default::default()
-            })
-            .await?;
+        let search = gateway_factory.search(igd_next::SearchOptions {
+            timeout: Some(sec!(5)),
+            bind_addr: (internal_ip, 0).into(),
+            ..Default::default()
+        });
+        // nothing has to be undone yet, so there is no need to wait for the end of the search
+        let gateway = select! {
+            biased;
+            _ = stopped => return Err(Error::Stopped),
+            gateway = search => gateway?,
+        };
 
         // create port mapping and get our external IP and port
         let public_ip = gateway.get_external_ip(Self::GATEWAY_CALL_TIMEOUT).await?;
@@ -530,6 +537,23 @@ mod tests {
             async move { Ok(gw) }.boxed()
         });
         factory
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_shutdown_does_not_wait_for_search() {
+        let mut factory = MockGatewayFactory::new();
+        factory.expect_search().once().returning(|_opts| {
+            async {
+                time::sleep(sec!(5)).await;
+                Err(Error::Stopped)
+            }
+            .boxed()
+        });
+        let handle = launch_impl(PortMappingProtocol::TCP, 12345, Some(12345), None, factory);
+        time::sleep(sec!(1)).await;
+        let start = time::Instant::now();
+        assert!(matches!(handle.shutdown().await, Err(Error::Stopped)));
+        assert_eq!(start.elapsed(), Duration::ZERO);
     }
 
     #[tokio::test(start_paused = true)]
@@ -790,6 +814,7 @@ mod tests {
             None,
             60,
             IgdNextGatewayFactory,
+            &mut oneshot::channel().1,
         )
         .await
         .unwrap_or_else(|e| panic!("Failed to create PortOpener: {e}"));

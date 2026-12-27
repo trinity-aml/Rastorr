@@ -155,7 +155,7 @@ fn a_broken_certificate_leaves_http() {
 
     // but whoever wants no HTTP does not get it
     let args = ["torrserver", "--path", dir.path().to_str().unwrap(), "-p", "0", "--sslport", "0", "--https-only"];
-    let error = torrserver::startup::start(Args::parse_from(args.iter().chain(&flags[..1]).chain(&flags[2..])), None).err().unwrap();
+    let error = torrserver::startup::start(Args::parse_from(args.iter().chain(&flags[..1]).chain(&flags[2..])), None, Default::default()).err().unwrap();
     assert!(format!("{error:#}").starts_with("Cannot start HTTPS (fix"), "{error:#}");
 }
 
@@ -286,7 +286,7 @@ fn a_taken_port_is_reported() {
         let base = ["x", "--path", dir.path().to_str().unwrap(), "-i", "127.0.0.1"];
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let _guard = runtime.enter();
-        torrserver::startup::start(Args::parse_from(base.iter().chain(args)), None).err().unwrap().to_string()
+        torrserver::startup::start(Args::parse_from(base.iter().chain(args)), None, Default::default()).err().unwrap().to_string()
     };
     assert!(start(&["-p", &port]).starts_with(&format!("cannot bind HTTP port {port}: listen tcp 127.0.0.1:{port}:")));
     assert_eq!(

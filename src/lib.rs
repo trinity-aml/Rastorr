@@ -5,6 +5,7 @@ pub mod cli;
 pub mod config;
 #[cfg(feature = "dlna")]
 pub mod dlna;
+pub mod embedded;
 pub mod engine;
 pub mod ffprobe;
 #[cfg(has_fuse)]

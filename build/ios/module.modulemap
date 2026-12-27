@@ -1,0 +1,5 @@
+framework module TorrServerKit {
+    umbrella header "TorrServerKit.h"
+    export *
+    module * { export * }
+}

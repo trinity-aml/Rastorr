@@ -7,17 +7,12 @@ use std::{io, ops};
 use tokio::net::{TcpSocket, UdpSocket};
 
 #[cfg(not(windows))]
-pub(crate) fn get_local_addr(mut predicate: impl FnMut(&IpAddr) -> bool) -> Option<IpAddr> {
-    sysinfo::Networks::new_with_refreshed_list()
-        .values()
-        .flat_map(sysinfo::NetworkData::ip_networks)
-        .filter_map(|network| predicate(&network.addr).then_some(network.addr))
-        .next()
+pub(crate) fn get_local_addr(predicate: impl FnMut(&IpAddr) -> bool) -> Option<IpAddr> {
+    if_addrs::get_if_addrs().ok()?.iter().map(if_addrs::Interface::ip).find(predicate)
 }
 
 #[cfg(windows)]
 pub(crate) fn get_local_addr(predicate: impl FnMut(&IpAddr) -> bool) -> Option<IpAddr> {
-    // can't use sysinfo on Windows because it doesn't return SW adapters, e.g. loopback
     let adapters = ipconfig::get_adapters().ok()?;
     adapters
         .iter()
@@ -71,8 +66,10 @@ pub fn get_bind_addr_v4(interface: Option<&str>) -> Ipv4Addr {
     }
 
     #[cfg(not(windows))]
-    if let Some(network_data) = sysinfo::Networks::new_with_refreshed_list().get(iface) {
-        let found = network_data.ip_networks().iter().find_map(|network| match network.addr {
+    if let Ok(interfaces) = if_addrs::get_if_addrs()
+        && interfaces.iter().any(|interface| interface.name == iface)
+    {
+        let found = interfaces.iter().filter(|interface| interface.name == iface).find_map(|interface| match interface.ip() {
             IpAddr::V4(ipv4) => Some(ipv4),
             _ => None,
         });
@@ -100,8 +97,10 @@ pub fn get_bind_addr_v6(interface: Option<&str>) -> Ipv6Addr {
     }
 
     #[cfg(not(windows))]
-    if let Some(network_data) = sysinfo::Networks::new_with_refreshed_list().get(iface) {
-        let found = network_data.ip_networks().iter().find_map(|network| match network.addr {
+    if let Ok(interfaces) = if_addrs::get_if_addrs()
+        && interfaces.iter().any(|interface| interface.name == iface)
+    {
+        let found = interfaces.iter().filter(|interface| interface.name == iface).find_map(|interface| match interface.ip() {
             IpAddr::V6(ipv6) => Some(ipv6),
             _ => None,
         });

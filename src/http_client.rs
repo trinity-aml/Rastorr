@@ -5,7 +5,7 @@ use reqwest::header::{HeaderMap, LOCATION, USER_AGENT};
 use reqwest::{Client, ClientBuilder, Response, StatusCode, Url};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme};
+use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
 use std::error::Error as _;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -48,7 +48,6 @@ impl From<reqwest::Error> for FetchError {
 }
 
 pub fn tls_config(verify: bool) -> ClientConfig {
-    static ROOTS: OnceLock<Arc<RootCertStore>> = OnceLock::new();
     let provider = Arc::new(crypto_provider());
     let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
@@ -56,12 +55,22 @@ pub fn tls_config(verify: bool) -> ClientConfig {
     if !verify {
         return builder.dangerous().with_custom_certificate_verifier(Arc::new(AnyCertificate(provider))).with_no_client_auth();
     }
-    let roots = ROOTS.get_or_init(|| {
-        let mut store = RootCertStore::empty();
-        store.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-        Arc::new(store)
-    });
-    builder.with_root_certificates(Arc::clone(roots)).with_no_client_auth()
+    // apps cannot read the certificates there, only ask the system about others
+    #[cfg(target_os = "ios")]
+    {
+        let verifier = rustls_platform_verifier::Verifier::new(provider).expect("it needs nothing on this system");
+        builder.dangerous().with_custom_certificate_verifier(Arc::new(verifier)).with_no_client_auth()
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        static ROOTS: OnceLock<Arc<rustls::RootCertStore>> = OnceLock::new();
+        let roots = ROOTS.get_or_init(|| {
+            let mut store = rustls::RootCertStore::empty();
+            store.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+            Arc::new(store)
+        });
+        builder.with_root_certificates(Arc::clone(roots)).with_no_client_auth()
+    }
 }
 
 /// A client that checks certificates and uses the proxy from the environment, if any.

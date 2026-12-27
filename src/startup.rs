@@ -18,11 +18,30 @@ use anyhow::{Context, Result, anyhow, bail};
 use std::net::{IpAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio_rustls::TlsAcceptor;
 use tokio_util::sync::CancellationToken;
 
-/// Opens the settings, binds the ports and starts serving. Must run inside a Tokio runtime.
-pub fn start(mut args: Args, web_log: Option<WebLog>) -> Result<(Arc<App>, Server)> {
+/// Runs the server until `stop` is cancelled. `started` is called once its ports are open.
+pub fn run(args: Args, web_log: Option<WebLog>, stop: CancellationToken, started: impl FnOnce(&Arc<App>)) -> Result<()> {
+    net::allow_many_sockets();
+    let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().context("cannot start")?;
+    let result = runtime.block_on(async {
+        let (app, server) = start(args, web_log, stop)?;
+        started(&app);
+        server.wait().await;
+        app.shutdown().await;
+        tracing::info!("Server stopped");
+        Ok(())
+    });
+    // file work that is still going on must not hold up the exit
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    result
+}
+
+/// Opens the settings, binds the ports and starts serving until `stop` is cancelled. Must run inside a
+/// Tokio runtime.
+pub fn start(mut args: Args, web_log: Option<WebLog>, stop: CancellationToken) -> Result<(Arc<App>, Server)> {
     args.validate()?;
     let dir = match &args.path {
         Some(path) => path.clone(),
@@ -76,7 +95,6 @@ pub fn start(mut args: Args, web_log: Option<WebLog>) -> Result<(Arc<App>, Serve
     };
 
     let web_log = web_log.map(Arc::new);
-    let stop = CancellationToken::new();
     let library = Library::start(args.clone(), Arc::clone(&store), ports.own_url(&args), stop.clone());
     let app = Arc::new(App {
         #[cfg(feature = "gst")]

@@ -45,6 +45,7 @@ on:
           - android-arm64
           - android-arm7
           - android-386
+          - ios
           - gst-linux-amd64
           - gst-linux-arm64
           - gst-windows-amd64
@@ -102,6 +103,7 @@ jobs:
             | [.[] | select(startswith("darwin") or startswith("gst-darwin"))] as $mac
             | [(. - $mac)[] | {name: ., platforms: ., system: (
                 if test("windows") then "windows-latest"
+                elif . == "ios" then "macos-latest"
                 elif . == "gst-linux-arm64" then "ubuntu-24.04-arm"
                 else "ubuntu-latest" end)}]
               + if $mac == [] then [] else [{
@@ -127,8 +129,6 @@ jobs:
       - working-directory: web
         env:
           NODE_OPTIONS: --openssl-legacy-provider
-          # optional: posters from TMDB without a key in the settings
-          REACT_APP_TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
           yarn install --frozen-lockfile
           CI=false yarn build
@@ -199,6 +199,10 @@ jobs:
               bash /src/build/smoke.sh /src/dist/TorrServer-RS-$NAME '$TS_VERSION' $emulator"
             exit
           fi
+          if [[ $NAME == ios ]]; then
+            build/ios/test.sh
+            exit
+          fi
           if [[ $PLATFORMS == *darwin-amd64* ]]; then
             /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
           fi
@@ -253,7 +257,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ needs.plan.outputs.version }}
-            REACT_APP_TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
 
   release:
     name: Release
