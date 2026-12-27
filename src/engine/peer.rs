@@ -22,8 +22,16 @@ pub type Channels = (DownloadChannels, UploadChannels, Option<ExtendedChannels>)
 type Result<T> = std::result::Result<T, ChannelError>;
 
 const USER_AGENT: &str = "qBittorrent/4.3.9";
-/// How much a peer is asked for ahead of time
-const PIPELINE: f64 = 2.0;
+/// For how many seconds a peer is asked ahead, besides twice the time it takes to answer. With
+/// more, what becomes urgent would have to wait for all that was requested before.
+const PIPELINE: f64 = 0.6;
+const MAX_PIPELINE: f64 = 2.0;
+/// Requests beyond that, for peers so slow that a second is less than a block
+const SPARE_REQUESTS: f64 = 2.0;
+/// How often the speed is measured
+const TICK: Duration = Duration::from_millis(500);
+/// The time until a peer answers, before it is known
+const FIRST_LATENCY: f64 = 0.2;
 /// Requests to a peer whose speed is not known yet
 const FIRST_REQUESTS: f64 = 4.0;
 const MAX_FIRST_REQUESTS: f64 = 64.0;
@@ -31,7 +39,7 @@ const MAX_FIRST_REQUESTS: f64 = 64.0;
 const DEFAULT_REQUEST_LIMIT: usize = 250;
 const MAX_REQUESTS: usize = 500;
 /// A peer that sent nothing for this long loses its requests to others
-const SNUBBED: Duration = Duration::from_secs(15);
+const SNUBBED: Duration = Duration::from_secs(10);
 /// A single request is given up after this time even if others are answered
 const LOST: Duration = Duration::from_secs(45);
 /// How much more than it gave us a peer gets
@@ -61,10 +69,27 @@ pub struct Peer {
     /// We do not let it download
     choking: Cell<bool>,
     asked: RefCell<HashMap<BlockId, Instant>>,
-    /// Bytes per second
+    /// The peer has to be told that these are taken back
+    cancels: RefCell<Vec<BlockId>>,
+    /// Requests that were taken back since the last useful answer, and when
+    cancelled: RefCell<HashSet<BlockId>>,
+    cancelled_at: Cell<Instant>,
+    /// It sends them all the same
+    ignores_cancel: Cell<bool>,
+    /// Bytes per second it can send. This is not less because we ask for less.
     pub speed: Cell<f64>,
     /// Bytes since the speed was last computed
     received: Cell<u64>,
+    /// Whether there was a time without requests since then
+    was_idle: Cell<bool>,
+    /// Seconds from a request to its answer if there is nothing before it
+    latency: Cell<Option<f64>>,
+    /// A request to measure that with
+    probe: Cell<Option<(BlockId, Instant)>>,
+    /// Since when we wait for the next block
+    waits_since: Cell<Instant>,
+    /// How long we had waited in vain before the last requests were taken back
+    waited: Cell<Duration>,
     /// How many requests it should have
     depth: Cell<f64>,
     request_limit: Cell<usize>,
@@ -97,8 +122,17 @@ impl Peer {
             peer_interested: Cell::new(false),
             choking: Cell::new(true),
             asked: RefCell::default(),
+            cancels: RefCell::default(),
+            cancelled: RefCell::default(),
+            cancelled_at: Cell::new(Instant::now()),
+            ignores_cancel: Cell::new(false),
             speed: Cell::new(0.0),
             received: Cell::new(0),
+            was_idle: Cell::new(true),
+            latency: Cell::new(None),
+            probe: Cell::new(None),
+            waits_since: Cell::new(Instant::now()),
+            waited: Cell::default(),
             depth: Cell::new(FIRST_REQUESTS),
             request_limit: Cell::new(DEFAULT_REQUEST_LIMIT),
             downloaded: Cell::new(0),
@@ -131,8 +165,59 @@ impl Peer {
         flags.iter().filter(|(_, is_set)| *is_set).map(|(flag, _)| flag).collect()
     }
 
+    /// Takes requests back. Returns those that were still open.
+    fn forget(&self, ids: impl IntoIterator<Item = BlockId>) -> Vec<BlockId> {
+        let mut asked = self.asked.borrow_mut();
+        let forgotten: Vec<_> = ids.into_iter().filter(|id| asked.remove(id).is_some()).collect();
+        if !forgotten.is_empty() && asked.is_empty() {
+            self.waited.update(|waited| waited + self.waits_since.get().elapsed());
+            self.was_idle.set(true);
+        }
+        forgotten
+    }
+
+    /// Takes back the requests that are of no use any more.
+    pub fn take_back(&self, swarm: &Swarm) {
+        let asked: Vec<_> = self.asked.borrow().keys().copied().collect();
+        if asked.is_empty() {
+            return;
+        }
+        let obsolete = self.forget(swarm.torrent.obsolete(&asked, |piece| self.has(piece), &swarm.pace_of(self)));
+        if !obsolete.is_empty() {
+            swarm.torrent.release(obsolete.iter().copied());
+            self.cancelled.borrow_mut().extend(&obsolete);
+            self.cancelled_at.set(Instant::now());
+            self.cancels.borrow_mut().extend(obsolete);
+        }
+    }
+
     pub fn asked_count(&self) -> usize {
         self.asked.borrow().len()
+    }
+
+    /// How many blocks it is going to send before the next one it is asked for
+    pub fn queue(&self) -> usize {
+        self.asked_count() + if self.ignores_cancel.get() { self.cancelled.borrow().len() } else { 0 }
+    }
+
+    pub fn is_choked(&self) -> bool {
+        self.choked.get()
+    }
+
+    /// Bytes per second to expect. A peer that is silent gets slower by the second.
+    pub fn rate(&self) -> f64 {
+        let waits = if self.asked.borrow().is_empty() { Duration::ZERO } else { self.waits_since.get().elapsed() };
+        let silence = (self.waited.get() + waits).as_secs_f64();
+        let rate = f64::from(BLOCK) / silence.max(0.25);
+        match self.speed.get() {
+            0.0 => rate,
+            speed if silence > self.latency() + 1.0 => speed.min(rate),
+            speed => speed,
+        }
+    }
+
+    pub fn latency(&self) -> f64 {
+        self.latency.get().unwrap_or(FIRST_LATENCY)
     }
 
     /// Talks to the peer until the connection ends.
@@ -169,8 +254,8 @@ impl Peer {
     }
 
     pub fn release_all(&self, swarm: &Swarm) {
-        let asked: Vec<_> = self.asked.borrow_mut().drain().map(|(id, _)| id).collect();
-        swarm.torrent.release(asked);
+        let asked: Vec<_> = self.asked.borrow().keys().copied().collect();
+        swarm.torrent.release(self.forget(asked));
     }
 
     // ---- download ----
@@ -181,6 +266,9 @@ impl Peer {
                 UploaderMessage::Choke => {
                     self.choked.set(true);
                     self.release_all(swarm);
+                    // it forgets all requests
+                    self.cancels.borrow_mut().clear();
+                    self.cancelled.borrow_mut().clear();
                 }
                 UploaderMessage::Unchoke => {
                     self.choked.set(false);
@@ -214,14 +302,31 @@ impl Peer {
             return;
         }
         let id = BlockId { piece, block: offset / BLOCK };
+        let is_deep = self.asked.borrow().len() as f64 >= self.depth.get() * 0.75;
         let was_asked = self.asked.borrow_mut().remove(&id).is_some();
+        if was_asked {
+            // the requests before this one are done with
+            self.cancelled.borrow_mut().clear();
+        } else if self.cancelled.borrow_mut().remove(&id) && self.cancelled_at.get().elapsed().as_secs_f64() > self.latency() * 2.0 + 0.2 {
+            self.ignores_cancel.set(true);
+        }
         self.received.update(|bytes| bytes + data.len() as u64);
+        self.waits_since.set(Instant::now());
+        self.waited.set(Duration::ZERO);
+        self.was_idle.update(|was_idle| was_idle || self.asked.borrow().is_empty());
+        if let Some((_, at)) = self.probe.get().filter(|(probe, _)| *probe == id) {
+            self.probe.set(None);
+            let transfer = if self.speed.get() > 0.0 { f64::from(BLOCK) / self.speed.get() } else { 0.0 };
+            let latency = (at.elapsed().as_secs_f64() - transfer).max(0.005);
+            self.latency.set(Some(self.latency.get().map_or(latency, |old| (old + latency) / 2.0)));
+        }
         if swarm.torrent.receive(self.key, id, data) {
             self.downloaded.update(|bytes| bytes + data.len() as u64);
             self.useful.set(Some(Instant::now()));
         }
-        if was_asked && self.connected.elapsed() < Duration::from_secs(5) {
-            self.depth.update(|depth| (depth + 1.0).min(MAX_FIRST_REQUESTS));
+        // until the speed is known, find out quickly how much the peer can do
+        if was_asked && is_deep && self.depth.get() < MAX_FIRST_REQUESTS {
+            self.depth.update(|depth| depth + 1.0);
         }
         // ask in portions rather than for single blocks
         if self.asked.borrow().len() as f64 <= self.depth.get() * 0.75 {
@@ -234,20 +339,17 @@ impl Peer {
         let mut work = swarm.torrent.work();
         loop {
             work.borrow_and_update();
-            let is_wanted = swarm.torrent.wants_from(|piece| self.has(piece));
-            if self.interested.replace(is_wanted) != is_wanted {
-                let message = if is_wanted { DownloaderMessage::Interested } else { DownloaderMessage::NotInterested };
+            let is_interested = swarm.torrent.is_interested(|piece| self.has(piece));
+            if self.interested.replace(is_interested) != is_interested {
+                let message = if is_interested { DownloaderMessage::Interested } else { DownloaderMessage::NotInterested };
                 tx.send_message(message).await?;
             }
             // the reader has moved on, or another peer was faster
-            let asked: Vec<_> = self.asked.borrow().keys().copied().collect();
-            for id in swarm.torrent.obsolete(&asked) {
-                if self.asked.borrow_mut().remove(&id).is_some() {
-                    swarm.torrent.release([id]);
-                    tx.send_message(DownloaderMessage::Cancel(swarm.block_info(id))).await?;
-                }
+            swarm.take_back();
+            for id in self.cancels.take() {
+                tx.send_message(DownloaderMessage::Cancel(swarm.block_info(id))).await?;
             }
-            if is_wanted && !self.choked.get() {
+            if is_interested && !self.choked.get() {
                 let depth = (self.depth.get() as usize).clamp(1, self.request_limit.get());
                 let mut count = depth.saturating_sub(self.asked.borrow().len());
                 if !limiter.is_unlimited() && count > 0 {
@@ -256,7 +358,10 @@ impl Peer {
                 }
                 let picked = match count {
                     0 => Vec::new(),
-                    _ => swarm.torrent.pick(|piece| self.has(piece), |id| self.asked.borrow().contains_key(&id), count),
+                    _ => {
+                        let pace = swarm.pace_of(self);
+                        swarm.torrent.pick(|piece| self.has(piece), |id| self.asked.borrow().contains_key(&id), count, &pace)
+                    }
                 };
                 if !limiter.is_unlimited() {
                     limiter.give_back((count - picked.len()) as u64 * u64::from(BLOCK));
@@ -267,7 +372,12 @@ impl Peer {
                     continue;
                 }
                 let now = Instant::now();
+                if let Some(first) = picked.first().filter(|_| self.asked.borrow().is_empty()) {
+                    self.waits_since.set(now);
+                    self.probe.set(Some((*first, now)));
+                }
                 self.asked.borrow_mut().extend(picked.iter().map(|id| (*id, now)));
+                self.cancels.borrow_mut().retain(|id| !picked.contains(id));
                 for id in picked {
                     tx.send_message(DownloaderMessage::Request(swarm.block_info(id))).await?;
                 }
@@ -283,28 +393,27 @@ impl Peer {
     async fn keep_time(&self, swarm: &Swarm) -> Result<()> {
         let mut last = Instant::now();
         loop {
-            sleep(Duration::from_secs(1)).await;
+            sleep(TICK).await;
             let now = Instant::now();
             let speed = self.received.take() as f64 / now.duration_since(last).as_secs_f64();
             last = now;
-            let is_loading = !self.asked.borrow().is_empty();
-            if is_loading || speed > 0.0 {
-                self.speed.update(|old| if old == 0.0 { speed } else { old * 0.6 + speed * 0.4 });
-                if self.connected.elapsed() > Duration::from_secs(5) {
-                    let limit = self.request_limit.get().min(MAX_REQUESTS) as f64;
-                    self.depth.set((self.speed.get() * PIPELINE / f64::from(BLOCK) + 1.0).min(limit));
-                }
+            let was_idle = self.was_idle.replace(self.asked.borrow().is_empty());
+            let old = self.speed.get();
+            if speed > old || !was_idle {
+                self.speed.set(if old == 0.0 { speed } else { (old + speed) / 2.0 });
             }
-            let latest = self.asked.borrow().values().max().copied();
-            let heard = self.useful.get().max(self.asked.borrow().values().min().copied());
-            let is_snubbed = latest.is_some() && heard.is_some_and(|heard| now.duration_since(heard) > SNUBBED);
+            if self.speed.get() > 0.0 {
+                let limit = self.request_limit.get().min(MAX_REQUESTS) as f64;
+                let ahead = (PIPELINE + self.latency() * 2.0).min(MAX_PIPELINE);
+                self.depth.set((self.speed.get() * ahead / f64::from(BLOCK) + SPARE_REQUESTS).min(limit));
+            }
+            let is_snubbed = now.duration_since(self.waits_since.get()) > SNUBBED;
             let lost: Vec<_> = {
                 let asked = self.asked.borrow();
                 asked.iter().filter(|(_, at)| is_snubbed || now.duration_since(**at) > LOST).map(|(id, _)| *id).collect()
             };
             if !lost.is_empty() {
-                self.asked.borrow_mut().retain(|id, _| !lost.contains(id));
-                swarm.torrent.release(lost);
+                swarm.torrent.release(self.forget(lost));
                 self.depth.set(1.0);
             }
             self.download_work.notify_one();

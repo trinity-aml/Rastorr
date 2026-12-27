@@ -1,6 +1,6 @@
 //! A torrent that is being used: shared by the network thread, readers and the API.
 
-use super::cache::{BLOCK, BlockId, Cache, Job, Limits, PeerKey, PieceState, Read, ReaderKey, ReaderKind, ReaderState};
+use super::cache::{BLOCK, BlockId, Cache, Job, Limits, Pace, PeerKey, PieceState, Read, ReaderKey, ReaderKind, ReaderState};
 use super::disk::{self, PieceDir};
 use super::metainfo::{Info, Spec, TorrentFile};
 use crate::config::InfoHash;
@@ -10,6 +10,7 @@ use portable_atomic::AtomicU64;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::future::Future;
 use std::io;
+use std::net::IpAddr;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::pin::Pin;
@@ -350,21 +351,24 @@ impl Torrent {
 
     // ---- for peers ----
 
-    pub fn wants_from(self: &Arc<Self>, has: impl Fn(u32) -> bool) -> bool {
-        self.with_cache(|cache, _| cache.wants_from(has))
+    pub fn is_interested(self: &Arc<Self>, has: impl Fn(u32) -> bool) -> bool {
+        self.with_cache(|cache, _| cache.is_interested(has, Instant::now()))
     }
 
-    pub fn pick(self: &Arc<Self>, has: impl Fn(u32) -> bool, asked: impl Fn(BlockId) -> bool, count: usize) -> Vec<BlockId> {
-        self.with_cache(|cache, jobs| cache.pick(has, asked, count, Instant::now(), jobs))
+    pub fn pick(self: &Arc<Self>, has: impl Fn(u32) -> bool, asked: impl Fn(BlockId) -> bool, count: usize, pace: &Pace) -> Vec<BlockId> {
+        self.with_cache(|cache, jobs| cache.pick(has, asked, count, pace, Instant::now(), jobs))
     }
 
     pub fn release(self: &Arc<Self>, blocks: impl IntoIterator<Item = BlockId>) {
         self.with_cache(|cache, _| cache.release(blocks));
     }
 
-    /// Of the given blocks, those that are of no use any more
-    pub fn obsolete(self: &Arc<Self>, blocks: &[BlockId]) -> Vec<BlockId> {
-        self.with_cache(|cache, _| blocks.iter().copied().filter(|id| !cache.is_needed(*id)).collect())
+    /// Of the blocks a peer was asked for, those to take back
+    pub fn obsolete(self: &Arc<Self>, asked: &[BlockId], has: impl Fn(u32) -> bool, pace: &Pace) -> Vec<BlockId> {
+        if asked.is_empty() {
+            return Vec::new();
+        }
+        self.with_cache(|cache, _| cache.obsolete(asked, has, pace))
     }
 
     /// Stores a block. Returns whether it was needed.
@@ -429,7 +433,7 @@ impl Torrent {
 
     /// To be called every few seconds.
     pub fn tick(self: &Arc<Self>) {
-        self.with_cache(|cache, _| cache.park_idle_readers(Instant::now()));
+        self.with_cache(|cache, _| cache.tidy_readers(Instant::now()));
     }
 
     /// Opens a file; the info must be known.
@@ -438,13 +442,27 @@ impl Torrent {
     }
 
     pub fn reader_at(self: &Arc<Self>, file: &TorrentFile, kind: ReaderKind, position: u64) -> Option<TorrentStreamReader> {
+        self.new_reader(file, position, |cache| cache.add_reader(file, kind, position, Instant::now()))
+    }
+
+    /// Opens a file for a request of a player at this address. Nothing is downloaded before the
+    /// first seek or read.
+    pub fn reader_for(self: &Arc<Self>, file: &TorrentFile, kind: ReaderKind, client: Option<IpAddr>) -> Option<TorrentStreamReader> {
+        self.new_reader(file, 0, |cache| cache.add_player(file, kind, client, Instant::now()))
+    }
+
+    fn new_reader(
+        self: &Arc<Self>,
+        file: &TorrentFile,
+        position: u64,
+        add: impl FnOnce(&mut Cache) -> ReaderKey,
+    ) -> Option<TorrentStreamReader> {
         if self.is_closed() {
             return None;
         }
-        let key = self.with_cache(|cache, _| Some(cache.add_reader(file, kind, position, Instant::now())))?;
         Some(TorrentStreamReader {
             torrent: Arc::clone(self),
-            key,
+            key: self.with_cache(|cache, _| Some(add(cache)))?,
             position,
             length: file.length,
             reading: None,
@@ -543,7 +561,7 @@ impl TorrentStreamReader {
 
 impl Drop for TorrentStreamReader {
     fn drop(&mut self) {
-        self.torrent.with_cache(|cache, _| cache.remove_reader(self.key));
+        self.torrent.with_cache(|cache, _| cache.remove_reader(self.key, Instant::now()));
     }
 }
 
@@ -602,7 +620,7 @@ pub mod tests {
         let mut work = torrent.work();
         loop {
             work.borrow_and_update();
-            for id in torrent.pick(|_| true, |_| false, 7) {
+            for id in torrent.pick(|_| true, |_| false, 7, &Pace::default()) {
                 tokio::task::yield_now().await;
                 let start = id.piece as usize * 200_000 + (id.block * BLOCK) as usize;
                 let end = data.len().min(start + BLOCK as usize).min((id.piece as usize + 1) * 200_000);
@@ -669,7 +687,7 @@ pub mod tests {
         let (torrent, data, mut events) = torrent(settings(1_000_000, None));
         let info = torrent.info().unwrap();
         let mut reader = torrent.reader(&info.files[0], ReaderKind::Stream { responsive: false }).unwrap();
-        for id in torrent.pick(|piece| piece == 0, |_| false, 100) {
+        for id in torrent.pick(|piece| piece == 0, |_| false, 100, &Pace::default()) {
             let length = BLOCK.min(200_000 - id.block * BLOCK) as usize;
             torrent.receive(5, id, &vec![9; length]);
         }
@@ -691,7 +709,7 @@ pub mod tests {
         let _reader = torrent.reader(&info.files[0], ReaderKind::Stream { responsive: false }).unwrap();
         // every block comes from another peer, and that from peer 3 is wrong at first
         for wrong in [3, u32::MAX] {
-            for id in torrent.pick(|piece| piece == 0, |_| false, 100) {
+            for id in torrent.pick(|piece| piece == 0, |_| false, 100, &Pace::default()) {
                 let start = (id.block * BLOCK) as usize;
                 let mut block = data[start..(start + BLOCK as usize).min(200_000)].to_vec();
                 block[100] ^= u8::from(id.block == wrong);

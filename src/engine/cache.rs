@@ -8,6 +8,7 @@ use super::metainfo::{Info, TorrentFile};
 use bytes::Bytes;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
+use std::net::IpAddr;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,9 +26,24 @@ const DEFAULT_CAPACITY: u64 = 48 << 20;
 const MAX_ABANDONED: u64 = 64 << 20;
 /// A paused reader keeps its window this long if there are others
 const READER_IDLE: Duration = Duration::from_secs(60);
-/// A block that a reader is about to need is requested again from another peer after this time
-const LATE: Duration = Duration::from_secs(2);
+/// Players close a connection and open another one to seek, some even for every few megabytes.
+/// Until the next one comes, the download goes on for this time.
+const READER_GAP: Duration = Duration::from_secs(5);
+/// After a player has moved on with a new connection, what it does with the old one counts for
+/// nothing for this time
+const LEAVING: Duration = Duration::from_secs(3);
+/// How long peers are told that we are interested after the last reader has gone
+const INTEREST: Duration = Duration::from_secs(60);
+/// The same block is requested from this many peers if it is late
 const MAX_REQUESTS: u8 = 3;
+/// Seconds of downloading ahead of a reader where late blocks matter, with limits in bytes
+const NEAR: f64 = 2.0;
+const NEAR_BYTES: Range<u64> = 2 << 20..16 << 20;
+/// A reader that waits for so long gets the next blocks from more peers
+const STUCK: Duration = Duration::from_millis(250);
+const STUCK_BYTES: u64 = 4 * BLOCK as u64;
+/// Seconds a block may take longer than expected
+const TOLERANCE: f64 = 0.3;
 /// Pieces on disk that are checked at the same time
 const MAX_LOADS: usize = 2;
 
@@ -69,7 +85,8 @@ pub enum Job {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Block {
     Missing,
-    Requested { at: Instant, count: u8 },
+    /// When it should come, and when the last peer that was asked is late with it
+    Requested { expected: Instant, late: Instant, count: u8 },
     Received,
 }
 
@@ -120,11 +137,52 @@ struct Reader {
     /// Where it started, for preloading
     start: u64,
     pos: u64,
-    /// Waits for data at its position
-    waiting: bool,
+    /// Since when it waits for data at its position
+    waiting: Option<Instant>,
     /// Its window counts. Readers that are idle for long are parked if there are others.
     active: bool,
     accessed: Instant,
+    /// Whose player it is, if that is known
+    client: Option<IpAddr>,
+    /// It has not been used yet: a request is answered from another position than the start
+    is_new: bool,
+    /// When the player opened another connection to seek
+    left: Option<Instant>,
+    /// When it was closed; it stays for a short time if it was the last one
+    closed: Option<Instant>,
+}
+
+impl Reader {
+    fn is_stream(&self) -> bool {
+        matches!(self.kind, ReaderKind::Stream { .. })
+    }
+}
+
+/// What a peer can do, to choose blocks that it can send in time. Times are in seconds.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pace {
+    /// Until the peer answers if it has nothing else to do
+    pub latency: f64,
+    /// Until the peer has sent what it was asked for already
+    pub delay: f64,
+    /// For each further block
+    pub per_block: f64,
+    /// The same as `arrival(0)` for the peer that would be the first to send another block
+    pub best: f64,
+    /// Bytes per second of all peers together
+    pub total: f64,
+}
+
+impl Pace {
+    /// When a block arrives that is requested after `count` others
+    fn arrival(&self, count: usize) -> f64 {
+        self.delay + (count + 1) as f64 * self.per_block
+    }
+
+    /// When a block is needed at the latest, if everything before it is downloaded first
+    fn need(&self, distance: u64) -> f64 {
+        if self.total > 0.0 { distance as f64 / self.total } else { 0.0 }
+    }
 }
 
 /// A range of blocks to download
@@ -135,6 +193,21 @@ struct Want {
     to: u32,
     /// A reader is about to need it
     urgent: bool,
+    /// From the reader to the first block
+    distance: u64,
+    /// The reader and its position then, if the distance shrinks as it goes on
+    from_reader: Option<(ReaderKey, u64)>,
+}
+
+impl Want {
+    /// The distance of a block from a reader that has moved on by `moved` bytes
+    fn distance_of(&self, block: u32, moved: u64) -> u64 {
+        (self.distance + u64::from(block - self.from) * u64::from(BLOCK)).saturating_sub(moved)
+    }
+
+    fn blocks(&self) -> (u32, u32, u32) {
+        (self.piece, self.from, self.to)
+    }
 }
 
 /// What a reader gets.
@@ -200,6 +273,8 @@ pub struct Cache {
     filled: u64,
     /// Writing to disk failed, new pieces stay in RAM
     disk_failed: bool,
+    /// The file that was read last, and until when
+    last_file: Option<(Range<u64>, Instant)>,
 }
 
 impl Cache {
@@ -225,6 +300,7 @@ impl Cache {
             is_stale: false,
             filled,
             disk_failed: false,
+            last_file: None,
         }
     }
 
@@ -237,7 +313,7 @@ impl Cache {
     }
 
     pub fn reader_count(&self) -> usize {
-        self.readers.values().filter(|reader| matches!(reader.kind, ReaderKind::Stream { .. })).count()
+        self.readers.values().filter(|reader| reader.is_stream() && reader.closed.is_none()).count()
     }
 
     /// The number of downloaded bytes in the cache
@@ -281,34 +357,106 @@ impl Cache {
     // ---- readers ----
 
     pub fn add_reader(&mut self, file: &TorrentFile, kind: ReaderKind, offset: u64, now: Instant) -> ReaderKey {
-        let key = self.next_reader;
-        self.next_reader += 1;
-        let pos = file.offset + offset.min(file.length);
-        let file = file.offset..file.offset + file.length;
-        self.readers.insert(key, Reader { kind, file, start: pos, pos, waiting: false, active: true, accessed: now });
-        self.is_stale = true;
+        let key = self.insert_reader(file, kind, offset, None, now);
+        self.start(key, now);
         key
     }
 
-    pub fn remove_reader(&mut self, key: ReaderKey) {
-        self.is_stale |= self.readers.remove(&key).is_some();
+    /// Adds a reader for a request of a player. It counts from its first use on, when its position
+    /// is known.
+    pub fn add_player(&mut self, file: &TorrentFile, kind: ReaderKind, client: Option<IpAddr>, now: Instant) -> ReaderKey {
+        self.insert_reader(file, kind, 0, client, now)
+    }
+
+    fn insert_reader(&mut self, file: &TorrentFile, kind: ReaderKind, offset: u64, client: Option<IpAddr>, now: Instant) -> ReaderKey {
+        let key = self.next_reader;
+        self.next_reader += 1;
+        let pos = file.offset + offset.min(file.length);
+        let reader = Reader {
+            kind,
+            file: file.offset..file.offset + file.length,
+            start: pos,
+            pos,
+            waiting: None,
+            active: false,
+            accessed: now,
+            client,
+            is_new: true,
+            left: None,
+            closed: None,
+        };
+        self.readers.insert(key, reader);
+        key
+    }
+
+    /// Makes a new reader count, and others not any more that it has come for.
+    fn start(&mut self, key: ReaderKey, now: Instant) {
+        self.is_stale = true;
+        let Some(reader) = self.readers.get_mut(&key) else { return };
+        (reader.is_new, reader.active, reader.accessed) = (false, true, now);
+        let (file, pos, client) = (reader.file.clone(), reader.pos, reader.client);
+        let is_stream = reader.is_stream();
+        self.readers.retain(|_, reader| reader.closed.is_none());
+        if !is_stream {
+            return;
+        }
+        // A jump to where nothing is yet, by a player that has another connection: it seeks, and
+        // will close the old one. At the ends of a file it only looks something up.
+        let piece = self.piece_at(pos);
+        if client.is_none() || pos >= file.end || self.pieces.contains_key(&piece) || self.is_at_file_end(&file, piece) {
+            return;
+        }
+        for (other, reader) in &mut self.readers {
+            let is_same = *other != key && reader.client == client && reader.file == file && reader.is_stream();
+            if is_same && reader.active && reader.pos.abs_diff(pos) > READAHEAD {
+                (reader.active, reader.left) = (false, Some(now));
+            }
+        }
+    }
+
+    pub fn remove_reader(&mut self, key: ReaderKey, now: Instant) {
+        let is_last = self.reader_count() == 1;
+        let Some(reader) = self.readers.get_mut(&key) else { return };
+        if reader.is_new {
+            self.readers.remove(&key);
+            return;
+        }
+        self.is_stale = true;
+        if reader.is_stream() {
+            self.last_file = Some((reader.file.clone(), now + INTEREST));
+            if is_last {
+                (reader.closed, reader.waiting, reader.active) = (Some(now), None, true);
+                return;
+            }
+        }
+        self.readers.remove(&key);
     }
 
     /// Moves a reader; `offset` is a position in its file.
     pub fn seek(&mut self, key: ReaderKey, offset: u64, now: Instant) {
         if let Some(reader) = self.readers.get_mut(&key) {
             let pos = (reader.file.start + offset).min(reader.file.end);
-            (reader.pos, reader.start, reader.waiting, reader.active, reader.accessed) = (pos, pos, false, true, now);
+            (reader.pos, reader.start, reader.waiting, reader.accessed) = (pos, pos, None, now);
+            (reader.active, reader.left) = (true, None);
             self.is_stale = true;
+            if reader.is_new {
+                self.start(key, now);
+            }
         }
     }
 
     /// Gets data at the position of a reader, at most `max` bytes. The position stays.
     pub fn read(&mut self, key: ReaderKey, max: usize, now: Instant) -> Read {
+        if self.readers.get(&key).is_some_and(|reader| reader.is_new) {
+            self.start(key, now);
+        }
         let Some(reader) = self.readers.get_mut(&key) else { return Read::End };
         reader.accessed = now;
-        self.is_stale |= !reader.active;
-        (reader.active, reader.waiting) = (true, false);
+        let waited = reader.waiting.take();
+        if reader.left.is_none_or(|left| now.duration_since(left) > LEAVING) {
+            self.is_stale |= !reader.active;
+            (reader.active, reader.left) = (true, None);
+        }
         if reader.pos >= reader.file.end {
             return Read::End;
         }
@@ -338,26 +486,38 @@ impl Cache {
                 }
             }
         };
-        reader.waiting = read == Read::Wait;
+        reader.waiting = (read == Read::Wait).then_some(waited.unwrap_or(now));
         read
     }
 
     /// Moves a reader past the data it has got.
     pub fn advance(&mut self, key: ReaderKey, length: u64) {
         if let Some(reader) = self.readers.get_mut(&key) {
-            let before = reader.pos / self.info.piece_length;
+            // the distance to what is wanted changes too
+            let step = self.info.piece_length.min(1 << 20);
+            let before = reader.pos / step;
             reader.pos = (reader.pos + length).min(reader.file.end);
-            self.is_stale |= reader.pos / self.info.piece_length != before;
+            self.is_stale |= reader.pos / step != before;
         }
     }
 
-    /// Parks readers that have not read for long; to be called regularly.
-    pub fn park_idle_readers(&mut self, now: Instant) {
+    /// Forgets closed readers and parks those that have not read for long; to be called regularly.
+    pub fn tidy_readers(&mut self, now: Instant) {
+        let count = self.readers.len();
+        self.readers.retain(|_, reader| reader.closed.is_none_or(|closed| now.duration_since(closed) < READER_GAP));
+        self.is_stale |= self.readers.len() != count;
+        for reader in self.readers.values_mut() {
+            // it is still in use after all
+            if reader.waiting.is_some() && reader.left.is_some_and(|left| now.duration_since(left) > LEAVING) {
+                (reader.active, reader.left) = (true, None);
+                self.is_stale = true;
+            }
+        }
         if self.reader_count() < 2 {
             return;
         }
-        for reader in self.readers.values_mut().filter(|reader| reader.active && !reader.waiting) {
-            if matches!(reader.kind, ReaderKind::Stream { .. }) && now.duration_since(reader.accessed) > READER_IDLE {
+        for reader in self.readers.values_mut().filter(|reader| reader.active && reader.waiting.is_none()) {
+            if reader.is_stream() && now.duration_since(reader.accessed) > READER_IDLE {
                 reader.active = false;
                 self.is_stale = true;
             }
@@ -369,7 +529,7 @@ impl Cache {
     }
 
     fn streams(&self) -> impl Iterator<Item = &Reader> + Clone {
-        self.readers.values().filter(|reader| reader.active && matches!(reader.kind, ReaderKind::Stream { .. }))
+        self.readers.values().filter(|reader| reader.active && reader.is_stream())
     }
 
     /// The part of the torrent a reader needs in the cache.
@@ -404,7 +564,7 @@ impl Cache {
         for reader in self.readers.values().filter(|reader| reader.active && !reader.file.is_empty()) {
             let window = self.window(reader);
             ranges.push((self.piece_at(window.start), self.piece_at(window.end.max(window.start + 1) - 1)));
-            if matches!(reader.kind, ReaderKind::Stream { .. }) {
+            if reader.is_stream() {
                 let file = &reader.file;
                 ranges.push((self.piece_at(file.start), self.piece_at((file.start + ends).min(file.end) - 1)));
                 ranges.push((self.piece_at(file.end.saturating_sub(ends).max(file.start)), self.piece_at(file.end - 1)));
@@ -424,17 +584,17 @@ impl Cache {
         self.is_stale = false;
         // pieces that were being checked or saved could not be removed for what was urgent
         self.evict(0, jobs);
-        let mut wants: Vec<(u64, Want)> = Vec::new();
-        for reader in self.readers.values().filter(|reader| reader.active && reader.pos < reader.file.end) {
-            self.add_wants(reader, &mut wants);
+        let mut wants: Vec<Want> = Vec::new();
+        for (key, reader) in self.readers.iter().filter(|(_, reader)| reader.active && reader.pos < reader.file.end) {
+            self.add_wants(*key, reader, &mut wants);
         }
         // the piece closest to its reader first
-        wants.sort_by_key(|(distance, _)| *distance);
+        wants.sort_by_key(|want| want.distance);
         let mut wanted: Vec<Want> = Vec::with_capacity(wants.len());
         let mut seen = HashSet::with_capacity(wants.len());
-        for (_, want) in wants {
+        for want in wants {
             // several readers may want the same
-            if seen.insert((want.piece, want.from, want.to)) {
+            if seen.insert(want.blocks()) {
                 wanted.push(want);
             }
         }
@@ -448,17 +608,17 @@ impl Cache {
                 jobs.push(Job::Load { piece: want.piece });
             }
         }
-        let is_changed = wanted != self.wanted;
+        let is_changed = !wanted.iter().map(Want::blocks).eq(self.wanted.iter().map(Want::blocks));
         self.wanted = wanted;
         is_changed
     }
 
     /// Adds what a reader needs, with the distance from it.
-    fn add_wants(&self, reader: &Reader, wants: &mut Vec<(u64, Want)>) {
+    fn add_wants(&self, key: ReaderKey, reader: &Reader, wants: &mut Vec<Want>) {
         let first = self.piece_at(reader.pos);
         let window = self.window(reader);
         let readahead = (reader.pos + READAHEAD.min(self.limits.capacity)).min(window.end.max(reader.pos + 1));
-        let is_lookup = matches!(reader.kind, ReaderKind::Stream { .. }) && self.is_at_file_end(&reader.file, first);
+        let is_lookup = reader.is_stream() && self.is_at_file_end(&reader.file, first);
         let end = if is_lookup { window.end.min(reader.pos + READAHEAD) } else { window.end };
         let max_unfinished = self.limits.connections / self.streams().count().max(1);
         let mut unfinished = 0;
@@ -472,16 +632,16 @@ impl Cache {
             }
             unfinished += 1;
             let blocks = self.info.piece_size(piece).div_ceil(BLOCK);
-            let want = Want { piece, from: 0, to: blocks, urgent: piece <= first + 1 };
             let distance = start.saturating_sub(reader.pos);
+            let want = Want { piece, from: 0, to: blocks, urgent: piece <= first + 1, distance, from_reader: Some((key, reader.pos)) };
             let current = (reader.pos % self.info.piece_length / u64::from(BLOCK)) as u32;
             if piece == first && current > 0 && reader.kind != (ReaderKind::Stream { responsive: false }) {
                 // The reader can go on without the beginning of its piece, which is only needed to
                 // check the piece and to keep it
-                wants.push((distance, Want { from: current, ..want }));
-                wants.push((FILE_ENDS, Want { to: current, urgent: false, ..want }));
+                wants.push(Want { from: current, ..want });
+                wants.push(Want { to: current, urgent: false, distance: FILE_ENDS, from_reader: None, ..want });
             } else {
-                wants.push((distance, want));
+                wants.push(want);
             }
         }
     }
@@ -489,6 +649,23 @@ impl Cache {
     /// Whether a peer with these pieces has something to download.
     pub fn wants_from(&self, has: impl Fn(u32) -> bool) -> bool {
         self.wanted.iter().any(|want| has(want.piece) && !self.has_piece(want.piece))
+    }
+
+    /// Whether we may want something from a peer with these pieces, now or after a seek. It takes
+    /// long to get a place among those it sends to, so the place is kept while the cache is full.
+    pub fn is_interested(&self, has: impl Fn(u32) -> bool, now: Instant) -> bool {
+        let may_read = |file: &Range<u64>| {
+            !file.is_empty() && (self.piece_at(file.start)..=self.piece_at(file.end - 1)).any(|piece| has(piece) && !self.has_piece(piece))
+        };
+        self.readers.values().any(|reader| reader.is_stream() && !reader.is_new && may_read(&reader.file))
+            || self.last_file.as_ref().is_some_and(|(file, end)| now < *end && may_read(file))
+            || self.wants_from(&has)
+    }
+
+    /// How far the reader has got since its wants were computed
+    fn moved(&self, want: &Want) -> u64 {
+        let moved = want.from_reader.and_then(|(key, pos)| Some(self.readers.get(&key)?.pos.saturating_sub(pos)));
+        moved.unwrap_or_default()
     }
 
     /// Whether a requested block is still of use.
@@ -500,56 +677,103 @@ impl Cache {
             }
     }
 
+    /// Of the blocks a peer was asked for, those to take back. That is what nobody needs any
+    /// more, and after a seek also what can wait, or the peer would send all of it first.
+    pub fn obsolete(&self, asked: &[BlockId], has: impl Fn(u32) -> bool, pace: &Pace) -> Vec<BlockId> {
+        let near = near(pace);
+        let is_far = |id: BlockId| {
+            let want = self.wanted.iter().find(|want| want.piece == id.piece && (want.from..want.to).contains(&id.block));
+            want.is_some_and(|want| want.distance_of(id.block, self.moved(want)) > near)
+        };
+        // blocks that nobody was asked for, and that the peer can send in time if it has nothing else to do
+        let start = (pace.latency + pace.per_block - pace.latency.min(pace.best) - TOLERANCE).max(0.0) * pace.total;
+        let has_urgent = || {
+            self.wanted.iter().take_while(|want| want.distance < near).any(|want| {
+                want.distance >= start as u64
+                    && has(want.piece)
+                    && match self.pieces.get(&want.piece).map(|piece| &piece.content) {
+                        None => true,
+                        Some(Content::Partial(partial)) => partial.blocks[want.from as usize..want.to as usize].contains(&Block::Missing),
+                        _ => false,
+                    }
+            })
+        };
+        let is_urgent = asked.iter().any(|id| is_far(*id)) && has_urgent();
+        asked.iter().copied().filter(|id| !self.is_needed(*id) || (is_urgent && is_far(*id))).collect()
+    }
+
     /// Chooses up to `count` blocks to request from a peer that has the pieces `has` and was
     /// asked for the blocks `asked` already.
+    ///
+    /// Everything is wanted in the order in which it is read, but a slow peer must not hold up the
+    /// reader: it gets blocks that are needed only by the time it has sent them. The faster ones
+    /// download what comes before, also if somebody else is late with it.
     pub fn pick(
         &mut self,
         has: impl Fn(u32) -> bool,
         asked: impl Fn(BlockId) -> bool,
         count: usize,
+        pace: &Pace,
         now: Instant,
         jobs: &mut Vec<Job>,
     ) -> Vec<BlockId> {
         self.update(jobs);
         let mut picked = Vec::new();
         let wanted = std::mem::take(&mut self.wanted);
+        // the longer a reader waits, the less choosy it can be
+        let waited = self.readers.values().filter_map(|reader| Some(now.duration_since(reader.waiting?))).max().unwrap_or_default();
+        let patience = pace.best + TOLERANCE + waited.as_secs_f64();
+        let max_requests = MAX_REQUESTS.saturating_add(waited.as_secs().try_into().unwrap_or(u8::MAX));
+        let near = near(pace);
         for want in wanted.iter().filter(|want| has(want.piece)) {
+            let moved = self.moved(want);
+            // the first block the peer can send in time
+            let first_block = |picked: usize| {
+                let distance = (pace.arrival(picked) - patience).max(0.0) * pace.total;
+                want.from.saturating_add((distance as u64 + moved).saturating_sub(want.distance).div_ceil(BLOCK.into()).try_into().unwrap_or(u32::MAX))
+            };
             if picked.len() == count {
                 break;
+            }
+            if first_block(picked.len()) >= want.to {
+                continue;
             }
             if !self.pieces.contains_key(&want.piece) && !self.start_piece(want, now, jobs) {
                 continue;
             }
             let Some(Piece { content: Content::Partial(partial), .. }) = self.pieces.get_mut(&want.piece) else { continue };
-            if partial.missing == 0 {
+            if partial.missing == 0 && want.distance_of(want.from, moved) > near {
                 continue;
             }
-            for block in want.from..want.to {
-                if picked.len() == count {
+            let mut block = want.from;
+            while picked.len() < count {
+                block = block.max(first_block(picked.len()));
+                if block >= want.to {
                     break;
                 }
-                let state = &mut partial.blocks[block as usize];
-                if *state == Block::Missing {
-                    *state = Block::Requested { at: now, count: 1 };
-                    partial.missing -= 1;
-                    picked.push(BlockId { piece: want.piece, block });
-                }
-            }
-        }
-        // help out peers that are late with what a reader needs next
-        for want in wanted.iter().filter(|want| want.urgent && has(want.piece)) {
-            let Some(Piece { content: Content::Partial(partial), .. }) = self.pieces.get_mut(&want.piece) else { continue };
-            for block in want.from..want.to {
                 let id = BlockId { piece: want.piece, block };
-                if let Block::Requested { at, count: requests } = &mut partial.blocks[block as usize]
-                    && picked.len() < count
-                    && *requests < MAX_REQUESTS
-                    && now.duration_since(*at) > LATE
-                    && !asked(id)
-                {
-                    (*at, *requests) = (now, *requests + 1);
-                    picked.push(id);
+                let distance = want.distance_of(block, moved);
+                let arrival = pace.arrival(picked.len()).min(60.0);
+                let expects = now + Duration::from_secs_f64(arrival);
+                let deadline = expects + Duration::from_secs_f64(arrival * 0.25 + TOLERANCE);
+                match &mut partial.blocks[block as usize] {
+                    state @ Block::Missing => {
+                        *state = Block::Requested { expected: expects, late: deadline, count: 1 };
+                        partial.missing -= 1;
+                        picked.push(id);
+                    }
+                    Block::Requested { expected, late, count } if distance <= near && *count < max_requests => {
+                        // a reader is stuck because of this block
+                        let is_stuck = distance < STUCK_BYTES && waited > STUCK * (*count).into();
+                        let is_too_slow = expected.saturating_duration_since(now).as_secs_f64() > pace.need(distance) + patience + TOLERANCE;
+                        if (*late < now || is_stuck || is_too_slow) && !asked(id) {
+                            (*expected, *late, *count) = (expects.min(*expected), deadline, *count + 1);
+                            picked.push(id);
+                        }
+                    }
+                    _ => {}
                 }
+                block += 1;
             }
         }
         self.wanted = wanted;
@@ -667,7 +891,7 @@ impl Cache {
         }
         let position = u64::from(id.piece) * self.info.piece_length + start as u64;
         let is_awaited = |reader: &Reader| {
-            reader.waiting
+            reader.waiting.is_some()
                 && reader.kind != (ReaderKind::Stream { responsive: false })
                 && (position..position + data.len() as u64).contains(&reader.pos)
         };
@@ -675,7 +899,7 @@ impl Cache {
     }
 
     fn is_awaited(&self, piece: u32) -> bool {
-        self.readers.values().any(|reader| reader.waiting && self.piece_at(reader.pos) == piece)
+        self.readers.values().any(|reader| reader.waiting.is_some() && self.piece_at(reader.pos) == piece)
     }
 
     /// Who has sent the blocks of a piece that is being checked.
@@ -770,13 +994,18 @@ impl Cache {
     }
 
     pub fn reader_states(&self) -> Vec<ReaderState> {
-        let streams = self.readers.values().filter(|reader| matches!(reader.kind, ReaderKind::Stream { .. }));
+        let streams = self.readers.values().filter(|reader| reader.is_stream() && !reader.is_new && reader.closed.is_none());
         let state = |reader: &Reader| {
             let window = self.window(reader);
             ReaderState { start: self.piece_at(window.start), end: self.piece_at(window.end), reader: self.piece_at(reader.pos) }
         };
         streams.map(state).collect()
     }
+}
+
+/// How far from a reader late blocks matter
+fn near(pace: &Pace) -> u64 {
+    ((pace.total * NEAR) as u64).clamp(NEAR_BYTES.start, NEAR_BYTES.end)
 }
 
 fn is_complete(content: &Content) -> bool {
@@ -821,7 +1050,11 @@ mod tests {
         }
 
         fn pick(&mut self, count: usize) -> Vec<(u32, u32)> {
-            let picked = self.cache.pick(|_| true, |_| false, count, self.now, &mut self.jobs);
+            self.pick_at(count, &Pace::default())
+        }
+
+        fn pick_at(&mut self, count: usize, pace: &Pace) -> Vec<(u32, u32)> {
+            let picked = self.cache.pick(|_| true, |_| false, count, pace, self.now, &mut self.jobs);
             picked.iter().map(|id| (id.piece, id.block)).collect()
         }
 
@@ -893,7 +1126,11 @@ mod tests {
         assert!(test.pick(10).is_empty());
         let reader = test.reader(0, true, 0);
         assert_eq!(test.pick(2), [(0, 0), (0, 1)]);
-        test.cache.remove_reader(reader);
+        test.cache.remove_reader(reader, test.now);
+        assert_eq!((test.cache.reader_count(), test.cache.reader_states()), (0, vec![]));
+        assert_eq!(test.pick(2), [(0, 2), (0, 3)], "a player may only be changing its connection");
+        test.now += READER_GAP;
+        test.cache.tidy_readers(test.now);
         assert!(test.pick(10).is_empty());
         assert!(!test.cache.is_needed(BlockId { piece: 0, block: 0 }));
     }
@@ -931,7 +1168,7 @@ mod tests {
         // the skipped beginning is downloaded too, but later
         assert!(test.pick(100).contains(&(50, 0)));
         // a reader that waits for whole pieces needs the beginning first
-        test.cache.remove_reader(reader);
+        test.cache.remove_reader(reader, test.now);
         test.reader(0, false, u64::from(80 * PIECE + 2 * BLOCK));
         assert_eq!(test.pick(3), [(80, 0), (80, 1), (80, 2)]);
     }
@@ -980,14 +1217,127 @@ mod tests {
         assert!(test.pick(100).is_empty());
         test.cache.release([BlockId { piece: 1, block: 3 }]);
         assert_eq!(test.pick(100), [(1, 3)]);
-        test.now += LATE + Duration::from_millis(1);
+        test.now += Duration::from_secs(1);
         let asked = |id: BlockId| id.piece == 0;
-        let picked = test.cache.pick(|_| true, asked, 100, test.now, &mut test.jobs);
+        let picked = test.cache.pick(|_| true, asked, 100, &Pace::default(), test.now, &mut test.jobs);
         assert_eq!(picked.len(), 4, "only what this peer was not asked for: {picked:?}");
         assert_eq!(test.pick(2).len(), 2);
         // the block is still requested from the other peer
         test.cache.release([BlockId { piece: 1, block: 0 }]);
         assert!(!test.pick(100).contains(&(1, 0)));
+    }
+
+    /// A peer without open requests that needs this long for a block, in a swarm that sends 100
+    /// blocks in a second
+    fn pace(per_block: f64) -> Pace {
+        Pace { latency: 0.0, delay: 0.0, per_block, best: 0.01, total: f64::from(BLOCK) * 100.0 }
+    }
+
+    #[test]
+    fn slow_peers_do_not_hold_up_the_reader() {
+        let mut test = Test::new(&[4000], 200, false);
+        let reader = test.reader(0, true, 0);
+        // its blocks take 1 and 2 seconds, and what it gets is needed about that much later
+        let slow = test.pick_at(2, &pace(1.0));
+        let blocks: Vec<_> = slow.iter().map(|(piece, block)| piece * 4 + block).collect();
+        assert!((60..100).contains(&blocks[0]) && (160..200).contains(&blocks[1]), "{blocks:?}");
+        assert_eq!(test.pick_at(3, &pace(0.01)), [(0, 0), (0, 1), (0, 2)]);
+        // the reader waits, and there is still nobody better
+        assert_eq!(test.cache.read(reader, 1, test.now), Read::Wait);
+        test.now += Duration::from_millis(900);
+        assert!(test.pick_at(1, &pace(1.0))[0].0 < 2);
+        // the slow one is asked for something that a reader needs at once
+        let (piece, block) = slow[1];
+        test.cache.seek(reader, u64::from(piece * PIECE + block * BLOCK), test.now);
+        test.now += Duration::from_millis(1);
+        assert_eq!(test.pick_at(2, &pace(0.01)), [(piece, block), (piece, block + 1)]);
+    }
+
+    #[test]
+    fn a_reader_is_not_stuck_because_of_one_block() {
+        let mut test = Test::new(&[4000], 200, false);
+        let reader = test.reader(0, true, 0);
+        assert_eq!(test.pick(40).len(), 40);
+        let waits = |test: &mut Test| assert_eq!(test.cache.read(reader, 1, test.now), Read::Wait);
+        waits(&mut test);
+        assert_eq!(test.pick(1), [(10, 0)]);
+        test.now += STUCK + Duration::from_millis(1);
+        waits(&mut test);
+        let more = test.pick(5);
+        assert_eq!(more, [(0, 0), (0, 1), (0, 2), (0, 3), (10, 1)], "the next blocks again, then others");
+        // even if several peers in a row do not answer
+        for _ in 0..8 {
+            test.now += Duration::from_secs(1);
+            assert_eq!(test.pick(1), [(0, 0)]);
+        }
+    }
+
+    #[test]
+    fn what_can_wait_is_taken_back_after_a_seek() {
+        let mut test = Test::new(&[40_000], 8000, false);
+        let position = |piece: u32| u64::from(piece) * u64::from(PIECE);
+        let reader = test.reader(0, true, position(4000));
+        let asked: Vec<_> = test.cache.pick(|_| true, |_| false, 10, &Pace::default(), test.now, &mut test.jobs);
+        let obsolete = |test: &Test, pace: &Pace| test.cache.obsolete(&asked, |_| true, pace).len();
+        assert_eq!(obsolete(&test, &pace(0.01)), 0);
+        // the same blocks are still wanted, but far behind the new position
+        test.cache.seek(reader, position(3800), test.now);
+        test.cache.update(&mut test.jobs);
+        assert!(asked.iter().all(|id| test.cache.is_needed(*id)));
+        assert_eq!(obsolete(&test, &pace(0.01)), 10);
+        assert_eq!(obsolete(&test, &pace(5.0)), 0, "a slow peer cannot help now");
+        assert_eq!(test.cache.obsolete(&asked, |piece| piece > 3900, &pace(0.01)), [], "this one has nothing else");
+        test.cache.seek(reader, position(5000), test.now);
+        test.cache.update(&mut test.jobs);
+        assert_eq!(obsolete(&test, &pace(5.0)), 10, "nobody needs them");
+    }
+
+    #[test]
+    fn a_player_seeks_with_a_new_connection() {
+        let mut test = Test::new(&[40_000], 4000, false);
+        let file = test.cache.info().files[0].clone();
+        let position = |piece: u32| u64::from(piece) * u64::from(PIECE);
+        let (tv, phone) = (Some([10, 0, 0, 2].into()), Some([10, 0, 0, 3].into()));
+        let open = |test: &mut Test, client, piece: u32| {
+            let reader = test.cache.add_player(&file, ReaderKind::Stream { responsive: true }, client, test.now);
+            assert!(test.cache.pick(|_| true, |_| false, 1, &Pace::default(), test.now, &mut Vec::new()).iter().all(|id| id.piece != 0), "not from the start");
+            test.cache.seek(reader, position(piece), test.now);
+            assert_eq!(test.cache.read(reader, 1, test.now), Read::Wait);
+            reader
+        };
+        let active = |test: &Test| test.cache.readers.iter().filter(|(_, reader)| reader.active).map(|(key, _)| *key).collect::<Vec<_>>();
+        let first = open(&mut test, tv, 2000);
+        let second = open(&mut test, tv, 6000);
+        assert_eq!(active(&test), [second]);
+        assert!(test.pick(200).iter().all(|(piece, _)| *piece >= 6000));
+        // the old connection still reads something before the player closes it
+        assert_eq!(test.cache.read(first, 1, test.now), Read::Wait);
+        assert_eq!(active(&test), [second]);
+        let third = open(&mut test, phone, 3000);
+        assert_eq!(active(&test), [second, third], "another player has its own position");
+        let end = open(&mut test, tv, 9999);
+        assert_eq!(active(&test), [second, third, end], "at the end of the file there is only an index");
+        // the player still uses the first one
+        test.now += LEAVING + Duration::from_millis(1);
+        test.cache.tidy_readers(test.now);
+        assert_eq!(active(&test), [first, second, third, end]);
+    }
+
+    #[test]
+    fn peers_stay_interesting_while_the_cache_is_full() {
+        let mut test = Test::new(&[40, 400], 8, false);
+        assert!(!test.cache.is_interested(|_| true, test.now));
+        let reader = test.reader(1, true, 0);
+        test.download();
+        assert!(!test.cache.wants_from(|_| true));
+        assert!(test.cache.is_interested(|piece| piece == 100, test.now));
+        assert!(!test.cache.is_interested(|piece| piece < 10, test.now), "only pieces of another file");
+        test.cache.remove_reader(reader, test.now);
+        test.now += READER_GAP;
+        test.cache.tidy_readers(test.now);
+        assert!(test.cache.is_interested(|piece| piece == 100, test.now), "the player may come back");
+        test.now += INTEREST;
+        assert!(!test.cache.is_interested(|_| true, test.now));
     }
 
     #[test]
@@ -1003,7 +1353,7 @@ mod tests {
         let reader = cache.add_reader(&info.files[0], kind, 0, now);
         let download = |cache: &mut Cache, position: usize| {
             cache.seek(reader, position as u64, now);
-            while let [id] = cache.pick(|_| true, |_| false, 1, now, &mut Vec::new())[..] {
+            while let [id] = cache.pick(|_| true, |_| false, 1, &Pace::default(), now, &mut Vec::new())[..] {
                 if cache.receive(1, id, &data[..BLOCK as usize], now).job.is_some() {
                     cache.checked(id.piece, true);
                 }
@@ -1025,14 +1375,14 @@ mod tests {
         test.reader(0, true, u64::from(300 * PIECE));
         let one = test.cache.reader_states()[0].clone();
         test.now += Duration::from_secs(100);
-        test.cache.park_idle_readers(test.now);
+        test.cache.tidy_readers(test.now);
         assert_eq!(test.cache.reader_states()[0], one, "the only reader stays");
         let second = test.reader(0, true, u64::from(600 * PIECE));
         assert!(test.cache.reader_states()[1].end < 700, "two readers share the cache");
-        test.cache.park_idle_readers(test.now);
+        test.cache.tidy_readers(test.now);
         assert_eq!(test.pick(1), [(600, 0)]);
         assert_eq!(test.cache.streams().count(), 1);
-        test.cache.remove_reader(second);
+        test.cache.remove_reader(second, test.now);
         assert_eq!(test.cache.read(1, 1, test.now), Read::Wait);
         assert_eq!(test.pick(1), [(300, 0)], "reading brings it back");
     }

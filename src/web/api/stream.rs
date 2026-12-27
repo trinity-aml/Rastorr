@@ -224,11 +224,12 @@ pub async fn play_file(app: &Arc<App>, request: &Parts, entry: &Arc<Entry>, inde
     }
     let sets = app.store.sets();
     let kind = ReaderKind::Stream { responsive: sets.responsive_mode };
-    let reader = entry.torrent.reader(file, kind).filter(|_| entry.stat() != Stat::Closed);
+    let peer = request.extensions.get::<Peer>();
+    let reader = entry.torrent.reader_for(file, kind, peer.map(|peer| peer.addr.ip())).filter(|_| entry.stat() != Stat::Closed);
     let Some(reader) = reader else {
         return plain(StatusCode::SERVICE_UNAVAILABLE, "cannot create torrent reader".to_owned());
     };
-    let client = request.extensions.get::<Peer>().map(|peer| peer.addr.to_string()).filter(|_| sets.enable_debug);
+    let client = peer.map(|peer| peer.addr.to_string()).filter(|_| sets.enable_debug);
     let stream = OpenStream::new(reader, Arc::clone(entry), client);
     mark_viewed(app, entry, index);
 

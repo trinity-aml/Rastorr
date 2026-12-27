@@ -1,6 +1,6 @@
 //! The peers of one torrent: where they are found, whom to connect to, and the info they send.
 
-use super::cache::PeerKey;
+use super::cache::{BLOCK, Pace, PeerKey};
 use super::encryption;
 use super::metainfo::Info;
 use super::peer::{Channels, Peer};
@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::net::TcpStream;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
@@ -89,11 +89,14 @@ pub struct Swarm {
     trackers: RefCell<HashSet<String>>,
     /// New peers are known or a place has become free
     wake: Notify,
+    /// Tells whether requests may have become useless
+    work: RefCell<watch::Receiver<()>>,
 }
 
 impl Swarm {
     pub fn new(torrent: Arc<Torrent>, shared: Rc<Shared>) -> Rc<Self> {
         Rc::new(Self {
+            work: RefCell::new(torrent.work()),
             torrent,
             shared,
             known: RefCell::default(),
@@ -157,13 +160,34 @@ impl Swarm {
     }
 
     pub fn block_info(&self, id: super::cache::BlockId) -> BlockInfo {
-        use super::cache::BLOCK;
         let offset = id.block * BLOCK;
         let size = self.torrent.info().map_or(0, |info| info.piece_size(id.piece));
         BlockInfo {
             piece_index: id.piece as usize,
             in_piece_offset: offset as usize,
             block_length: size.saturating_sub(offset).min(BLOCK) as usize,
+        }
+    }
+
+    /// What to expect from a peer, compared with the others.
+    pub fn pace_of(&self, peer: &Peer) -> Pace {
+        let block = f64::from(BLOCK);
+        let (mut total, mut best) = (0.0, f64::INFINITY);
+        for (other, _) in self.connected.borrow().values().filter(|(other, _)| !other.is_choked()) {
+            total += other.rate();
+            best = best.min(other.latency() + (other.queue() + 1) as f64 * block / other.rate());
+        }
+        let per_block = block / peer.rate();
+        Pace { latency: peer.latency(), delay: peer.latency() + peer.queue() as f64 * per_block, per_block, best, total }
+    }
+
+    /// Takes back useless requests from all peers at once when something has changed. Otherwise the
+    /// first ones to look for work would think that the others are still busy.
+    pub fn take_back(&self) {
+        let mut work = self.work.borrow_mut();
+        if work.has_changed().unwrap_or(false) {
+            work.borrow_and_update();
+            self.connected.borrow().values().for_each(|(peer, _)| peer.take_back(self));
         }
     }
 
@@ -185,7 +209,7 @@ impl Swarm {
 
     /// Whether more peers are of use: without readers nothing is downloaded.
     fn wants_peers(&self) -> bool {
-        self.torrent.info().is_none() || self.torrent.wants_from(|_| true)
+        self.torrent.info().is_none() || self.torrent.is_interested(|_| true)
     }
 
     fn is_private(&self) -> bool {
@@ -348,7 +372,11 @@ impl Swarm {
         if connected.len() < self.shared.config.connections || !has_candidates() {
             return;
         }
-        let is_useless = |peer: &Peer| peer.connected.elapsed() > PATIENCE && peer.useful.get().is_none_or(|at| at.elapsed() > PATIENCE);
+        // one that was not asked for anything may be good when it is
+        let is_useless = |peer: &Peer| {
+            let had_a_chance = peer.is_choked() || peer.asked_count() > 0;
+            had_a_chance && peer.connected.elapsed() > PATIENCE && peer.useful.get().is_none_or(|at| at.elapsed() > PATIENCE)
+        };
         let useless = connected.values().filter(|(peer, _)| is_useless(peer));
         if let Some((_, task)) = useless.min_by_key(|(peer, _)| peer.useful.get()) {
             task.abort();

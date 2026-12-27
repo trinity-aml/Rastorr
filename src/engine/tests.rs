@@ -328,6 +328,33 @@ async fn a_peer_without_the_source_gets_data_from_others() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn peers_that_send_nothing_do_not_hold_up_a_reader() {
+    let (dir, data, tracker) = (tempfile::tempdir().unwrap(), data(), Tracker::start().await);
+    let hash = torrent_info(&data).hash;
+    let mut seeders = Vec::new();
+    for i in 0..4 {
+        // three of them take requests and forget about them
+        let limit = if i == 0 { 4 << 20 } else { 1 };
+        let dir = dir.path().join(i.to_string());
+        std::fs::create_dir(&dir).unwrap();
+        seeders.push(tracker.seeder(&dir, &data, hash, |config| config.upload_limit = limit).await);
+    }
+    let engine = Engine::start(config(settings(12 * PIECE as u64, None))).unwrap();
+    let torrent = engine.add(tracker.spec(hash, Some(torrent_info(&data))), Handle::current());
+    let info = torrent.info().unwrap();
+    let mut reader = torrent.reader(&info.files[1], ReaderKind::Stream { responsive: true }).unwrap();
+    let mut part = vec![0; 2 * PIECE];
+    for (i, position) in [0, 30 * PIECE, 12 * PIECE + 100, 21 * PIECE].into_iter().enumerate() {
+        let start = std::time::Instant::now();
+        reader.seek(SeekFrom::Start(position as u64)).await.unwrap();
+        timeout(Duration::from_secs(20), reader.read_exact(&mut part)).await.expect("the reader is stuck").unwrap();
+        assert!(part == data[FIRST_FILE + position..][..part.len()]);
+        // connecting takes a while; later it would be 10 s if it had to wait for the silent peers
+        assert!(i == 0 || start.elapsed() < Duration::from_secs(5), "seek {i} took {:?}", start.elapsed());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_speed_limit_is_kept() {
     let (dir, data, tracker) = (tempfile::tempdir().unwrap(), data(), Tracker::start().await);
     let hash = torrent_info(&data).hash;
