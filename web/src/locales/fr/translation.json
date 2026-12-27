@@ -93,7 +93,7 @@
     "HardwareAcceleration": "Encodeur H.264 matériel",
     "HardwareAccelerationHint": "Teste une fois les encodeurs GPU pris en charge et revient à x264 si aucun ne fonctionne.",
     "InactiveMinutes": "Délai d'inactivité (minutes)",
-    "InactiveMinutesHint": "Libère un pipeline inactif ; la requête suivante le redémarre.",
+    "InactiveMinutesHint": "Libère un pipeline inactif ; la requête suivante le redémarre. Si le délai de déconnexion du torrent est plus court, c'est lui qui s'applique.",
     "MaxTasks": "Tâches GST max",
     "MaxTasksHint": "0 signifie illimité ; la tâche la moins récemment active est supprimée lorsque la limite est dépassée.",
     "Path": "Chemin de GStreamer",

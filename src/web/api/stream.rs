@@ -28,6 +28,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll};
 
 static ACTIVE_STREAMS: AtomicUsize = AtomicUsize::new(0);
+/// The parameter of streams that are read by a pipeline of GStreamer, not by a player
+pub const PIPELINE: &str = "pipeline";
 
 /// How many files are being read by players.
 pub fn active_streams() -> usize {
@@ -230,7 +232,8 @@ pub async fn play_file(app: &Arc<App>, request: &Parts, entry: &Arc<Entry>, inde
         return plain(StatusCode::SERVICE_UNAVAILABLE, "cannot create torrent reader".to_owned());
     };
     let client = peer.map(|peer| peer.addr.to_string()).filter(|_| sets.enable_debug);
-    let stream = OpenStream::new(reader, Arc::clone(entry), client);
+    let mut stream = OpenStream::new(reader, Arc::clone(entry), client);
+    stream.is_pipeline = Query::new(request.uri.query()).has(PIPELINE);
     mark_viewed(app, entry, index);
 
     let mut headers = HeaderMap::new();
@@ -277,6 +280,8 @@ fn mark_viewed(app: &Arc<App>, entry: &Entry, index: usize) {
 pub struct OpenStream {
     reader: TorrentStreamReader,
     entry: Arc<Entry>,
+    /// Then the time counts from the last request of the viewer.
+    is_pipeline: bool,
     /// Its address, if connections are to be logged
     client: Option<String>,
 }
@@ -287,14 +292,16 @@ impl OpenStream {
         if let Some(client) = &client {
             tracing::info!("[Stream] Connect client {client} (Active streams: {count})");
         }
-        Self { reader, entry, client }
+        Self { reader, entry, is_pipeline: false, client }
     }
 }
 
 impl Drop for OpenStream {
     fn drop(&mut self) {
         ACTIVE_STREAMS.fetch_sub(1, Ordering::Relaxed);
-        self.entry.touch();
+        if !self.is_pipeline {
+            self.entry.touch();
+        }
         if let Some(client) = &self.client {
             tracing::info!("[Stream] Disconnect client {client}");
         }

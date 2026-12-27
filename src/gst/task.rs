@@ -70,6 +70,16 @@ impl Task {
         *self.last_active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether a viewer waits for something.
+    pub fn is_busy(&self) -> bool {
+        self.state.try_lock().is_err()
+    }
+
+    /// Whether there is a pipeline that can be stopped.
+    pub fn is_running(&self) -> bool {
+        self.state.try_lock().is_ok_and(|state| state.runner.as_ref().is_some_and(|runner| !runner.is_frozen()))
+    }
+
     pub fn is_removed(&self) -> bool {
         self.stop.is_cancelled()
     }

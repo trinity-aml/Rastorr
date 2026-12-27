@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import {
   gstreamerHeartbeatUrl,
   gstreamerMasterUrl,
+  gstreamerReleaseUrl,
   shouldUseGStreamerPlayer,
   useGStreamerRuntime,
 } from 'utils/GStreamer'
@@ -46,6 +47,7 @@ const Table = memo(
         src: hls ? gstreamerMasterUrl(hash, id) : getFileLink(path, id),
         hls,
         heartbeatSrc: hls ? gstreamerHeartbeatUrl(hash) : '',
+        releaseSrc: hls ? gstreamerReleaseUrl(hash) : '',
       }
     }
     const markPlayerUnsupported = key => {
@@ -160,6 +162,7 @@ const Table = memo(
                             downloadSrc={link}
                             hls={player.hls}
                             heartbeatSrc={player.heartbeatSrc}
+                            releaseSrc={player.releaseSrc}
                             onNotSupported={() => markPlayerUnsupported(player.key)}
                           />
                         ) : (
@@ -293,6 +296,7 @@ const Table = memo(
                         downloadSrc={link}
                         hls={player.hls}
                         heartbeatSrc={player.heartbeatSrc}
+                        releaseSrc={player.releaseSrc}
                         onNotSupported={() => markPlayerUnsupported(player.key)}
                       />
                     )}

@@ -35,6 +35,7 @@ import { useTranslation } from 'react-i18next'
 import { canBrowserPlay } from 'utils/GoogleCast'
 import { useExternalMediaBase } from 'utils/MediaBase'
 import useGoogleCast from 'utils/useGoogleCast'
+import useRelease from 'utils/useRelease'
 
 import { StyledButton } from './TorrentCard/style'
 
@@ -318,6 +319,7 @@ const VideoPlayer = ({
   onNotSupported,
   hls = false,
   heartbeatSrc = '',
+  releaseSrc = '',
   showTrigger = true,
   initiallyOpen = false,
   onClose,
@@ -357,6 +359,13 @@ const VideoPlayer = ({
     : cast.error || (!cast.ready ? 'Loading' : !cast.available ? 'NoDevices' : 'Start')
 
   const setVideoNode = useCallback(node => {
+    const previous = videoRef.current
+    if (!node && previous) {
+      // the browser would go on loading the file until it cleans up
+      previous.pause()
+      previous.removeAttribute('src')
+      previous.load()
+    }
     videoRef.current = node
     setVideoElement(node)
   }, [])
@@ -478,10 +487,12 @@ const VideoPlayer = ({
 
     const timer = window.setInterval(() => {
       fetch(heartbeatSrc, { cache: 'no-store' }).catch(() => {})
-    }, 30 * 1000)
+    }, 10 * 1000)
 
     return () => window.clearInterval(timer)
   }, [heartbeatSrc, open])
+
+  useRelease(releaseSrc, open, cast.connected || cast.busy)
 
   const handlePlayPause = useCallback(() => {
     if (cast.connected) {

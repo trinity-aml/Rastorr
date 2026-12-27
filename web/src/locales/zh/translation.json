@@ -95,7 +95,7 @@
     "HardwareAcceleration": "硬件 H.264 编码器",
     "HardwareAccelerationHint": "测试支持的 GPU 编码器一次，若无可用则回退到 x264。",
     "InactiveMinutes": "非活动超时（分钟）",
-    "InactiveMinutesHint": "释放空闲管线；下次请求会重新启动。",
+    "InactiveMinutesHint": "释放空闲管线；下次请求会重新启动。如果种子断开超时更短，则以其为准。",
     "MaxTasks": "最大 GST 任务数",
     "MaxTasksHint": "0 表示无限制；超出限制时会移除最近最少活动的任务。",
     "Path": "GStreamer 路径",

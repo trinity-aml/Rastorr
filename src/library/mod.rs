@@ -314,6 +314,14 @@ impl Library {
         Some(Found::Saved(Box::new(record)))
     }
 
+    /// Keeps a torrent that runs for the time from the settings.
+    pub fn touch(&self, hash: InfoHash) {
+        let live = self.entries().get(&hash).cloned();
+        if let Some(entry) = live {
+            entry.touch();
+        }
+    }
+
     /// Finds a torrent without starting it.
     pub async fn find(&self, hash: InfoHash) -> Option<Found> {
         if let Some(entry) = self.entries().get(&hash).cloned() {

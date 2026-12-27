@@ -23,6 +23,7 @@ jest.mock('utils/GStreamer', () => ({
   shouldUseGStreamerPlayer: path => mockGStreamer && path.endsWith('.mkv'),
   gstreamerMasterUrl: (hash, id) => `/gst/${hash}/${id}`,
   gstreamerHeartbeatUrl: () => '',
+  gstreamerReleaseUrl: () => '',
 }))
 jest.mock('utils/MediaBase', () => ({
   useExternalMediaBase: () => '',

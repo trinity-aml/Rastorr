@@ -226,6 +226,7 @@ pub struct Removed {
     params(
         ("hash" = Option<String>, Query, description = "Name of the task: the hash of the torrent, or `<hash>.<sid>`"),
         ("id" = Option<String>, Query, description = "The same"),
+        ("drop" = Option<bool>, Query, description = "`false` to leave the torrent for as long as the settings say"),
     ),
     responses(
         (status = 200, description = "Stopped", body = Removed),
@@ -236,8 +237,16 @@ pub async fn remove(State(app): State<Arc<App>>, RawQuery(query): RawQuery) -> R
     let query = Query::new(query.as_deref());
     match ["hash", "id"].into_iter().map(|name| query.get(name)).find(|value| !value.is_empty()) {
         None => StatusCode::BAD_REQUEST.into_response(),
-        Some(id) if app.gst.remove(id).await => json(StatusCode::OK, &Removed { success: true }),
-        Some(_) => StatusCode::NOT_FOUND.into_response(),
+        Some(id) => {
+            let (gst, id, drops) = (Arc::clone(&app.gst), id.to_owned(), query.get("drop") != "false");
+            // a page that has been closed does not wait for the answer
+            let removal = tokio::spawn(async move { gst.remove(&id, drops).await });
+            if removal.await.unwrap_or(false) {
+                json(StatusCode::OK, &Removed { success: true })
+            } else {
+                StatusCode::NOT_FOUND.into_response()
+            }
+        }
     }
 }
 

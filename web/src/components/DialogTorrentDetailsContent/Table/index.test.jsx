@@ -12,6 +12,7 @@ jest.mock('utils/GStreamer', () => ({
   shouldUseGStreamerPlayer: path => path.endsWith('.mkv'),
   gstreamerMasterUrl: (hash, id) => `/gst/${hash}/${id}/master.m3u8`,
   gstreamerHeartbeatUrl: hash => `/gst/${hash}/heartbeat`,
+  gstreamerReleaseUrl: hash => `/gst/remove?hash=${hash}`,
 }))
 jest.mock('utils/MediaBase', () => ({ useExternalMediaBase: () => '', externalLink: link => link }))
 jest.mock('style/CustomMaterialUiStyles', () => ({
@@ -110,7 +111,8 @@ test.each(['desktop', 'mobile'])('%s HLS still uses the shared native HLS player
   act(() => {
     jest.advanceTimersByTime(30000)
   })
-  expect(global.fetch).not.toHaveBeenCalled()
+  // the server is told once that nobody watches
+  expect(global.fetch.mock.calls).toEqual([['/gst/remove?hash=sample-hash', { cache: 'no-store', keepalive: true }]])
 })
 
 test.each(['desktop', 'mobile'])('%s unsupported media retains Open/Copy/VLC fallback', name => {

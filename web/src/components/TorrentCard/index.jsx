@@ -40,6 +40,7 @@ import { isFilePlayable } from 'components/DialogTorrentDetailsContent/helpers'
 import {
   gstreamerHeartbeatUrl,
   gstreamerMasterUrl,
+  gstreamerReleaseUrl,
   gstreamerProbeUrl,
   shouldUseGStreamerPlayer,
   useGStreamerRuntime,
@@ -286,6 +287,7 @@ const Torrent = ({ torrent }) => {
       downloadSrc,
       hls,
       heartbeatSrc: hls ? gstreamerHeartbeatUrl(hash) : '',
+      releaseSrc: hls ? gstreamerReleaseUrl(hash) : '',
     }
   }
   const players = playableVideoList.map(createPlayer)
@@ -484,6 +486,7 @@ const Torrent = ({ torrent }) => {
                 downloadSrc={singlePlayer.downloadSrc}
                 captionSrc={getVideoCaption(singlePlayer.path)}
                 heartbeatSrc={singlePlayer.heartbeatSrc}
+                releaseSrc={singlePlayer.releaseSrc}
                 onNotSupported={() => markPlayerUnsupported(singlePlayer.key)}
               />
             )
@@ -594,6 +597,7 @@ const Torrent = ({ torrent }) => {
               captionSrc={selectedPlayer.hls ? '' : getVideoCaption(selectedPlayer.path)}
               hls={selectedPlayer.hls}
               heartbeatSrc={selectedPlayer.heartbeatSrc}
+              releaseSrc={selectedPlayer.releaseSrc}
               initiallyOpen
               showTrigger={false}
               onClose={() => setSelectedPlayer(null)}

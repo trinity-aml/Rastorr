@@ -28,10 +28,15 @@ struct Cinema {
 
 /// Starts a server that has a film, with subtitles next to it, in its cache.
 fn open(film: &str, config: &str) -> Option<Cinema> {
+    open_for(film, config, 60)
+}
+
+/// The same with a time after which torrents nobody uses are closed, in seconds
+fn open_for(film: &str, config: &str, timeout: u32) -> Option<Cinema> {
     let dir = tempfile::tempdir().unwrap();
     let cache = dir.path().join("cache");
     let sets = format!(
-        r#"{{"BitTorr":{{"CacheSize":67108864,"UseDisk":true,"TorrentsSavePath":{cache:?},"RetrackersMode":0,"EnableDebug":true,"ReaderReadAHead":5,"TorrentDisconnectTimeout":60}},"gstreamer":{config}}}"#
+        r#"{{"BitTorr":{{"CacheSize":67108864,"UseDisk":true,"TorrentsSavePath":{cache:?},"RetrackersMode":0,"EnableDebug":true,"ReaderReadAHead":5,"TorrentDisconnectTimeout":{timeout}}},"gstreamer":{config}}}"#
     );
     std::fs::write(dir.path().join("settings.json"), sets).unwrap();
 
@@ -291,6 +296,53 @@ fn viewers_do_not_disturb_each_other() {
     cinema.ok("/master.m3u8?index=1");
     cinema.drop_torrent();
     assert_eq!((status(".tv"), status("")), (404, 404));
+    cinema.server.stop();
+}
+
+#[test]
+fn a_closed_player_leaves_nothing_but_the_torrent() {
+    let Some(cinema) = open("film.mkv", "{}") else { return };
+    let hash = &cinema.hash;
+    let close = || cinema.server.get(&format!("/gst/remove?hash={hash}.tv&drop=false")).status;
+    let has_task = || cinema.get(".tv/video.m3u8").status == 200;
+
+    // the film is closed while it is still being opened
+    cinema.ok("/probe?index=1");
+    let mut stream = TcpStream::connect(cinema.server.http()).unwrap();
+    write!(stream, "GET /gst/{hash}/master.m3u8?index=1&sid=tv HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    drop(stream);
+    close();
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!has_task());
+
+    cinema.ok("/master.m3u8?index=1&sid=tv");
+    cinema.ok(".tv/seg/0.m4s");
+    assert!(has_task());
+    assert_eq!((close(), has_task(), cinema.has_torrent()), (200, false, true));
+    cinema.server.stop();
+}
+
+#[test]
+fn a_viewer_who_does_not_ask_any_more_does_not_hold_the_torrent() {
+    let config = r#"{"TranscodeH264":true,"HardwareAcceleration":false,"X264Ultrafast":true}"#;
+    let Some(cinema) = open_for("film.mkv", config, 10) else { return };
+    // the pipeline waits for data
+    cinema.lose_data();
+    for _ in 0..3 {
+        std::thread::sleep(Duration::from_secs(4));
+        assert_eq!(cinema.get("/heartbeat").status, 200);
+        assert!(cinema.has_torrent());
+    }
+    let start = Instant::now();
+    while cinema.has_torrent() {
+        assert!(start.elapsed() < Duration::from_secs(20), "the torrent stays");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(start.elapsed() > Duration::from_secs(10), "it has taken {:?}", start.elapsed());
+    // the viewer comes back
+    cinema.add();
+    cinema.ok("/seg/0.m4s");
     cinema.server.stop();
 }
 

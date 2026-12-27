@@ -75,4 +75,14 @@ export const gstreamerMasterUrl = (hash, fileID, audio = -1) => {
 export const gstreamerProbeUrl = (hash, fileID) =>
   `${getTorrServerHost()}/gst/${encodeURIComponent(hash)}/probe?index=${encodeURIComponent(fileID)}`
 
-export const gstreamerHeartbeatUrl = hash => `${getTorrServerHost()}/gst/${encodeURIComponent(hash)}/heartbeat`
+// The task of this tab. Without an id it is shared with others.
+const taskName = hash => {
+  const sid = gstreamerSessionId()
+  return encodeURIComponent(sid ? `${hash}.${sid}` : hash)
+}
+
+export const gstreamerHeartbeatUrl = hash => `${getTorrServerHost()}/gst/${taskName(hash)}/heartbeat`
+
+// Ends the task of this tab. The torrent stays as long as the settings say.
+export const gstreamerReleaseUrl = hash =>
+  gstreamerSessionId() ? `${getTorrServerHost()}/gst/remove?hash=${taskName(hash)}&drop=false` : ''

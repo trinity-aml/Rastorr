@@ -10,8 +10,10 @@ use crate::engine::metainfo::parse_hash;
 use crate::library::status::{CacheState, TorrentStatus};
 use crate::library::{Found, Library};
 use crate::web::api::playlist::path_escape;
+use crate::web::api::stream::PIPELINE;
 use futures_util::future::join_all;
 use serde::Serialize;
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -27,8 +29,10 @@ const SEPARATOR: char = '.';
 const MAX_VIEWER: usize = 64;
 /// How long is remembered what a film consists of
 const PROBE_LIFETIME: Duration = Duration::from_secs(60 * 60);
-const CLEANUP_INTERVAL: Duration = Duration::from_secs(60);
-/// A task is removed this long after it has been paused.
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(1);
+/// Players ask for a segment every few seconds, so a shorter time says nothing.
+const MIN_PATIENCE: Duration = Duration::from_secs(10);
+/// A task is removed this long after the time from the settings.
 const REMOVE_DELAY: Duration = Duration::from_secs(20 * 60);
 
 /// The hash in the name of a task
@@ -55,6 +59,13 @@ fn source(own_url: &str, config: &Config, hash: &str, file: &str) -> String {
     } else {
         format!("{own_url}/stream/?link={}&index={}&play", query_escape(hash), query_escape(file))
     }
+}
+
+/// The same for a pipeline. The torrent does not wait for it when it ends, only for the viewer.
+fn pipeline_source(own_url: &str, config: &Config, hash: &str, file: &str) -> String {
+    let url = source(own_url, config, hash, file);
+    let separator = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{separator}{PIPELINE}")
 }
 
 pub struct Service {
@@ -240,7 +251,7 @@ impl Service {
         let config = self.config();
         let hash = hash_of(&id).to_owned();
         let probe = self.probe(&hash, &file).await?;
-        let url = source(&self.own_url, &config, &hash, &file);
+        let url = pipeline_source(&self.own_url, &config, &hash, &file);
         let size = u64::try_from(probe.file_size).unwrap_or(0);
         let duration = u64::try_from(probe.duration_ns).unwrap_or(0);
         let cues = if film::uses_cues(&config, &probe) { cues::read(&url, size, duration).await } else { None };
@@ -278,15 +289,23 @@ impl Service {
 
     pub fn find(&self, id: &str) -> Option<Arc<Task>> {
         let task = lock(&self.tasks).get(id).cloned()?;
-        task.touch();
+        self.touch(&task);
         Some(task)
     }
 
     /// A task of any viewer of a torrent
     pub fn find_any(&self, hash: &str) -> Option<Arc<Task>> {
         let task = lock(&self.tasks).iter().find(|(id, _)| hash_of(id) == hash).map(|(_, task)| Arc::clone(task))?;
-        task.touch();
+        self.touch(&task);
         Some(task)
+    }
+
+    /// Notes that the viewer is there. The torrent stays for the time from the settings after that.
+    fn touch(&self, task: &Task) {
+        task.touch();
+        if let Ok(hash) = parse_hash(task.film.hash()) {
+            self.library.touch(hash);
+        }
     }
 
     /// Statistics of a torrent if somebody watches it.
@@ -306,15 +325,17 @@ impl Service {
         Some(Heartbeat::Torrent { hash, torrent: found.map(|found| found.status()) })
     }
 
-    /// Ends the task of a viewer, and the torrent if nobody else watches it.
-    pub async fn remove(&self, id: &str) -> bool {
+    /// Ends the task of a viewer, and with `drops` the torrent too if nobody else watches it.
+    pub async fn remove(&self, id: &str, drops: bool) -> bool {
+        // the viewer may have left before the film was open
+        self.creating.wait(id).await;
         let Some(task) = lock(&self.tasks).remove(id) else { return false };
         remove_all(vec![task]).await;
-        let hash = hash_of(id);
-        if self.find_any(hash).is_none()
-            && let Ok(hash) = parse_hash(hash)
-        {
-            self.library.drop_torrent(hash);
+        let is_watched = lock(&self.tasks).keys().any(|other| hash_of(other) == hash_of(id));
+        match parse_hash(hash_of(id)) {
+            Ok(hash) if drops && !is_watched => self.library.drop_torrent(hash),
+            Ok(hash) => self.library.touch(hash),
+            Err(_) => {}
         }
         true
     }
@@ -329,17 +350,22 @@ impl Service {
         remove_all(removed).await;
     }
 
-    /// Pauses tasks nobody uses, and removes them later.
+    /// Pauses tasks nobody uses, and removes them later. A pipeline reads its film even if nobody
+    /// watches, so it must not go on for longer than the torrent has to stay.
     async fn clean_up(&self) {
         let (now, inactive) = (Instant::now(), self.config().inactive_time());
-        let (Some(freeze), remove) = (now.checked_sub(inactive), now.checked_sub(inactive + REMOVE_DELAY)) else { return };
+        let patience = inactive.min(self.library.disconnect_timeout().max(MIN_PATIENCE));
+        let (Some(freeze), remove) = (now.checked_sub(patience), now.checked_sub(inactive + REMOVE_DELAY)) else { return };
         let (mut removed, mut inactive) = (Vec::new(), Vec::new());
         lock(&self.tasks).retain(|_, task| {
+            if task.is_busy() {
+                self.touch(task);
+            }
             let last_active = task.last_active();
             let is_kept = remove.is_none_or(|time| last_active >= time);
             if !is_kept {
                 removed.push(Arc::clone(task));
-            } else if last_active < freeze {
+            } else if last_active < freeze && task.is_running() {
                 inactive.push(Arc::clone(task));
             }
             is_kept
@@ -378,6 +404,17 @@ impl<K, T> Default for Calls<K, T> {
 }
 
 impl<K: Clone + Eq + Hash + Send + 'static, T: Clone + Send + Sync + 'static> Calls<K, T> {
+    /// Waits until the work is done if there is any.
+    async fn wait<Q: Eq + Hash + ?Sized>(&self, key: &Q)
+    where
+        K: Borrow<Q>,
+    {
+        let call = lock(&self.0).get(key).cloned();
+        if let Some(mut call) = call {
+            let _ = call.wait_for(Option::is_some).await;
+        }
+    }
+
     async fn join(self: &Arc<Self>, key: &K, work: impl Future<Output = Result<T, Error>> + Send + 'static) -> Result<T, Error> {
         let mut result = {
             let mut calls = lock(&self.0);
@@ -421,6 +458,9 @@ mod tests {
         assert_eq!(source("http://h", &config, "a b", "1"), "http://h/stream/?link=a+b&index=1&play");
         config.source = "play".to_owned();
         assert_eq!(source("http://h", &config, "a b", "1/2"), "http://h/play/a%20b/1%2F2");
+        assert_eq!(pipeline_source("http://h", &config, "a", "1"), "http://h/play/a/1?pipeline");
+        config.source.clear();
+        assert_eq!(pipeline_source("http://h", &config, "a", "1"), "http://h/stream/?link=a&index=1&play&pipeline");
     }
 
     #[tokio::test(start_paused = true)]

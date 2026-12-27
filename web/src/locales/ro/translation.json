@@ -95,7 +95,7 @@
     "HardwareAcceleration": "Encoder H.264 hardware",
     "HardwareAccelerationHint": "Testează o dată encoderele GPU acceptate și revine la x264 dacă niciunul nu funcționează.",
     "InactiveMinutes": "Timp de inactivitate (minute)",
-    "InactiveMinutesHint": "După acest număr de minute fără cereri, fluxul de procesare este oprit, la următoarea cerere, sarcina este reluată.",
+    "InactiveMinutesHint": "După acest număr de minute fără cereri, fluxul de procesare este oprit, la următoarea cerere, sarcina este reluată. Dacă timpul de deconectare a torrentului este mai scurt, se aplică acesta.",
     "MaxTasks": "Număr maxim de taskuri GST",
     "MaxTasksHint": "0 = nelimitat. Când limita este depășită, cel mai vechi task GST este oprit și eliminat.",
     "Path": "Cale GStreamer",

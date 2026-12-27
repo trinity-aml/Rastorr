@@ -95,7 +95,7 @@
     "HardwareAcceleration": "Хардуерен H.264 енкодер",
     "HardwareAccelerationHint": "Тества поддържаните GPU енкодери веднъж и се връща към x264, ако никой не работи.",
     "InactiveMinutes": "Inactive timeout (minutes)",
-    "InactiveMinutesHint": "After this many minutes without requests, the pipeline is frozen; the next request resumes the task.",
+    "InactiveMinutesHint": "After this many minutes without requests, the pipeline is frozen; the next request resumes the task. Ако времето за изключване на торента е по-кратко, важи то.",
     "MaxTasks": "Max GST tasks",
     "MaxTasksHint": "0 = unlimited. When the limit is exceeded, the oldest GST task is stopped and removed.",
     "Path": "GStreamer path",
