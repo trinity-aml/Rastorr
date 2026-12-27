@@ -14,7 +14,7 @@ import {
   Switch,
 } from '@material-ui/core'
 import { styled } from '@material-ui/core/styles'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { SecondarySettingsContent, SettingSectionLabel } from './style'
 import HTTPSSettings from './HTTPSSettings'
@@ -40,10 +40,6 @@ const StatusMessage = styled('div')(({ theme, severity }) => ({
 
 export default function SecondarySettingsComponent({ settings, inputForm, updateSettings }) {
   const { t } = useTranslation()
-  const [storageSettings, setStorageSettings] = useState({
-    settings: 'json',
-    viewed: 'bbolt',
-  })
   const [storageStatus, setStorageStatus] = useState({ message: '', type: '' })
   const [loading, setLoading] = useState(false)
   const {
@@ -73,7 +69,14 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
     MergeAllM3U,
     ShowFSActiveTorr,
     TrackTimecode,
+    StoreSettingsInJson,
+    StoreViewedInJson,
   } = settings || {}
+  // A part of the settings, so that saving all of them does not bring back the old choice
+  const storageSettings = {
+    settings: StoreSettingsInJson ? 'json' : 'bbolt',
+    viewed: StoreViewedInJson ? 'json' : 'bbolt',
+  }
 
   // Use useMemo to compute basePath once
   const basePath = useMemo(() => {
@@ -92,29 +95,9 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
     [basePath],
   )
 
-  useEffect(() => {
-    const loadStorageSettings = async () => {
-      try {
-        const response = await fetch(getApiUrl('/storage/settings')) // /api/storage/settings
-        if (response.ok) {
-          const prefs = await response.json()
-          setStorageSettings(prefs)
-        }
-      } catch (error) {
-        // eslint-disable-line no-console
-      }
-    }
-    loadStorageSettings()
-  }, [getApiUrl])
-
   // Handle storage settings change
-  const handleStorageChange = event => {
-    const { name, value } = event.target
-    setStorageSettings(prev => ({
-      ...prev,
-      [name]: value,
-    }))
-  }
+  const handleStorageChange = ({ target: { name, value } }) =>
+    updateSettings({ [name === 'settings' ? 'StoreSettingsInJson' : 'StoreViewedInJson']: value === 'json' })
 
   // Save storage settings - add better error handling
   const saveStorageSettings = async () => {
@@ -427,7 +410,7 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
           <Select
             id='settings'
             name='settings'
-            value={storageSettings.settings || 'json'}
+            value={storageSettings.settings}
             onChange={handleStorageChange}
             variant='outlined'
             margin='dense'
@@ -443,7 +426,7 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
           <Select
             id='viewed'
             name='viewed'
-            value={storageSettings.viewed || 'bbolt'}
+            value={storageSettings.viewed}
             onChange={handleStorageChange}
             variant='outlined'
             margin='dense'

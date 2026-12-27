@@ -297,6 +297,45 @@ fn a_taken_port_is_reported() {
 }
 
 #[test]
+fn the_choice_of_storage_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let is_in_json = || std::fs::read_to_string(dir.path().join("settings.json")).is_ok_and(|text| text.contains("BitTorr"));
+    let storage = |server: &TestServer| server.get("/storage/settings").json()["settings"].clone();
+    let get = |server: &TestServer| server.post("/settings", r#"{"action":"get"}"#).json();
+    let set = |server: &TestServer, sets: &serde_json::Value| {
+        let body = serde_json::json!({"action": "set", "sets": sets}).to_string();
+        assert_eq!(server.post("/settings", &body).status, 200);
+    };
+
+    let server = TestServer::start(dir.path(), &[]);
+    let mut sets = get(&server);
+    assert_eq!((storage(&server), is_in_json()), ("json".into(), true));
+    // the web page saves the storage, and then all settings with the same choice
+    assert_eq!(server.post("/storage/settings", r#"{"settings":"bbolt","viewed":"bbolt"}"#).status, 200);
+    sets["StoreSettingsInJson"] = false.into();
+    sets["FriendlyName"] = "TV".into();
+    set(&server, &sets);
+    server.stop();
+    let server = TestServer::start(dir.path(), &[]);
+    assert_eq!((storage(&server), is_in_json()), ("bbolt".into(), false));
+    assert_eq!(get(&server)["FriendlyName"], "TV");
+    // or it saves only all settings
+    sets["StoreSettingsInJson"] = true.into();
+    set(&server, &sets);
+    server.stop();
+    let server = TestServer::start(dir.path(), &[]);
+    assert_eq!((storage(&server), is_in_json()), ("json".into(), true));
+    assert_eq!(get(&server)["FriendlyName"], "TV");
+    // or only the storage
+    assert_eq!(server.post("/storage/settings", r#"{"settings":"bbolt"}"#).status, 200);
+    server.stop();
+    let server = TestServer::start(dir.path(), &[]);
+    assert_eq!((storage(&server), is_in_json()), ("bbolt".into(), false));
+    assert_eq!(get(&server)["FriendlyName"], "TV");
+    server.stop();
+}
+
+#[test]
 fn mcp_refuses_huge_requests() {
     let dir = tempfile::tempdir().unwrap();
     let server = TestServer::start(dir.path(), &[]);
