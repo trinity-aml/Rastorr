@@ -21,6 +21,7 @@ export const gstSettingsHost = () => `${torrserverHost}/gst/settings`
 export const mediaBaseHost = () => `${torrserverHost}/mediabase`
 export const wafHost = () => `${torrserverHost}/waf`
 export const sslHost = () => `${torrserverHost}/ssl`
+export const logsHost = () => `${torrserverHost}/logs`
 export const subsHost = (hash, fileId) => `${torrserverHost}/subs/${hash}/${fileId}`
 export const runtimeStatusHost = () => `${torrserverHost}/runtime/status`
 

@@ -496,5 +496,15 @@
   "Title": "Titre",
   "Loading": "Chargement",
   "Error": "Erreur",
-  "PlayFromHere": "Lire à partir d'ici"
+  "PlayFromHere": "Lire à partir d'ici",
+  "Logs": {
+    "Title": "Journal du serveur",
+    "Show": "Afficher",
+    "Part": "Partie",
+    "Search": "Texte",
+    "Write": "Le serveur écrit",
+    "Nothing": "rien",
+    "WriteHint": "Ce que le serveur écrit change jusqu'à son redémarrage. L'option de débogage dans les paramètres le change aussi. Des liens il ne reste que l'adresse du site : le journal peut donc être montré à d'autres.",
+    "Empty": "Rien pour l'instant"
+  }
 }

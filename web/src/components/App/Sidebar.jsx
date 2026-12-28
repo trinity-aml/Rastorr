@@ -8,6 +8,7 @@ import AboutDialog from 'components/About'
 import CloseServer from 'components/CloseServer'
 import SearchDialogButton from 'components/Search'
 import ServerStatus from 'components/ServerStatus'
+import Logs from 'components/Logs'
 import ExportLibrary from 'components/ExportLibrary'
 import ImportLibrary from 'components/ImportLibrary'
 import { memo } from 'react'
@@ -65,6 +66,8 @@ const Sidebar = ({ isDrawerOpen, isOffline, isLoading, setGlobalFilterCategory }
 
       <List>
         <ServerStatus isOffline={isOffline} isLoading={isLoading} />
+
+        <Logs isOffline={isOffline} isLoading={isLoading} />
 
         <SettingsDialog isOffline={isOffline} isLoading={isLoading} />
 

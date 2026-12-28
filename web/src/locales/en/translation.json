@@ -496,5 +496,15 @@
   },
   "Loading": "Loading",
   "Error": "Error",
-  "PlayFromHere": "Play from here"
+  "PlayFromHere": "Play from here",
+  "Logs": {
+    "Title": "Server log",
+    "Show": "Show",
+    "Part": "Part",
+    "Search": "Text",
+    "Write": "Server writes",
+    "Nothing": "nothing",
+    "WriteHint": "What the server writes changes until it is restarted. The debug switch in the settings changes it too. Links are cut down to the host, so the log can be shown to others.",
+    "Empty": "Nothing here yet"
+  }
 }

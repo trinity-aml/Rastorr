@@ -151,7 +151,16 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
       </FormGroup>
       <FormGroup>
         <FormControlLabel
-          control={<Switch checked={!DisableTCP} onChange={inputForm} id='DisableTCP' color='secondary' />}
+          control={
+            <Switch
+              checked={!DisableTCP}
+              // nothing can be downloaded without both
+              disabled={DisableUTP && !DisableTCP}
+              onChange={inputForm}
+              id='DisableTCP'
+              color='secondary'
+            />
+          }
           label='TCP (Transmission Control Protocol)'
           labelPlacement='start'
         />
@@ -159,7 +168,15 @@ export default function SecondarySettingsComponent({ settings, inputForm, update
       </FormGroup>
       <FormGroup>
         <FormControlLabel
-          control={<Switch checked={!DisableUTP} onChange={inputForm} id='DisableUTP' color='secondary' />}
+          control={
+            <Switch
+              checked={!DisableUTP}
+              disabled={DisableTCP && !DisableUTP}
+              onChange={inputForm}
+              id='DisableUTP'
+              color='secondary'
+            />
+          }
           label='μTP (Micro Transport Protocol)'
           labelPlacement='start'
         />

@@ -502,5 +502,15 @@
   "Title": "Titlu",
   "Loading": "Se încarcă",
   "Error": "Eroare",
-  "PlayFromHere": "Redă de aici"
+  "PlayFromHere": "Redă de aici",
+  "Logs": {
+    "Title": "Jurnalul serverului",
+    "Show": "Arată",
+    "Part": "Parte",
+    "Search": "Text",
+    "Write": "Serverul scrie",
+    "Nothing": "nimic",
+    "WriteHint": "Ce scrie serverul se schimbă până la repornirea lui. Îl schimbă și comutatorul de depanare din setări. Din linkuri rămâne doar adresa site-ului, deci jurnalul poate fi arătat altora.",
+    "Empty": "Încă nu este nimic"
+  }
 }
