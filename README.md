@@ -29,8 +29,9 @@ The result is `target/release/torrserver`. Start it with `--help` to see the opt
 `TS_VERSION` at build time changes the version that is shown. The Android client expects the first
 number in it to be 132 or higher.
 
-**Docker:** `docker build -t torrserver-rs .` The program in the image is linked statically, so it
-cannot use GStreamer.
+**Docker:** `docker compose up -d` starts the published image with the settings in
+[docker-compose.yml](docker-compose.yml); `docker build -t torrserver-rs .` makes an image from the
+sources. The program in it is linked statically, so it cannot use GStreamer.
 
 **Other systems:** `build/build.sh <platform>...` builds for the platforms of the original, for example
 `linux-mipsle`, `android-arm7` or `gst-linux-arm64`; `build/build.sh --list all` shows them. Its first
@@ -79,6 +80,26 @@ From the fork [TorrServer-LT](https://github.com/trinity-aml/TorrServer-LT):
 - preloading before a film is played for the first time
 - playlists through GStreamer, and the preferred language of the sound
 - export and import of the library, a speed test, and a player window that can be moved
+
+After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen/TorrServer):
+
+- the player on the page shows the subtitle files of a torrent, and goes on where a film was left if
+  *TrackTimecode* is on in the settings
+- *Play from here* in the list of files: this episode and those after it, in VLC, Infuse, IINA or as a
+  playlist; a button for VidHub
+- the log on the page and at `/logs`; it is written with levels, `--loglevel` (`TS_LOG_LEVEL`), and
+  continued in a new file when it gets too long, `--logmaxsize` (`TS_LOG_MAX_SIZE`) and `--logkeep`
+  (`TS_LOG_KEEP`)
+- `--disable-shutdown` (`TS_DISABLE_SHUTDOWN`): nobody can stop the server over HTTP
+- changes of `accs.db` count without a restart
+- the page as an app, see below
+
+## The page as an app
+
+Browsers can install the page as an app. It then opens magnet links and `.torrent` files, and on
+Android it is in the menu *Share*. They allow this only for `https://` with a certificate that they
+trust, and for `http://localhost`. Which of these things work depends on the browser; Chrome and Edge
+know most of them.
 
 ## Tests
 

@@ -1,0 +1,34 @@
+# docker compose up -d
+# The page is at http://<address of this computer>:8090 then.
+
+services:
+  torrserver:
+    image: ghcr.io/trinity-aml/torrserver-rs:latest
+    container_name: torrserver
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+      # With TS_SSL_ENABLE
+      # - "8091:8091"
+    # TVs find the server (DLNA) and torrents get more peers if it is in the network of the computer
+    # itself. Remove `ports` then. This works on Linux only.
+    # network_mode: host
+    volumes:
+      # Settings, torrents, accounts and the log. Films are kept in memory, not here, unless the
+      # settings say otherwise.
+      - ./torrserver:/opt/ts
+    environment:
+      TS_PORT: 8090
+      # Asks for a password; the names and passwords are in torrserver/config/accs.db, for example
+      # {"user": "password"}
+      TS_HTTPAUTH: 0
+      # Nobody can stop the server from the page
+      # TS_DISABLE_SHUTDOWN: 1
+      # none, error, warn, info or debug
+      # TS_LOG_LEVEL: info
+      # HTTPS on port 8091, with a certificate of its own if there is no other
+      # TS_SSL_ENABLE: 1
+      # TS_TELEGRAM_TOKEN: ""
+      # What goes through the proxy: tracker (the default), peers or full
+      # TS_PROXYURL: socks5://user:password@host:1080
+      # TS_PROXYMODE: full
