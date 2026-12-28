@@ -1,6 +1,6 @@
 import { streamHost } from 'utils/Hosts'
 import isEqual from 'lodash/isEqual'
-import { humanizeSize, detectStandaloneApp, isMacOS, isAppleDevice } from 'utils/Utils'
+import { humanizeSize, detectStandaloneApp } from 'utils/Utils'
 import ptt from 'parse-torrent-title'
 import { Button } from '@material-ui/core'
 import CopyToClipboard from 'react-copy-to-clipboard'
@@ -13,9 +13,10 @@ import {
   useGStreamerRuntime,
 } from 'utils/GStreamer'
 import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
-import { vlcLink } from 'utils/Vlc'
+import { externalPlayers, fileLink } from 'utils/ExternalPlayers'
 
 import VideoPlayer from '../../VideoPlayer'
+import PlayFromHere from './PlayFromHere'
 import { TableStyle, ShortTableWrapper, ShortTable } from './style'
 
 const { memo, useState } = require('react')
@@ -32,14 +33,13 @@ ptt.addHandler('season', /сезон[- |. ](\d{1,3})|(\d{1,3})[- |. ]сезон/
 })
 
 const Table = memo(
-  ({ playableFileList, viewedFileList, selectedSeason, seasonAmount, hash }) => {
+  ({ playableFileList, viewedFileList, selectedSeason, seasonAmount, hash, name }) => {
     const { t } = useTranslation()
     const [unsupportedPlayers, setUnsupportedPlayers] = useState({})
     const gstRuntime = useGStreamerRuntime()
     const mediaBase = useExternalMediaBase()
     const preloadBuffer = fileId => fetch(`${streamHost()}?link=${hash}&index=${fileId}&preload`)
-    const getFileLink = (path, id) =>
-      `${streamHost()}/${encodeURIComponent(path.split('\\').pop().split('/').pop())}?link=${hash}&index=${id}&play`
+    const getFileLink = (path, id) => fileLink(hash, { id, path })
     const getPlayer = (path, id) => {
       const hls = shouldUseGStreamerPlayer(path, gstRuntime)
       return {
@@ -60,21 +60,21 @@ const Table = memo(
     // if files in list is more then 1 and no season text detected by ptt.parse, show full name
     const shouldDisplayFullFileName = playableFileList?.length > 1 && !fileHasEpisodeText
 
-    const isVlcUsed = JSON.parse(localStorage.getItem('isVlcUsed')) ?? false
-    const isInfuseUsed = JSON.parse(localStorage.getItem('isInfuseUsed')) ?? false
-    const isSenPlayerUsed = JSON.parse(localStorage.getItem('isSenPlayerUsed')) ?? false
-    const isIinaUsed = JSON.parse(localStorage.getItem('isIinaUsed')) ?? false
-    const isMoventoUsed = JSON.parse(localStorage.getItem('isMoventoUsed')) ?? false
-    const isStandalone = detectStandaloneApp()
-    const isMac = isMacOS()
-    const isApple = isAppleDevice()
-    const shouldShowOpenLink =
-      !isStandalone ||
-      (!(isApple && isInfuseUsed) &&
-        !(isApple && isSenPlayerUsed) &&
-        !(isApple && isMoventoUsed) &&
-        !isVlcUsed &&
-        !(isMac && isIinaUsed))
+    const players = externalPlayers()
+    const shouldShowOpenLink = !detectStandaloneApp() || !players.length
+    const playerButtons = link =>
+      players.map(player => (
+        <a key={player.name} style={{ textDecoration: 'none' }} href={player.file(link, mediaBase)}>
+          <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
+            {player.name}
+          </Button>
+        </a>
+      ))
+    // from this file to the last one; there is nothing to go on with after that
+    const playFromHere = index =>
+      index < playableFileList.length - 1 && (
+        <PlayFromHere hash={hash} name={name} files={playableFileList.slice(index)} mediaBase={mediaBase} />
+      )
 
     return !playableFileList?.length ? (
       'No playable files in this torrent'
@@ -94,17 +94,13 @@ const Table = memo(
           </thead>
 
           <tbody>
-            {playableFileList.map(({ id, path, length }) => {
+            {playableFileList.map(({ id, path, length }, index) => {
               const { title, resolution, episode, season } = ptt.parse(path)
               const isViewed = viewedFileList?.includes(id)
               const link = getFileLink(path, id)
               const player = getPlayer(path, id)
               const playerSupported = !unsupportedPlayers[player.key]
               const fullLink = externalLink(link, mediaBase)
-              const infuseLink = `infuse://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-              const senPlayerLink = `senplayer://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-              const moventoLink = `movento://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-              const iinaLink = `iina://weblink?url=${encodeURIComponent(fullLink)}`
 
               return (
                 (season === selectedSeason || !seasonAmount?.length) && (
@@ -120,41 +116,7 @@ const Table = memo(
                         <Button onClick={() => preloadBuffer(id)} variant='outlined' color='primary' size='small'>
                           {t('Preload')}
                         </Button>
-                        {isApple && isInfuseUsed && (
-                          <a style={{ textDecoration: 'none' }} href={infuseLink}>
-                            <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                              {t('Infuse')}
-                            </Button>
-                          </a>
-                        )}
-                        {isApple && isSenPlayerUsed && (
-                          <a style={{ textDecoration: 'none' }} href={senPlayerLink}>
-                            <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                              {t('SenPlayer')}
-                            </Button>
-                          </a>
-                        )}
-                        {isApple && isMoventoUsed && (
-                          <a style={{ textDecoration: 'none' }} href={moventoLink}>
-                            <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                              Movento
-                            </Button>
-                          </a>
-                        )}
-                        {isVlcUsed && (
-                          <a style={{ textDecoration: 'none' }} href={vlcLink(link, mediaBase)}>
-                            <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                              VLC
-                            </Button>
-                          </a>
-                        )}
-                        {isMac && isIinaUsed && (
-                          <a style={{ textDecoration: 'none' }} href={iinaLink}>
-                            <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                              IINA
-                            </Button>
-                          </a>
-                        )}
+                        {playerButtons(link)}
                         {playerSupported ? (
                           <VideoPlayer
                             title={title}
@@ -181,6 +143,7 @@ const Table = memo(
                             {t('CopyLink')}
                           </Button>
                         </CopyToClipboard>
+                        {playFromHere(index)}
                         {playerSupported && shouldShowOpenLink && (
                           <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
                             <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
@@ -198,17 +161,13 @@ const Table = memo(
         </TableStyle>
 
         <ShortTableWrapper>
-          {playableFileList.map(({ id, path, length }) => {
+          {playableFileList.map(({ id, path, length }, index) => {
             const { title, resolution, episode, season } = ptt.parse(path)
             const isViewed = viewedFileList?.includes(id)
             const link = getFileLink(path, id)
             const player = getPlayer(path, id)
             const playerSupported = !unsupportedPlayers[player.key]
             const fullLink = externalLink(link, mediaBase)
-            const infuseLink = `infuse://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-            const senPlayerLink = `senplayer://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-            const moventoLink = `movento://x-callback-url/play?url=${encodeURIComponent(fullLink)}`
-            const iinaLink = `iina://weblink?url=${encodeURIComponent(fullLink)}`
 
             return (
               (season === selectedSeason || !seasonAmount?.length) && (
@@ -251,45 +210,7 @@ const Table = memo(
                       {t('Preload')}
                     </Button>
 
-                    {isApple && isInfuseUsed && (
-                      <a style={{ textDecoration: 'none' }} href={infuseLink}>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          {t('Infuse')}
-                        </Button>
-                      </a>
-                    )}
-
-                    {isApple && isSenPlayerUsed && (
-                      <a style={{ textDecoration: 'none' }} href={senPlayerLink}>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          {t('SenPlayer')}
-                        </Button>
-                      </a>
-                    )}
-
-                    {isApple && isMoventoUsed && (
-                      <a style={{ textDecoration: 'none' }} href={moventoLink}>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          Movento
-                        </Button>
-                      </a>
-                    )}
-
-                    {isVlcUsed && (
-                      <a style={{ textDecoration: 'none' }} href={vlcLink(link, mediaBase)}>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          VLC
-                        </Button>
-                      </a>
-                    )}
-
-                    {isMac && isIinaUsed && (
-                      <a style={{ textDecoration: 'none' }} href={iinaLink}>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          IINA
-                        </Button>
-                      </a>
-                    )}
+                    {playerButtons(link)}
 
                     {playerSupported && (
                       <VideoPlayer
@@ -318,6 +239,8 @@ const Table = memo(
                         {t('CopyLink')}
                       </Button>
                     </CopyToClipboard>
+
+                    {playFromHere(index)}
                   </div>
                 </ShortTable>
               )

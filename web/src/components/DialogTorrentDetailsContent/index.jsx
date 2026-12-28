@@ -295,6 +295,7 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
 
                   <Table
                     hash={hash}
+                    name={name || title}
                     playableFileList={playableFileList}
                     viewedFileList={viewedFileList}
                     selectedSeason={selectedSeason}

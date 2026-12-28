@@ -348,6 +348,8 @@
     "UseInfuseHint": "Добави бутон към Infuse плеъра за списъка с торенти",
     "UseMovento": "Подкана за отваряне на видео в Movento",
     "UseMoventoHint": "Добави бутон към Movento плеъра за списъка с торенти",
+    "UseVidHub": "Предлагай отваряне на видео във VidHub",
+    "UseVidHubHint": "Добави бутон за плейъра VidHub в списъка със съдържание на торента",
     "UseSenPlayer": "Подкана за отваряне на видео в SenPlayer",
     "UseSenPlayerHint": "Добави бутон към SenPlayer за списъка с торенти",
     "UseVLC": "Подкана за отваряне на видео във VLC",
@@ -499,5 +501,6 @@
   "Status": "Състояние",
   "Title": "Заглавие",
   "Loading": "Зареждане",
-  "Error": "Грешка"
+  "Error": "Грешка",
+  "PlayFromHere": "Пусни оттук"
 }

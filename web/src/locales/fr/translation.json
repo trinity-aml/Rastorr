@@ -342,6 +342,8 @@
     "UseInfuseHint": "Ajouter un bouton de lecteur Infuse à la liste de contenu du torrent",
     "UseMovento": "Demander d'ouvrir la vidéo dans Movento",
     "UseMoventoHint": "Ajouter un bouton de lecteur Movento à la liste de contenu du torrent",
+    "UseVidHub": "Proposer d'ouvrir la vidéo dans VidHub",
+    "UseVidHubHint": "Ajouter un bouton du lecteur VidHub à la liste du contenu du torrent",
     "UseSenPlayer": "Demander d'ouvrir la vidéo dans SenPlayer",
     "UseSenPlayerHint": "Ajouter un bouton SenPlayer à la liste de contenu du torrent",
     "UseVLC": "Demander d'ouvrir la vidéo dans VLC",
@@ -493,5 +495,6 @@
   "Status": "Statut",
   "Title": "Titre",
   "Loading": "Chargement",
-  "Error": "Erreur"
+  "Error": "Erreur",
+  "PlayFromHere": "Lire à partir d'ici"
 }

@@ -342,6 +342,8 @@
     "UseInfuseHint": "Add Infuse player button to torrent content list",
     "UseMovento": "Prompt to open video in Movento",
     "UseMoventoHint": "Add Movento player button to torrent content list",
+    "UseVidHub": "Prompt to open video in VidHub",
+    "UseVidHubHint": "Add VidHub player button to torrent content list",
     "UseSenPlayer": "Prompt to open video in SenPlayer",
     "UseSenPlayerHint": "Add SenPlayer button to torrent content list",
     "UseVLC": "Prompt to open video in VLC",
@@ -493,5 +495,6 @@
     "Test": "Test"
   },
   "Loading": "Loading",
-  "Error": "Error"
+  "Error": "Error",
+  "PlayFromHere": "Play from here"
 }

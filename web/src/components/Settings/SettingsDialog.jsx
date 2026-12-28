@@ -43,6 +43,7 @@ export default function SettingsDialog({ handleClose }) {
   const [isSenPlayerUsed, setIsSenPlayerUsed] = useState(JSON.parse(localStorage.getItem('isSenPlayerUsed')) ?? false)
   const [isIinaUsed, setIsIinaUsed] = useState(JSON.parse(localStorage.getItem('isIinaUsed')) ?? false)
   const [isMoventoUsed, setIsMoventoUsed] = useState(JSON.parse(localStorage.getItem('isMoventoUsed')) ?? false)
+  const [isVidHubUsed, setIsVidHubUsed] = useState(JSON.parse(localStorage.getItem('isVidHubUsed')) ?? false)
   const [gstAvailable, setGstAvailable] = useState(false)
   const [wafDirty, setWAFDirty] = useState(false)
 
@@ -92,6 +93,7 @@ export default function SettingsDialog({ handleClose }) {
     localStorage.setItem('isSenPlayerUsed', isSenPlayerUsed)
     localStorage.setItem('isIinaUsed', isIinaUsed)
     localStorage.setItem('isMoventoUsed', isMoventoUsed)
+    localStorage.setItem('isVidHubUsed', isVidHubUsed)
     notifyPlayerSettingsChanged()
   }
 
@@ -259,6 +261,8 @@ export default function SettingsDialog({ handleClose }) {
                   setIsIinaUsed={setIsIinaUsed}
                   isMoventoUsed={isMoventoUsed}
                   setIsMoventoUsed={setIsMoventoUsed}
+                  isVidHubUsed={isVidHubUsed}
+                  setIsVidHubUsed={setIsVidHubUsed}
                 />
               </TabPanel>
 

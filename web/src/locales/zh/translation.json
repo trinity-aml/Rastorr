@@ -348,6 +348,8 @@
     "UseInfuseHint": "将 Infuse 播放器按钮添加到种子内容列表",
     "UseMovento": "提示在 Movento 中打开视频",
     "UseMoventoHint": "将 Movento 播放器按钮添加到种子内容列表",
+    "UseVidHub": "提示在 VidHub 中打开视频",
+    "UseVidHubHint": "在种子内容列表中添加 VidHub 播放器按钮",
     "UseSenPlayer": "提示在 SenPlayer 中打开视频",
     "UseSenPlayerHint": "将 SenPlayer 播放器按钮添加到种子内容列表",
     "UseVLC": "提示在VLC中打开视频",
@@ -499,5 +501,6 @@
   "Status": "状态",
   "Title": "标题",
   "Loading": "加载中",
-  "Error": "错误"
+  "Error": "错误",
+  "PlayFromHere": "从此处播放"
 }

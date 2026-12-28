@@ -1,5 +1,5 @@
 import { FormControlLabel, FormGroup, FormHelperText, Switch, Link } from '@material-ui/core'
-import { isMacOS, isAppleDevice, isDesktop, isLinuxDesktop } from 'utils/Utils'
+import { isAndroid, isMacOS, isAppleDevice, isDesktop, isLinuxDesktop } from 'utils/Utils'
 import { LINUX_VLC_SCHEME } from 'utils/Vlc'
 import { useTranslation } from 'react-i18next'
 
@@ -18,6 +18,8 @@ export default function MobileAppSettings({
   setIsIinaUsed,
   isMoventoUsed,
   setIsMoventoUsed,
+  isVidHubUsed,
+  setIsVidHubUsed,
 }) {
   const { t } = useTranslation()
   const isMac = isMacOS()
@@ -106,6 +108,18 @@ export default function MobileAppSettings({
               labelPlacement='start'
             />
             <FormHelperText margin='none'>{t('SettingsDialog.UseMoventoHint')}</FormHelperText>
+          </>
+        )}
+        {(isApple || isAndroid()) && (
+          <>
+            <FormControlLabel
+              control={
+                <Switch checked={isVidHubUsed} onChange={() => setIsVidHubUsed(prev => !prev)} color='secondary' />
+              }
+              label={t('SettingsDialog.UseVidHub')}
+              labelPlacement='start'
+            />
+            <FormHelperText margin='none'>{t('SettingsDialog.UseVidHubHint')}</FormHelperText>
           </>
         )}
         {isMac && (

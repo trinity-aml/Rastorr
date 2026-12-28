@@ -348,6 +348,8 @@
     "UseInfuseHint": "Adăugați butonul Infuse player la lista de conținut torrent",
     "UseMovento": "Solicitare pentru deschiderea videoclipului în Movento",
     "UseMoventoHint": "Adăugați butonul Movento player la lista de conținut torrent",
+    "UseVidHub": "Propune deschiderea videoclipului în VidHub",
+    "UseVidHubHint": "Adaugă butonul playerului VidHub în lista conținutului torrentului",
     "UseSenPlayer": "Solicitare pentru deschiderea videoclipului în SenPlayer",
     "UseSenPlayerHint": "Adăugați butonul SenPlayer la lista de conținut torrent",
     "UseVLC": "Solicitare pentru deschiderea videoclipului în VLC",
@@ -499,5 +501,6 @@
   "Status": "Stare",
   "Title": "Titlu",
   "Loading": "Se încarcă",
-  "Error": "Eroare"
+  "Error": "Eroare",
+  "PlayFromHere": "Redă de aici"
 }

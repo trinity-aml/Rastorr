@@ -14,7 +14,10 @@ jest.mock('utils/GStreamer', () => ({
   gstreamerHeartbeatUrl: hash => `/gst/${hash}/heartbeat`,
   gstreamerReleaseUrl: hash => `/gst/remove?hash=${hash}`,
 }))
-jest.mock('utils/MediaBase', () => ({ useExternalMediaBase: () => '', externalLink: link => link }))
+jest.mock('utils/MediaBase', () => ({
+  useExternalMediaBase: () => '',
+  externalLink: link => new URL(link, 'http://localhost'),
+}))
 jest.mock('style/CustomMaterialUiStyles', () => ({
   StyledDialog: ({ open, children }) => (open ? <div role='dialog'>{children}</div> : null),
 }))
@@ -126,4 +129,28 @@ test.each(['desktop', 'mobile'])('%s unsupported media retains Open/Copy/VLC fal
   expect(button(root, 'OpenLink').closest('a').getAttribute('href')).toContain('index=17&play')
   expect(button(root, 'CopyLink')).toBeDefined()
   expect(root.querySelector('a[href^="vlc://"]')).not.toBeNull()
+})
+
+test('an episode and those after it are played from the menu of its row', () => {
+  localStorage.setItem('isVlcUsed', 'true')
+  const episodes = [1, 2, 3].map(id => ({ id, path: `Show/Show S01E0${id}.mp4`, length: 100 }))
+  render(episodes)
+  ;['desktop', 'mobile'].forEach(name => {
+    const buttons = Array.from(layout(name).querySelectorAll('button')).filter(el => el.textContent === 'PlayFromHere')
+    // not in the row of the last one
+    expect(buttons).toHaveLength(2)
+    click(buttons[1])
+    const links = Array.from(document.querySelectorAll('a[role="menuitem"]')).map(link =>
+      link
+        .getAttribute('href')
+        .replace('http://localhost/./', 'http://localhost/')
+        .replace(/^\.\//, 'http://localhost/'),
+    )
+    expect(links).toEqual([
+      'vlc://http://localhost/stream/file.m3u?link=sample-hash&index=2&m3u',
+      'http://localhost/stream/file.m3u?link=sample-hash&index=2&m3u',
+    ])
+    click(document.querySelector('a[role="menuitem"]'))
+    act(() => jest.runOnlyPendingTimers())
+  })
 })
