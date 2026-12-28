@@ -313,6 +313,44 @@ fn access_log() {
 }
 
 #[test]
+fn the_log_can_be_read_over_http() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = TestServer::start(dir.path(), &[]);
+    let hash = "08ada5a7a6183aae1e09d831df6748d566095a10";
+    let added = format!(r#"{{"action":"add","link":"magnet:?xt=urn:btih:{hash}&tr=http%3A%2F%2F127.0.0.1%3A1%2FSECRET"}}"#);
+    assert_eq!(server.post("/torrents", &added).status, 200);
+    let logs = server.get(&format!("/logs?level=info&sub=web&q=ADD+torrent+magnet:%3Fxt%3Durn:btih:{hash}")).json();
+    let entry = &logs["entries"][0];
+    assert_eq!((&logs["capacity"], &logs["format"], &entry["level"], &entry["sub"]), (&500.into(), &"text".into(), &"info".into(), &"web".into()));
+    assert!(entry["line"].as_str().unwrap().ends_with(entry["msg"].as_str().unwrap()), "{entry}");
+    assert!(logs["subsystems"].as_array().unwrap().contains(&"web".into()));
+    let all = server.get("/logs/download");
+    assert_eq!(all.header("Content-Disposition"), Some("attachment; filename=\"torrserver.log\""));
+    assert!(all.text().contains(hash) && !all.text().contains("SECRET"), "{}", all.text());
+
+    for (path, text) in [("level=loud", "level must be debug, info, warn, error or none"), ("limit=0", "limit must be a positive integer")] {
+        let answer = server.get(&format!("/logs?{path}"));
+        assert_eq!((answer.status, &answer.json()["error"]), (400, &text.into()));
+    }
+    assert_eq!(server.post("/logs/level", r#"{"level":"DEBUG"}"#).text(), r#"{"level":"debug"}"#);
+    assert_eq!(server.get("/logs?limit=1").json()["level"], "debug");
+    assert_eq!(server.post("/logs/level", r#"{"level":"info"}"#).status, 200);
+    assert_eq!(server.post("/logs/level", "{}").status, 400);
+    drop(server);
+
+    // the whole file if there is one
+    let file = dir.path().join("server.log");
+    std::fs::write(&file, "from the file\n").unwrap();
+    let server = TestServer::start(dir.path(), &["--rdb", "--httpauth", "-l", file.to_str().unwrap()]);
+    assert_eq!(server.get("/logs").status, 401);
+    assert_eq!(server.get("/logs/download").status, 401);
+    drop(server);
+    let server = TestServer::start(dir.path(), &["--rdb", "-l", file.to_str().unwrap()]);
+    assert_eq!(server.get("/logs/download").text(), "from the file\n");
+    assert_eq!(server.post("/logs/level", r#"{"level":"debug"}"#).status, 403);
+}
+
+#[test]
 fn a_taken_port_is_reported() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port().to_string();

@@ -1,5 +1,6 @@
 //! Command line of the Go server (`go-arg` rules) and the `TS_*` variables of its Docker image.
 
+use crate::logging::{self, Level};
 use clap::Parser;
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -44,6 +45,15 @@ pub struct Args {
     /// web access log file path
     #[arg(short = 'w', long = "weblogpath", value_name = "FILE")]
     pub web_log_path: Option<PathBuf>,
+    /// server log level: debug, info (default), warn, error or none. The debug switch in the settings does not change it then
+    #[arg(long = "loglevel", value_name = "LEVEL", ignore_case = true, hide_possible_values = true)]
+    pub log_level: Option<Level>,
+    /// size in MiB at which a log file becomes <FILE>.1 and a new one is started (default 50)
+    #[arg(long = "logmaxsize", value_name = "MIB", value_parser = clap::value_parser!(u32).range(1..))]
+    pub log_max_size: Option<u32>,
+    /// how many older log files are kept (default 3)
+    #[arg(long = "logkeep", value_name = "N")]
+    pub log_keep: Option<u8>,
     /// start in read-only DB mode
     #[arg(short, long)]
     pub rdb: bool,
@@ -181,6 +191,17 @@ impl Args {
                 *option = value(name).map(PathBuf::from);
             }
         }
+        fn read<T>(option: &mut Option<T>, name: &str, value: Option<String>, parse: impl Fn(&str) -> Option<T>) {
+            if let (None, Some(value)) = (&option, value) {
+                *option = parse(&value);
+                if option.is_none() {
+                    eprintln!("{name} is ignored: {value:?} makes no sense");
+                }
+            }
+        }
+        read(&mut self.log_level, "TS_LOG_LEVEL", value("TS_LOG_LEVEL"), Level::parse);
+        read(&mut self.log_max_size, "TS_LOG_MAX_SIZE", value("TS_LOG_MAX_SIZE"), |text| text.parse().ok().filter(|size| *size > 0));
+        read(&mut self.log_keep, "TS_LOG_KEEP", value("TS_LOG_KEEP"), |text| text.parse().ok());
         for (switch, name) in [
             (&mut self.http_auth, "TS_HTTPAUTH"),
             (&mut self.rdb, "TS_RDB"),
@@ -201,6 +222,15 @@ impl Args {
             let given = value("TS_IP").unwrap_or_default();
             self.ips = given.split_whitespace().filter(|part| *part != "--ip" && *part != "-i").map(str::to_owned).collect();
         }
+    }
+
+    pub fn logging(&self) -> logging::Options {
+        let usual = logging::Limits::default();
+        let limits = logging::Limits {
+            size: self.log_max_size.map_or(usual.size, |size| u64::from(size) << 20),
+            keep: self.log_keep.unwrap_or(usual.keep),
+        };
+        logging::Options { level: self.log_level, limits }
     }
 
     pub fn validate(&self) -> Result<(), ArgsError> {
@@ -325,6 +355,19 @@ mod tests {
         assert_eq!(args.path, Some("/conf".into()));
         assert_eq!(args.ips, ["10.0.0.1", "::1"]);
         assert!(args.rdb && !args.http_auth && !args.ssl && args.proxy_url.is_none());
+    }
+
+    #[test]
+    fn options_of_the_log() {
+        let options = parse("--loglevel WARNING --logmaxsize 5 --logkeep 0").logging();
+        assert_eq!((options.level, options.limits), (Some(Level::Warn), logging::Limits { size: 5 << 20, keep: 0 }));
+        let mut args = parse("--logkeep 7");
+        let env = [("TS_LOG_LEVEL", "none"), ("TS_LOG_MAX_SIZE", "0"), ("TS_LOG_KEEP", "1")];
+        args.apply_env(&env.map(|(name, value)| (name.to_owned(), value.to_owned())).into());
+        assert_eq!((args.log_level, args.log_max_size, args.log_keep), (Some(Level::None), None, Some(7)));
+        for wrong in ["--loglevel=loud", "--logmaxsize=0", "--logkeep=-1"] {
+            assert!(Args::try_parse_from(go_arguments(["torrserver", wrong].map(OsString::from))).is_err(), "{wrong}");
+        }
     }
 
     #[test]

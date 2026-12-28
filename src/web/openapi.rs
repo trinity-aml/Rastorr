@@ -1,6 +1,6 @@
 //! The API description at `/swagger/`.
 
-use super::api::{media, playlist, search, settings, ssl, stream, subs, system, torrents, viewed, waf};
+use super::api::{logs, media, playlist, search, settings, ssl, stream, subs, system, torrents, viewed, waf};
 use super::pages;
 #[cfg(feature = "gst")]
 use crate::gst::http as gst;
@@ -18,7 +18,7 @@ use utoipa_swagger_ui::Config;
         license(name = "GPL 3.0")),
     external_docs(url = "https://swagger.io/resources/open-api/", description = "OpenAPI"),
     paths(
-        system::echo, system::shutdown, system::runtime,
+        system::echo, system::shutdown, system::runtime, logs::logs, logs::set_level, logs::download,
         torrents::torrents, torrents::upload, torrents::cache, torrents::status,
         stream::stream, stream::play, stream::download, subs::subtitles,
         search::rutor, search::torznab, search::capabilities, search::test_torznab, search::jacred, search::test_jacred,

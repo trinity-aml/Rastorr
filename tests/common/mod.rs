@@ -33,7 +33,7 @@ impl TestServer {
         args.offline = true;
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let guard = runtime.enter();
-        let web_log = torrserver::logging::init(None, args.web_log_path.as_deref());
+        let web_log = torrserver::logging::init(None, args.web_log_path.as_deref(), args.logging());
         let (app, server) = startup::start(args, web_log, Default::default()).unwrap();
         drop(guard);
         let running = Arc::clone(&app);

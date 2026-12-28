@@ -12,7 +12,7 @@ const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 fn main() {
     memory::configure();
     let args = Args::from_process();
-    let web_log = logging::init(args.log_path.as_deref(), args.web_log_path.as_deref());
+    let web_log = logging::init(args.log_path.as_deref(), args.web_log_path.as_deref(), args.logging());
     let cpus = std::thread::available_parallelism().map_or(1, usize::from);
     tracing::info!("=========== START ===========");
     tracing::info!("{NAME} {VERSION}, CPU Num: {cpus}");

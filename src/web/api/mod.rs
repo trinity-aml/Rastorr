@@ -1,5 +1,6 @@
 //! The JSON API.
 
+pub mod logs;
 pub mod media;
 pub mod playlist;
 pub mod search;
@@ -39,6 +40,9 @@ pub fn add_routes(routes: Routes) -> Routes {
     routes
         .get("/echo", Open, system::echo)
         .get("/runtime/status", Authorized, system::runtime)
+        .get("/logs", Authorized, logs::logs)
+        .post("/logs/level", Authorized, logs::set_level)
+        .get("/logs/download", Authorized, logs::download)
         .post("/torrents", Authorized, torrents::torrents)
         .post("/torrent/upload", Authorized, torrents::upload)
         .post("/cache", Authorized, torrents::cache)
