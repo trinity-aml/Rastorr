@@ -269,13 +269,6 @@ const Torrent = ({ torrent }) => {
     ? resolvedFileList
     : filesFromMetadata(data)
   const playableVideoList = fileList.filter(({ path }) => isFilePlayable(path))
-  const getVideoCaption = path => {
-    // Get base name without extension
-    const baseName = path.replace(/\.[^/.]+$/, '')
-    // Find a file with the same base name and a subtitle extension
-    const captionFile = fileList.find(file => file.path.startsWith(baseName) && /\.(srt|vtt)$/i.test(file.path))
-    return captionFile ? getFileLink(captionFile.path, captionFile.id) : ''
-  }
   const createPlayer = (file, index) => {
     const hls = shouldUseGStreamerPlayer(file.path, gstRuntime)
     const downloadSrc = getFileLink(file.path, file.id)
@@ -484,7 +477,8 @@ const Torrent = ({ torrent }) => {
                 title={title}
                 videoSrc={singlePlayer.videoSrc}
                 downloadSrc={singlePlayer.downloadSrc}
-                captionSrc={getVideoCaption(singlePlayer.path)}
+                hash={hash}
+                fileId={singlePlayer.id}
                 heartbeatSrc={singlePlayer.heartbeatSrc}
                 releaseSrc={singlePlayer.releaseSrc}
                 onNotSupported={() => markPlayerUnsupported(singlePlayer.key)}
@@ -594,7 +588,8 @@ const Torrent = ({ torrent }) => {
               title={selectedPlayer.playerTitle || selectedPlayer.label}
               videoSrc={selectedPlayer.videoSrc}
               downloadSrc={selectedPlayer.downloadSrc}
-              captionSrc={selectedPlayer.hls ? '' : getVideoCaption(selectedPlayer.path)}
+              hash={hash}
+              fileId={selectedPlayer.id}
               hls={selectedPlayer.hls}
               heartbeatSrc={selectedPlayer.heartbeatSrc}
               releaseSrc={selectedPlayer.releaseSrc}

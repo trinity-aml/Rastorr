@@ -94,11 +94,13 @@ test.each(['desktop', 'mobile'])(
   },
 )
 
-test.each(['desktop', 'mobile'])('%s HLS still uses the shared native HLS player and heartbeat', name => {
+test.each(['desktop', 'mobile'])('%s HLS still uses the shared native HLS player and heartbeat', async name => {
   render([{ id: 3, path: 'Sample.mkv', length: 100 }])
   const root = layout(name)
   expect(button(root, 'Play')).toBeDefined()
   click(button(root, 'Play'))
+  // it asks first where to start
+  await act(() => Promise.resolve())
   expect(root.querySelector('video').getAttribute('src')).toBe('/gst/sample-hash/3/master.m3u8')
   expect(Hls.isSupported).toHaveBeenCalled()
   act(() => {

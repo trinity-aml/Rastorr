@@ -158,6 +158,8 @@ const Table = memo(
                         {playerSupported ? (
                           <VideoPlayer
                             title={title}
+                            hash={hash}
+                            fileId={id}
                             videoSrc={player.src}
                             downloadSrc={link}
                             hls={player.hls}
@@ -292,6 +294,8 @@ const Table = memo(
                     {playerSupported && (
                       <VideoPlayer
                         title={title}
+                        hash={hash}
+                        fileId={id}
                         videoSrc={player.src}
                         downloadSrc={link}
                         hls={player.hls}

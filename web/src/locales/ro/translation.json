@@ -355,7 +355,7 @@
     "UseVLCHint": "Adăugați butonul VLC player la lista de conținut torrent",
     "UseVLCLinuxHint": "Dacă butonul nu deschide VLC, rulați o singură dată:",
     "TrackTimecode": "Urmărire timecode",
-    "TrackTimecodeHint": "Salvați poziția de redare (timecode) în istoricul vizionărilor pentru reluarea redării în clienți precum Lampa",
+    "TrackTimecodeHint": "Salvează poziția de redare (timecode) în istoricul vizionărilor: de acolo continuă această pagină, Lampa și alți clienți",
     "ViewedHistoryStorage": "Istoricul vizualizărilor stocate:",
     "ViewedStorageHint": "Alegeți unde să stocați istoricul vizualizat"
   },

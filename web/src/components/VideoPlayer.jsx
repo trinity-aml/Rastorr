@@ -34,7 +34,9 @@ import { StyledDialog } from 'style/CustomMaterialUiStyles'
 import { useTranslation } from 'react-i18next'
 import { canBrowserPlay } from 'utils/GoogleCast'
 import { useExternalMediaBase } from 'utils/MediaBase'
+import useExternalSubtitles from 'utils/useExternalSubtitles'
 import useGoogleCast from 'utils/useGoogleCast'
+import usePlaybackPosition, { isNearEnd } from 'utils/usePlaybackPosition'
 import useRelease from 'utils/useRelease'
 
 import { StyledButton } from './TorrentCard/style'
@@ -237,6 +239,14 @@ const formatTime = seconds => {
   return `${hh}:${mm}:${ss}`
 }
 
+// The user does not want to see subtitle files until they are switched on again
+const SUBTITLES_OFF = 'isSubtitlesOff'
+
+const showTrack = element => {
+  const track = element?.track
+  if (track) track.mode = 'showing'
+}
+
 const subtitleLabel = track => {
   const name = track.name || track.lang || 'Subtitle'
   return track.lang && track.lang.toLowerCase() !== name.toLowerCase() ? `${name} (${track.lang})` : name
@@ -314,7 +324,9 @@ const DraggablePaper = forwardRef(({ dragDisabled, style, ...paperProps }, ref) 
 const VideoPlayer = ({
   videoSrc,
   downloadSrc = videoSrc,
-  captionSrc = '',
+  // which file of which torrent it is
+  hash,
+  fileId,
   title,
   onNotSupported,
   hls = false,
@@ -332,7 +344,7 @@ const VideoPlayer = ({
   // True while the pointer is over the floating player; gates keyboard shortcuts
   // so the modeless player doesn't hijack Space/Arrows from the page behind.
   const pointerInsideRef = useRef(false)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(initiallyOpen)
   const [videoElement, setVideoElement] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -358,6 +370,22 @@ const VideoPlayer = ({
     ? 'Connecting'
     : cast.error || (!cast.ready ? 'Loading' : !cast.available ? 'NoDevices' : 'Start')
 
+  // Set once the film is where it has to start: what it shows before is not a position to remember
+  const hasStartedRef = useRef(false)
+  const start = usePlaybackPosition({
+    hash,
+    fileId,
+    isOpen: open,
+    isPlaying: displayPlaying,
+    getTime: () => (hasStartedRef.current ? displayTime : NaN),
+  })
+
+  // With GStreamer they are in the playlist
+  const externalSubtitles = useExternalSubtitles(hash, fileId, open && !hls)
+  const subtitles = hls ? subtitleTracks : externalSubtitles
+  const shownSubtitles = externalSubtitles[subtitleTrack]
+  const language = i18n?.language
+
   const setVideoNode = useCallback(node => {
     const previous = videoRef.current
     if (!node && previous) {
@@ -381,8 +409,44 @@ const VideoPlayer = ({
     if (!supported) onNotSupportedRef.current?.()
   }, [hls, videoSrc])
 
+  const goToStart = useCallback(() => {
+    const video = videoRef.current
+    if (hasStartedRef.current || start === undefined || !(video?.readyState >= HTMLMediaElement.HAVE_METADATA)) return
+    hasStartedRef.current = true
+    if (!start) return
+    video.currentTime = isNearEnd(start, video.duration) ? 0 : start
+    setCurrentTime(video.currentTime)
+  }, [start])
+
   useEffect(() => {
-    if (!open || !hls || !videoElement) return undefined
+    hasStartedRef.current = false
+  }, [open, hash, fileId])
+
+  // After casting the film goes on here from where it was on the TV
+  const castTimeRef = useRef(0)
+  useEffect(() => {
+    if (cast.connected) {
+      castTimeRef.current = cast.currentTime || castTimeRef.current
+      return
+    }
+    if (castTimeRef.current && videoRef.current) {
+      videoRef.current.currentTime = castTimeRef.current
+      setCurrentTime(castTimeRef.current)
+    }
+    castTimeRef.current = 0
+  }, [cast.connected, cast.currentTime])
+
+  // the length of the film may be known before
+  useEffect(goToStart, [goToStart])
+
+  useEffect(() => {
+    if (!externalSubtitles.length) return
+    const own = externalSubtitles.findIndex(({ lang }) => lang && lang === language)
+    setSubtitleTrack(localStorage.getItem(SUBTITLES_OFF) ? -1 : Math.max(own, 0))
+  }, [externalSubtitles, language])
+
+  useEffect(() => {
+    if (!open || !hls || !videoElement || start === undefined) return undefined
 
     const video = videoElement
 
@@ -394,6 +458,8 @@ const VideoPlayer = ({
 
     if (Hls.isSupported()) {
       hlsPlayer = new Hls({
+        // -1 is the beginning; the film is converted from there on
+        startPosition: start || -1,
         // A GStreamer seek must flush the pipeline, refetch torrent data at the
         // new offset and transcode before the first byte of the segment is
         // ready — on a cold or slow swarm that easily exceeds hls.js's default
@@ -480,7 +546,7 @@ const VideoPlayer = ({
         video.load()
       }
     }
-  }, [hls, open, videoElement, videoSrc])
+  }, [hls, open, start, videoElement, videoSrc])
 
   useEffect(() => {
     if (!open || !heartbeatSrc) return undefined
@@ -508,6 +574,7 @@ const VideoPlayer = ({
   const handleLoaded = () => {
     setDuration(videoRef.current.duration)
     setLoading(false)
+    goToStart()
   }
   const handleSeek = (_, val) => {
     if (cast.connected) {
@@ -566,6 +633,10 @@ const VideoPlayer = ({
     if (hlsPlayer) {
       hlsPlayer.subtitleDisplay = index >= 0
       hlsPlayer.subtitleTrack = index
+    } else if (index >= 0) {
+      localStorage.removeItem(SUBTITLES_OFF)
+    } else {
+      localStorage.setItem(SUBTITLES_OFF, 'true')
     }
     setSubtitleTrack(index)
     closeSubtitleMenu()
@@ -671,6 +742,7 @@ const VideoPlayer = ({
             </Box>
           )}
           <Box className={classes.videoWrapper} onClick={handlePlayPause} style={isMobile ? { minHeight: 240 } : {}}>
+            {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <video
               autoPlay
               ref={setVideoNode}
@@ -681,7 +753,18 @@ const VideoPlayer = ({
               onPause={() => setPlaying(false)}
               className={classes.video}
             >
-              <track kind='captions' srcLang='en' label='English captions' src={hls ? undefined : captionSrc} default />
+              {/* only this one: browsers may show another in their own language as well */}
+              {shownSubtitles && (
+                <track
+                  key={shownSubtitles.src}
+                  ref={showTrack}
+                  kind='captions'
+                  srcLang={shownSubtitles.lang || undefined}
+                  label={shownSubtitles.name}
+                  src={shownSubtitles.src}
+                  default
+                />
+              )}
             </video>
             {loading && !cast.connected && (
               <Box className={classes.loadingOverlay}>
@@ -791,7 +874,7 @@ const VideoPlayer = ({
                     </IconButton>
                   </span>
                 </Tooltip>
-                {subtitleTracks.length > 0 && (
+                {subtitles.length > 0 && (
                   <>
                     <Tooltip title={t('GStreamer.Subtitles')}>
                       <IconButton
@@ -813,9 +896,9 @@ const VideoPlayer = ({
                       <MenuItem selected={subtitleTrack === -1} onClick={() => changeSubtitleTrack(-1)}>
                         {t('None')}
                       </MenuItem>
-                      {subtitleTracks.map((track, index) => (
+                      {subtitles.map((track, index) => (
                         <MenuItem
-                          key={`${track.groupId || 'subs'}:${track.id ?? index}`}
+                          key={`${track.groupId || track.src || 'subs'}:${track.id ?? index}`}
                           selected={subtitleTrack === index}
                           onClick={() => changeSubtitleTrack(index)}
                         >

@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { settingsHost, viewedHost } from './Hosts'
+
+// Seconds
+const SAVE_EVERY = 15
+const SMALLEST_CHANGE = 5
+// The very beginning is not worth remembering
+const BEGINNING = 15
+// What is left then are the credits
+const END = 0.95
+// The film does not wait any longer to learn where to start
+const LONGEST_WAIT = 3
+
+const post = (url, body, options) => fetch(url, { method: 'POST', body: JSON.stringify(body), ...options })
+
+const load = async (hash, fileId) => {
+  const answers = await Promise.all([
+    post(settingsHost(), { action: 'get' }),
+    post(viewedHost(), { action: 'list', hash }),
+  ])
+  const [settings, viewed] = await Promise.all(answers.map(answer => answer.json()))
+  const file = (viewed || []).find(item => item.file_index === fileId)
+  return { isKept: Boolean(settings.TrackTimecode), position: file?.timecode || 0 }
+}
+
+export const isNearEnd = (position, duration) => duration > 0 && position >= duration * END
+
+// Remembers how far a film was watched, if the setting `TrackTimecode` is on. Returns where to start:
+// `undefined` until it is known, 0 for the beginning. `getTime` returns the present position.
+const usePlaybackPosition = ({ hash, fileId, isOpen, isPlaying, getTime }) => {
+  const [start, setStart] = useState()
+  const isKept = useRef(false)
+  const saved = useRef(0)
+  const latest = useRef(getTime)
+
+  useEffect(() => {
+    latest.current = getTime
+  })
+
+  const save = useCallback(
+    smallestChange => {
+      const time = latest.current()
+      // without a time nothing is playing yet
+      if (!isKept.current || !time || !(Math.abs(time - saved.current) >= smallestChange)) return
+      saved.current = time
+      // it has to go on when the page is closed
+      post(
+        viewedHost(),
+        { action: 'set', hash, file_index: fileId, timecode: Math.floor(time) },
+        { keepalive: true },
+      ).catch(() => {})
+    },
+    [hash, fileId],
+  )
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+    if (!hash || fileId === undefined) {
+      setStart(0)
+      return undefined
+    }
+
+    let isActive = true
+    let hasBegun = false
+    const begin = position => {
+      if (!isActive || hasBegun) return
+      hasBegun = true
+      saved.current = position
+      setStart(position)
+    }
+    const timer = window.setTimeout(() => begin(0), LONGEST_WAIT * 1000)
+    load(hash, fileId).then(
+      ({ isKept: isOn, position }) => {
+        if (isActive) isKept.current = isOn
+        begin(isOn && position > BEGINNING ? position : 0)
+      },
+      () => begin(0),
+    )
+
+    const onPageHide = () => save(SMALLEST_CHANGE)
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      isActive = false
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', onPageHide)
+      save(SMALLEST_CHANGE)
+      isKept.current = false
+      setStart(undefined)
+    }
+  }, [hash, fileId, isOpen, save])
+
+  useEffect(() => {
+    if (!isPlaying) return undefined
+    const timer = window.setInterval(() => save(SAVE_EVERY / 2), SAVE_EVERY * 1000)
+    return () => {
+      window.clearInterval(timer)
+      save(SMALLEST_CHANGE)
+    }
+  }, [isPlaying, save])
+
+  return start
+}
+
+export default usePlaybackPosition

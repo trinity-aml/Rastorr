@@ -349,7 +349,7 @@
     "UseVLCHint": "Ajouter un bouton de lecteur VLC à la liste de contenu du torrent",
     "UseVLCLinuxHint": "Si le bouton n'ouvre pas VLC, exécutez une fois :",
     "TrackTimecode": "Suivre le timecode",
-    "TrackTimecodeHint": "Enregistrer la position de lecture (timecode) dans l'historique pour reprendre la lecture dans des clients comme Lampa",
+    "TrackTimecodeHint": "Enregistrer la position de lecture (timecode) dans l'historique : cette page, Lampa et d'autres clients reprennent à cet endroit",
     "ViewedHistoryStorage": "Stockage de l'historique des vues :",
     "ViewedStorageHint": "Choisissez où stocker l'historique des vues"
   },

@@ -154,6 +154,23 @@ test('connected controls and keyboard seek use receiver state; disconnect stops 
   expect(session.endSession).toHaveBeenCalledWith(true)
 })
 
+test('after casting the film goes on here from where it was on the TV', async () => {
+  let update
+  controller.addEventListener = (_, listener) => {
+    update = listener
+  }
+  await render()
+  await click('GoogleCast.Start')
+  await accept()
+  remote.currentTime = 50
+  act(() => update())
+  Object.assign(remote, { isConnected: false, currentTime: 0 })
+  session.media = null
+  act(() => update())
+  expect(document.querySelector('button[aria-label="GoogleCast.Disconnect"]')).toBeNull()
+  expect(document.querySelector('video').currentTime).toBe(50)
+})
+
 test('insecure HTTP retains local video and explains HTTPS without a working Cast control', async () => {
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false })
   await render()
@@ -161,4 +178,81 @@ test('insecure HTTP retains local video and explains HTTPS without a working Cas
   expect(document.body.textContent).toContain('GoogleCast.HTTPS')
   expect(context.requestSession).not.toHaveBeenCalled()
   expect(session.loadMedia).not.toHaveBeenCalled()
+})
+
+describe('a film of a torrent', () => {
+  const tracks = [
+    { index: 4, url: '/subs/ab/2?track=4', lang: 'en', name: 'film.en.srt', title: 'film.en' },
+    { index: 5, url: '/subs/ab/2?track=5', lang: 'und', name: 'film.srt', title: 'film' },
+  ]
+  const answers = {
+    '/subs/ab/2': tracks,
+    '/settings': { TrackTimecode: true },
+    '/viewed': [{ hash: 'ab', file_index: 2, timecode: 40 }],
+  }
+  const open = async () => {
+    await act(async () => {
+      mountComponent(
+        <VideoPlayer
+          hash='ab'
+          fileId={2}
+          videoSrc='https://media.example/film.mp4'
+          title='Film'
+          initiallyOpen
+          showTrigger={false}
+        />,
+        container,
+      )
+    })
+    return document.querySelector('video')
+  }
+
+  beforeEach(() => {
+    global.fetch = jest.fn(url =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve(answers[new URL(url, window.location.href).pathname]) }),
+    )
+  })
+  afterEach(() => {
+    localStorage.clear()
+    delete global.fetch
+  })
+
+  test('has the subtitle files next to it as WebVTT', async () => {
+    const video = await open()
+    const shown = () => Array.from(video.querySelectorAll('track')).map(({ src, label }) => [src, label])
+    const choose = async text => {
+      await act(async () => {
+        Simulate.click(document.querySelector('button[title="GStreamer.Subtitles"]'))
+      })
+      const items = Array.from(document.querySelectorAll('[role="menuitem"]'))
+      expect(items.map(item => item.textContent)).toEqual(['None', 'film.en (en)', 'film'])
+      await act(async () => {
+        Simulate.click(items.find(item => item.textContent === text))
+      })
+    }
+    // the first one, as none is in the language of the page
+    expect(shown()).toEqual([['http://localhost/subs/ab/2?track=4', 'film.en']])
+    await choose('film')
+    expect(shown()).toEqual([['http://localhost/subs/ab/2?track=5', 'film']])
+    await choose('None')
+    expect(shown()).toEqual([])
+    expect(localStorage.getItem('isSubtitlesOff')).toBe('true')
+  })
+
+  test('goes on where it was left once its length is known', async () => {
+    const video = await open()
+    expect(video.currentTime).toBe(0)
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 1 })
+    Object.defineProperty(video, 'duration', { configurable: true, value: 100 })
+    act(() => Simulate.loadedMetadata(video))
+    expect(video.currentTime).toBe(40)
+  })
+
+  test('starts anew after the credits', async () => {
+    const video = await open()
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 1 })
+    Object.defineProperty(video, 'duration', { configurable: true, value: 41 })
+    act(() => Simulate.loadedMetadata(video))
+    expect(video.currentTime).toBe(0)
+  })
 })
