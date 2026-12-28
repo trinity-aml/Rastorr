@@ -283,6 +283,10 @@ fn without_additions(text: &str, go: &str) -> String {
     if !go.contains(r#""preload_size""#) {
         text = text.replace(r#""preload_size":33554432,"#, "");
     }
+    if !go.contains(r#""preloaded_bytes""#) {
+        // it is measured every second, which may come before the answer on a busy computer
+        text = text.replace(r#""preloaded_bytes":458752,"#, "");
+    }
     text
 }
 
