@@ -219,11 +219,21 @@ impl BtSets {
         if self.torrents_save_path.is_empty() {
             self.use_disk = false;
         }
+        self.keep_one_transport();
+    }
+
+    /// Nothing can be downloaded without both, so TCP is switched on again.
+    fn keep_one_transport(&mut self) {
+        if self.disable_tcp && self.disable_utp {
+            tracing::warn!("Both TCP and uTP are switched off, TCP stays on");
+            self.disable_tcp = false;
+        }
     }
 
     /// Fills in what configs written by older versions lack. `raw` is the stored JSON.
     pub fn upgrade(&mut self, raw: &serde_json::Value) {
         self.reader_read_a_head = self.reader_read_a_head.max(5);
+        self.keep_one_transport();
         if self.tmdb_settings.api_url.is_empty() {
             self.tmdb_settings = TmdbConfig::standard();
         }
@@ -272,5 +282,17 @@ mod tests {
         sets.sanitize();
         assert_eq!((sets.cache_size, sets.connections_limit, sets.torrent_disconnect_timeout), (64 * MB, 50, 30));
         assert_eq!((sets.reader_read_a_head, sets.preload_cache, sets.use_disk), (5, 100, false));
+    }
+
+    #[test]
+    fn one_way_to_reach_peers_is_always_left() {
+        let off = |disable_tcp, disable_utp| BtSets { disable_tcp, disable_utp, ..Default::default() };
+        for (given, want) in [((true, true), (false, true)), ((true, false), (true, false)), ((false, true), (false, true))] {
+            let (mut saved, mut stored) = (off(given.0, given.1), off(given.0, given.1));
+            saved.sanitize();
+            stored.upgrade(&serde_json::Value::Null);
+            assert_eq!((saved.disable_tcp, saved.disable_utp), want);
+            assert_eq!((stored.disable_tcp, stored.disable_utp), want);
+        }
     }
 }
