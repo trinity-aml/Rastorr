@@ -3,6 +3,8 @@
 
 mod common;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use clap::Parser;
 use common::{Answer, TestServer, exchange, request};
 use rustls::pki_types::pem::PemObject;
@@ -211,6 +213,39 @@ fn shutdown_answers_first_and_then_stops() {
     assert_eq!(server.get("/shutdown").status, 403);
     assert_eq!(server.get("/shutdown/update").status, 200);
     assert!(server.stops_within(Duration::from_secs(5)));
+    drop(server);
+
+    let server = TestServer::start(dir.path(), &["--disable-shutdown"]);
+    assert_eq!(server.get("/runtime/status").json()["shutdown_enabled"], false);
+    for path in ["/shutdown", "/shutdown/", "/shutdown/update"] {
+        assert_eq!(server.get(path).status, 404);
+    }
+}
+
+#[test]
+fn accounts_are_changed_without_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("accs.db");
+    let server = TestServer::start(dir.path(), &["--httpauth"]);
+    let status = |account: &str| {
+        let header = format!("Basic {}", BASE64.encode(account));
+        request(server.http(), "GET", "/tmdb/settings", &[("Authorization", &header)], b"").status
+    };
+    let becomes = |account: &str, want: u16| {
+        let started = Instant::now();
+        while status(account) != want {
+            assert!(started.elapsed() < Duration::from_secs(10), "{account} does not get {want}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    assert_eq!(status("User:Pass"), 401);
+    std::fs::write(&path, r#"{"User":"Pass"}"#).unwrap();
+    becomes("User:Pass", 200);
+    std::fs::write(&path, r#"{"User":"Pass","Guest":"12345"}"#).unwrap();
+    becomes("Guest:12345", 200);
+    std::fs::write(&path, r#"{"Guest":"12345"}"#).unwrap();
+    becomes("User:Pass", 401);
+    assert_eq!(status("Guest:12345"), 200);
 }
 
 #[test]

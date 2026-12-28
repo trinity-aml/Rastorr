@@ -5,6 +5,7 @@ if [ -n "$TS_IP" ]; then FLAGS="${FLAGS} --ip ${TS_IP}"; fi
 if [ "$TS_HTTPAUTH" = "1" ]; then FLAGS="${FLAGS} --httpauth"; fi
 if [ "$TS_RDB" = "1" ]; then FLAGS="${FLAGS} --rdb"; fi
 if [ "$TS_DONTKILL" = "1" ]; then FLAGS="${FLAGS} --dontkill"; fi
+if [ "$TS_DISABLE_SHUTDOWN" = "1" ]; then FLAGS="${FLAGS} --disable-shutdown"; fi
 if [ "$TS_SSL_ENABLE" = "1" ]; then FLAGS="${FLAGS} --ssl"; fi
 if [ "$TS_SEARCH_WA_ENABLE" = "1" ]; then FLAGS="${FLAGS} --searchwa"; fi
 if [ "$TS_STREAM_WA_ENABLE" = "1" ]; then FLAGS="${FLAGS} --streamwa"; fi

@@ -29,11 +29,15 @@ pub fn add_routes(routes: Routes) -> Routes {
     let routes = routes
         .get("/gst/settings", Authorized, settings::gstreamer)
         .post("/gst/settings", Authorized, settings::update_gstreamer);
+    let routes = match routes.app().args.disable_shutdown {
+        true => routes,
+        false => routes
+            .get("/shutdown", Authorized, system::shutdown)
+            .get("/shutdown/", Authorized, system::shutdown)
+            .get("/shutdown/{*reason}", Authorized, system::shutdown),
+    };
     routes
         .get("/echo", Open, system::echo)
-        .get("/shutdown", Authorized, system::shutdown)
-        .get("/shutdown/", Authorized, system::shutdown)
-        .get("/shutdown/{*reason}", Authorized, system::shutdown)
         .get("/runtime/status", Authorized, system::runtime)
         .post("/torrents", Authorized, torrents::torrents)
         .post("/torrent/upload", Authorized, torrents::upload)

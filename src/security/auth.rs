@@ -4,7 +4,12 @@ use axum::http::HeaderMap;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+/// Requests look whether `accs.db` has changed, but not more often than this.
+const CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 /// What a request is allowed to see, stored in the request's extensions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,24 +20,54 @@ pub struct Identity {
     pub user: Option<String>,
 }
 
+/// User names and the exact `Authorization` header each of them sends
+type Accounts = Vec<(String, String)>;
+
 pub struct Auth {
-    enabled: bool,
-    /// User name and the exact `Authorization` header it sends.
-    accounts: Option<Vec<(String, String)>>,
+    /// `accs.db`, with `--httpauth` only
+    path: Option<PathBuf>,
+    current: Mutex<Current>,
 }
+
+/// The accounts and the state of their file when it was last looked at.
+struct Current {
+    accounts: Option<Arc<Accounts>>,
+    file: FileState,
+    checked: Instant,
+}
+
+/// Time and size; `None` if there is no file
+type FileState = Option<(Option<SystemTime>, u64)>;
 
 impl Auth {
     pub fn load(enabled: bool, dir: &Path) -> Self {
-        let accounts = if enabled { read_accounts(&dir.join("accs.db")) } else { None };
-        Self { enabled, accounts }
+        let path = enabled.then(|| dir.join("accs.db"));
+        let file = path.as_deref().and_then(state_of);
+        let accounts = path.as_deref().and_then(|path| match read_accounts(path) {
+            Ok(accounts) => Some(Arc::new(accounts)),
+            Err(err) => {
+                tracing::error!("{err}. The API refuses all requests until there are accounts");
+                None
+            }
+        });
+        Self { path, current: Mutex::new(Current { accounts, file, checked: Instant::now() }) }
+    }
+
+    fn accounts(&self) -> Option<Arc<Accounts>> {
+        let path = self.path.as_deref()?;
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.checked.elapsed() >= CHECK_INTERVAL {
+            current.look_again(path);
+        }
+        current.accounts.clone()
     }
 
     pub fn identify(&self, authorization: Option<&[u8]>) -> Identity {
-        let Some(accounts) = &self.accounts else { return Identity::default() };
+        let Some(accounts) = self.accounts() else { return Identity::default() };
         let given = authorization.unwrap_or_default();
         let mut user = None;
         // look at every account, so the time does not tell which one matched
-        for (name, header) in accounts {
+        for (name, header) in accounts.iter() {
             if same(header.as_bytes(), given) {
                 user = Some(name.clone());
             }
@@ -42,8 +77,33 @@ impl Auth {
 
     /// Whether API and pages are open to this request.
     pub fn allows(&self, identity: &Identity) -> bool {
-        !self.enabled || identity.user.is_some()
+        self.path.is_none() || identity.user.is_some()
     }
+}
+
+impl Current {
+    /// Reads the accounts again if their file has changed. Without a usable file the old ones stay: streams
+    /// would be open to everybody otherwise.
+    fn look_again(&mut self, path: &Path) {
+        self.checked = Instant::now();
+        let file = state_of(path);
+        if file == self.file {
+            return;
+        }
+        self.file = file;
+        match read_accounts(path) {
+            Ok(accounts) => {
+                tracing::info!("accs.db has changed, accounts: {}", accounts.len());
+                self.accounts = Some(Arc::new(accounts));
+            }
+            Err(err) if self.accounts.is_some() => tracing::error!("{err}. The accounts stay as they were"),
+            Err(err) => tracing::error!("{err}"),
+        }
+    }
+}
+
+fn state_of(path: &Path) -> FileState {
+    path.metadata().ok().map(|meta| (meta.modified().ok(), meta.len()))
 }
 
 /// Whether the browser should ask for name and password. Scripts of a page handle the refusal
@@ -61,24 +121,12 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |diff, (x, y)| std::hint::black_box(diff | (x ^ y))) == 0
 }
 
-fn read_accounts(path: &Path) -> Option<Vec<(String, String)>> {
-    let data = match std::fs::read(path) {
-        Ok(data) => data,
-        Err(err) => {
-            tracing::warn!("Cannot read {}: {err}. The API refuses all requests until it is there", path.display());
-            return None;
-        }
-    };
+fn read_accounts(path: &Path) -> Result<Accounts, String> {
+    let data = std::fs::read(path).map_err(|err| format!("Cannot read {}: {err}", path.display()))?;
     let accounts = match serde_json::from_slice(&data) {
         Ok(Value::Object(accounts)) => accounts,
-        Ok(_) => {
-            tracing::error!("Error parse accs.db: expected an object like {{\"User\": \"Password\"}}");
-            return None;
-        }
-        Err(err) => {
-            tracing::error!("Error parse accs.db: {err}");
-            return None;
-        }
+        Ok(_) => return Err("Error parse accs.db: expected an object like {\"User\": \"Password\"}".to_owned()),
+        Err(err) => return Err(format!("Error parse accs.db: {err}")),
     };
     let accounts = accounts.into_iter().filter_map(|(user, password)| match password {
         Value::String(password) => {
@@ -90,7 +138,7 @@ fn read_accounts(path: &Path) -> Option<Vec<(String, String)>> {
             None
         }
     });
-    Some(accounts.collect())
+    Ok(accounts.collect())
 }
 
 #[cfg(test)]

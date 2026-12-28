@@ -53,6 +53,9 @@ pub struct Args {
     /// don't kill server on signal
     #[arg(short = 'k', long = "dontkill")]
     pub dont_kill: bool,
+    /// don't serve /shutdown: nobody can stop the server over HTTP
+    #[arg(long = "disable-shutdown")]
+    pub disable_shutdown: bool,
     /// open torrserver page in browser
     #[arg(short, long)]
     pub ui: bool,
@@ -182,6 +185,7 @@ impl Args {
             (&mut self.http_auth, "TS_HTTPAUTH"),
             (&mut self.rdb, "TS_RDB"),
             (&mut self.dont_kill, "TS_DONTKILL"),
+            (&mut self.disable_shutdown, "TS_DISABLE_SHUTDOWN"),
             (&mut self.ssl, "TS_SSL_ENABLE"),
             (&mut self.search_wa, "TS_SEARCH_WA_ENABLE"),
             (&mut self.stream_wa, "TS_STREAM_WA_ENABLE"),

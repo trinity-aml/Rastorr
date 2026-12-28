@@ -22,7 +22,8 @@ pub async fn echo() -> &'static str {
 
 /// Shuts down server
 ///
-/// In read-only mode a reason is required, as in `/shutdown/update`.
+/// In read-only mode a reason is required, as in `/shutdown/update`. The address does not exist if the
+/// server runs with `--disable-shutdown`.
 #[utoipa::path(get, path = "/shutdown", tag = "API", security(("BasicAuth" = [])),
     responses((status = 200, description = "The server is stopping"), (status = 403, description = "Read-only mode")))]
 pub async fn shutdown(State(app): State<Arc<App>>, uri: Uri) -> Response {
@@ -48,6 +49,8 @@ pub struct RuntimeStatus {
     webdav_path: &'static str,
     fuse_path: String,
     fuse_enabled: bool,
+    /// Whether `/shutdown` works
+    shutdown_enabled: bool,
     bt: ClientStatus,
 }
 
@@ -149,6 +152,7 @@ pub async fn runtime(State(app): State<Arc<App>>) -> Response {
         webdav_path: "/dav",
         fuse_enabled: !fuse_path.is_empty(),
         fuse_path,
+        shutdown_enabled: !app.args.disable_shutdown,
         bt,
     })
 }
