@@ -7,9 +7,12 @@ use std::process::{ExitStatus, Stdio};
 use std::sync::LazyLock;
 use std::time::Duration;
 use tokio::process::Command;
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// Every ffprobe reads its film from the network and holds a place in the cache; the others wait.
+static PLACES: Semaphore = Semaphore::const_new(4);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProbeError {
@@ -61,7 +64,12 @@ pub fn exists() -> bool {
 
 /// Asks ffprobe about streams, format and chapters.
 pub async fn probe(url: &str) -> Result<ProbeData, ProbeError> {
-    let binary = BINARY.as_ref().ok_or(ProbeError::Missing)?;
+    run(BINARY.as_ref().ok_or(ProbeError::Missing)?, url).await
+}
+
+async fn run(binary: &Path, url: &str) -> Result<ProbeData, ProbeError> {
+    // fails only if the semaphore is closed, which nobody does
+    let _place = PLACES.acquire().await;
     let mut command = Command::new(binary);
     command
         .args(["-loglevel", "fatal", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"])
@@ -71,7 +79,7 @@ pub async fn probe(url: &str) -> Result<ProbeData, ProbeError> {
     let output = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| ProbeError::Timeout)??;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(ProbeError::Failed { binary: binary.clone(), message, status: output.status });
+        return Err(ProbeError::Failed { binary: binary.to_owned(), message, status: output.status });
     }
     let data: ProbeData = serde_json::from_slice(&output.stdout)?;
     if data.format.is_none() { Err(ProbeError::NoFormat) } else { Ok(data) }
@@ -297,6 +305,25 @@ fn number(value: &Value) -> f64 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn only_four_run_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (binary, log) = (dir.path().join("probe"), dir.path().join("log"));
+        let script = format!("#!/bin/sh\necho 1 >> '{0}'\nsleep 0.2\necho -1 >> '{0}'\necho '{{\"format\":{{}}}}'\n", log.display());
+        // written by another program: this one may be starting programs in other tests, which hold the file open
+        let write = ["-c", "printf %s \"$1\" > \"$2\" && chmod +x \"$2\"", "sh", &script, binary.to_str().unwrap()];
+        assert!(std::process::Command::new("sh").args(write).status().unwrap().success());
+        let all = futures_util::future::join_all((0..10).map(|_| run(&binary, "http://127.0.0.1/"))).await;
+        all.into_iter().for_each(|result| assert!(result.unwrap().format.is_some()));
+        let changes = std::fs::read_to_string(&log).unwrap();
+        let running = changes.lines().scan(0, |running, line| {
+            *running += line.parse::<i32>().unwrap();
+            Some(*running)
+        });
+        assert_eq!(running.max(), Some(4));
+    }
 
     #[test]
     fn answers_have_the_fields_of_the_go_server() {
