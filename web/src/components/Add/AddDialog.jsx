@@ -30,6 +30,9 @@ import MultiAddDialog from './MultiAddDialog'
 
 export default function AddDialog({
   handleClose,
+  // what to add, if it is known already
+  source = '',
+  torrentFiles = null,
   hash: originalHash,
   title: originalTitle,
   name: originalName,
@@ -38,7 +41,7 @@ export default function AddDialog({
 }) {
   const { t } = useTranslation()
   const isEditMode = !!originalHash
-  const [torrentSource, setTorrentSource] = useState(originalHash || '')
+  const [torrentSource, setTorrentSource] = useState(originalHash || source)
   const [title, setTitle] = useState(originalTitle || '')
   const [category, setCategory] = useState(originalCategory || '')
   const [originalTorrentTitle, setOriginalTorrentTitle] = useState('')
@@ -58,7 +61,7 @@ export default function AddDialog({
   const editModePosterSearchedRef = useRef(false)
 
   // When files are dropped/selected, switch to MultiAddDialog
-  const [multiFiles, setMultiFiles] = useState(null)
+  const [multiFiles, setMultiFiles] = useState(torrentFiles)
 
   const ref = useOnStandaloneAppOutsideClick(handleClose)
 

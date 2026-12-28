@@ -24,6 +24,8 @@ import GlobalStyle from 'style/GlobalStyle'
 import { /* lightTheme, */ THEME_MODES, useMaterialUITheme } from 'style/materialUISetup'
 import getStyledComponentsTheme from 'style/getStyledComponentsTheme'
 import SearchDialog from 'components/Search/SearchDialog'
+import AddDialog from 'components/Add/AddDialog'
+import useLaunch from 'utils/useLaunch'
 
 import { AppWrapper, AppHeader, HeaderToggle, StyledIconButton, SidebarOverlay } from './style'
 import Sidebar from './Sidebar'
@@ -48,6 +50,7 @@ export default function App() {
     onSuccess: () => setIsOffline(false),
   })
   const [sortABC, setSortABC] = useState(false)
+  const [launch, forgetLaunch] = useLaunch()
   const handleClickSortABC = () => setSortABC(true)
   const handleClickSortDate = () => setSortABC(false)
 
@@ -161,6 +164,15 @@ export default function App() {
                 />
 
                 {isSearchDialogOpen && <SearchDialog handleClose={() => setIsSearchDialogOpen(false)} />}
+
+                {launch && (
+                  <AddDialog
+                    key={launch.source || launch.files.map(({ name }) => name).join()}
+                    source={launch.source}
+                    torrentFiles={launch.files}
+                    handleClose={forgetLaunch}
+                  />
+                )}
 
                 {detectApplePlatform().isIOS && !isStandaloneApp && <PWAInstallationGuide />}
               </AppWrapper>
