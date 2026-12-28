@@ -1520,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-base"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bitvec",
  "bytes",
@@ -1546,7 +1546,7 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-dht"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bitvec",
  "derive_more",
@@ -1566,7 +1566,7 @@ dependencies = [
 
 [[package]]
 name = "mtorrent-utils"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "bytes",
  "derive_more",

@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "mtorrent-utils"
-version = "0.10.1"
+version = "0.10.2"
 authors = ["Mikhail Vasilyev <mikail.vasilyev@gmail.com>"]
 build = false
 autolib = false
@@ -92,7 +92,7 @@ default-features = false
 version = "2.0"
 
 [dependencies.tokio]
-version = "1.53"
+version = "1.55"
 features = [
     "rt",
     "net",

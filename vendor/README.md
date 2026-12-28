@@ -1,26 +1,20 @@
 # Patched crates
 
-The crates of mtorrent are version 0.10.1 from crates.io (Apache-2.0,
+The crates of mtorrent are version 0.10.2 from crates.io (Apache-2.0,
 <https://github.com/DanglingPointer/mtorrent>), fuser is version 0.23.0 (MIT,
 <https://github.com/cberner/fuser>).
 
 ## mtorrent-utils
 
-In `src/benc.rs` lists and dictionaries nested deeper than `MAX_DEPTH` are rejected.
-Without the limit a packet of a few hundred bytes from any peer, DHT node or tracker overflows the
-stack and aborts the server: <https://github.com/DanglingPointer/mtorrent/issues/61>.
-
-`tests/nesting.rs` checks this. The change can go once a release of mtorrent has a limit of its own.
-
-In `src/net.rs` the crate compiles for FreeBSD: sockets cannot be bound to an interface there. The
-addresses of this computer come from `if-addrs`, as `sysinfo` does not compile for iOS.
+In `src/net.rs` the addresses of this computer come from `if-addrs`, as `sysinfo` does not compile for
+iOS.
 
 In `src/upnp.rs` the end of the server does not wait for the search for a router, which takes 5 s.
 
 ## mtorrent-base
 
-In `src/trackers/http.rs`, for the same reason: requests to trackers are not bound to an interface on
-FreeBSD, where reqwest cannot do it.
+In `src/trackers/http.rs` requests to trackers are not bound to an interface on FreeBSD, where
+reqwest cannot do it.
 
 In `src/utp` connections are told apart by the address of the peer and the connection ID, as
 [BEP 29](https://www.bittorrent.org/beps/bep_0029.html) says. The original knows only the address: a

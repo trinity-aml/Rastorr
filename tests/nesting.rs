@@ -1,15 +1,18 @@
 //! Deeply nested bencode from the network must not overflow the stack, which would abort the
-//! whole server: <https://github.com/DanglingPointer/mtorrent/issues/61>.
+//! whole server: <https://github.com/DanglingPointer/mtorrent/issues/61>. mtorrent has a limit since
+//! version 0.10.2.
 
 use mtorrent_base::pwp::{self, ExtendedChannels, ExtendedHandshake, ExtendedMessage, Extension, PeerExchangeData};
 use mtorrent_dht as dht;
-use mtorrent_utils::benc::{Element, MAX_DEPTH, ParseError};
+use mtorrent_utils::benc::{Element, ParseError};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::time::timeout;
 
+/// How many lists and dictionaries mtorrent accepts around another one
+const MAX_DEPTH: usize = 64;
 /// The stack of a worker thread in mtorrent. The thread for torrents in this server has 4 MB
 const WORKER_STACK: usize = 128 * 1024;
 /// How much more is needed without optimisation: by the parser, and by the network code
@@ -37,11 +40,11 @@ fn on_stack<F: Future<Output = ()>>(size: usize, test: impl FnOnce() -> F + Send
 fn the_parser_has_a_limit() {
     on_stack(SMALL_STACK, async || {
         for open in ["l", "d1:a"] {
-            for depth in [MAX_DEPTH, 1_000, 1_000_000] {
-                assert!(matches!(Element::from_bytes(&nested(open, depth)), Err(ParseError::TooDeep)), "{open} {depth}");
+            for depth in [MAX_DEPTH + 1, 1_000, 1_000_000] {
+                assert!(matches!(Element::from_bytes(&nested(open, depth)), Err(ParseError::NestingTooDeep)), "{open} {depth}");
             }
             // the deepest accepted data also goes through everything else that is recursive
-            let data = nested(open, MAX_DEPTH - 1);
+            let data = nested(open, MAX_DEPTH);
             let element = Element::from_bytes(&data).unwrap();
             assert_eq!(element.encode(), data);
             assert!(element.clone().to_string().len() > MAX_DEPTH);

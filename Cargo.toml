@@ -57,9 +57,9 @@ time = "0.3"
 gethostname = "1"
 
 # BitTorrent. All three are patched copies, see [patch.crates-io] below
-mtorrent-base = "=0.10.1"
-mtorrent-dht = "=0.10.1"
-mtorrent-utils = "=0.10.1"
+mtorrent-base = "=0.10.2"
+mtorrent-dht = "=0.10.2"
+mtorrent-utils = "=0.10.2"
 bytes = "1"
 portable-atomic = "1" # 64-bit counters for ARMv5 and MIPS
 bitvec = "1"
@@ -114,9 +114,8 @@ tempfile = "3"
 tokio = { version = "1", features = ["test-util"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "multipart"] }
 
-# The parser of upstream overflows the stack on deeply nested data from the network, which kills
-# the process: https://github.com/DanglingPointer/mtorrent/issues/61. Its DHT knows only IPv4,
-# and it does not compile for FreeBSD. See vendor/README.md
+# The DHT of upstream knows only IPv4, its uTP allows only one connection with a peer, and it does not
+# compile for FreeBSD and iOS. See vendor/README.md
 [patch.crates-io]
 mtorrent-utils = { path = "vendor/mtorrent-utils" }
 mtorrent-dht = { path = "vendor/mtorrent-dht" }

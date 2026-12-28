@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "mtorrent-dht"
-version = "0.10.1"
+version = "0.10.2"
 authors = ["Mikhail Vasilyev <mikail.vasilyev@gmail.com>"]
 build = false
 autolib = false
@@ -76,7 +76,7 @@ features = ["tokio"]
 version = "0.4"
 
 [dependencies.mtorrent-utils]
-version = "0.10.1"
+version = "0.10.2"
 
 [dependencies.pinned-init]
 version = "0.0.10"
@@ -102,7 +102,7 @@ version = "1.0"
 version = "2.0"
 
 [dependencies.tokio]
-version = "1.53"
+version = "1.55"
 features = [
     "rt",
     "net",

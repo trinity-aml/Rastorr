@@ -215,13 +215,6 @@ pub fn set_tcp_options<'s>(socket: impl Into<SockRef<'s>>) -> io::Result<()> {
 
 // ------------------------------------------------------------------------------------------------
 
-/// Bind a socket to a specific network interface. Does nothing on Windows.
-#[cfg(target_os = "windows")]
-fn bind_to_interface<'s>(_socket: impl Into<SockRef<'s>>, _interface: &str) -> io::Result<()> {
-    // not supported on Windows
-    Ok(())
-}
-
 /// Bind a socket to a specific network interface.
 #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
 fn bind_to_interface<'s>(socket: impl Into<SockRef<'s>>, interface: &str) -> io::Result<()> {
@@ -262,9 +255,8 @@ fn bind_to_interface<'s>(socket: impl Into<SockRef<'s>>, interface: &str) -> io:
     Ok(())
 }
 
-/// Other systems have no way to do it.
+/// Bind a socket to a specific network interface. Does nothing on unsupported platforms.
 #[cfg(not(any(
-    target_os = "windows",
     target_os = "android",
     target_os = "fuchsia",
     target_os = "linux",
@@ -277,7 +269,8 @@ fn bind_to_interface<'s>(socket: impl Into<SockRef<'s>>, interface: &str) -> io:
     target_os = "watchos",
 )))]
 fn bind_to_interface<'s>(_socket: impl Into<SockRef<'s>>, _interface: &str) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "cannot bind to an interface on this system"))
+    // not supported on this platform
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------------------------
