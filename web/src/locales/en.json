@@ -557,6 +557,7 @@
   "AlreadyThere": "Already in the library: {{number}}",
   "BackToLibrary": "Back to the library",
   "BigPlayer": "Fill the window",
+  "CacheEmpty": "The cache is filled when something is played",
   "CacheFilled": "{{filled}} of {{size}} in the cache",
   "CacheInWindow": "Whole cache in a window",
   "ChooseFile": "What to play?",

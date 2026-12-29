@@ -89,9 +89,11 @@ export const Loading = ({ torrent, files }: { torrent: Torrent; files: TorrentFi
   const history = speedHistory(hash)
   // which of several files is watched is not known here
   const isOneFilm = files.length === 1 && history.length > 0
-  const bitRate = useBitRate(hash, hasMediaInfo && isOneFilm ? files[0].id : undefined)
+  const bitRate = useBitRate(hash, hasMediaInfo && isOneFilm ? files[0].id : undefined, !!cache.Readers?.length)
   const ahead = bufferAhead(cache, bitRate)
   const verdict = verdictOf(history, bitRate, ahead, useOften(isWaiting(cache)))
+  // a torrent that nobody watches has no cache
+  const hasPieces = (cache.PiecesCount || 0) > 0
   const size = settings?.CacheSize || cache.Capacity || 0
 
   return (
@@ -114,14 +116,14 @@ export const Loading = ({ torrent, files }: { torrent: Torrent; files: TorrentFi
               ? `${t('BufferAhead')}: ${ahead.seconds === null ? formatSize(ahead.loaded) : shortTime(ahead.seconds)}`
               : t('Cache')}
           </h2>
-          <button type='button' className='button button-small' onClick={() => setIsOpen(true)}>
+          <button type='button' className='button button-small' disabled={!hasPieces} onClick={() => setIsOpen(true)}>
             <Icon name='fullscreen' />
             {t('CacheInWindow')}
           </button>
         </div>
         <p className='soft'>
           {t('CacheFilled', { filled: formatSize(cache.Filled), size: formatSize(size) })}
-          {(cache.PiecesCount || 0) > 0 &&
+          {hasPieces &&
             ` · ${t('PiecesCount')}: ${cache.PiecesCount} · ${t('PiecesLength')}: ${formatSize(cache.PiecesLength)}`}
         </p>
         <div
@@ -134,8 +136,12 @@ export const Loading = ({ torrent, files }: { torrent: Torrent; files: TorrentFi
         >
           <i style={{ width: `${size ? Math.min(((cache.Filled || 0) / size) * 100, 100) : 0}%` }} />
         </div>
-        <CacheMap key={String(isWhole)} cache={cache} isWhole={isWhole} hasPriorities={hasPriorities} />
-        {hasPriorities && <Letters />}
+        {hasPieces ? (
+          <CacheMap key={String(isWhole)} cache={cache} isWhole={isWhole} hasPriorities={hasPriorities} />
+        ) : (
+          <p className='map-empty soft'>{t('CacheEmpty')}</p>
+        )}
+        {hasPieces && hasPriorities && <Letters />}
         <div className='toggles'>
           <Toggle label={t('AllPieces')} isOn={isWhole} onChange={setIsWhole} />
           <Toggle label={t('DebugMode')} isOn={hasPriorities} onChange={setHasPriorities} />

@@ -11,14 +11,14 @@ export const rememberBitRates = (torrents?: Torrent[]) =>
   torrents?.forEach(({ hash, bit_rate: rate }) => Number(rate) && rates.set(hash, Number(rate)))
 
 // The bit rate of what is watched, 0 if it is not known. With `file` the server is asked once for that of the
-// file, which needs ffprobe.
-export const useBitRate = (hash: string, file?: number) => {
+// file, which needs ffprobe. That reads the file and starts the torrent, so only with `isWatched`.
+export const useBitRate = (hash: string, file?: number, isWatched = false) => {
   const known = rates.get(hash)
   const { data } = useQuery({
     queryKey: ['bitRate', hash, file],
     queryFn: async () =>
       Number((await get<{ format?: { bit_rate?: string } }>(urls.mediaInfo(hash, file!))).format?.bit_rate) || 0,
-    enabled: file !== undefined && !known,
+    enabled: file !== undefined && isWatched && !known,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,

@@ -219,7 +219,16 @@ fn streams_end_with_their_client_and_with_the_settings() {
     wait_for("readers go with their clients", || readers() == 0);
     // asking for the torrent itself would keep it
     let listed = || server.post("/torrents", r#"{"action":"list"}"#).json()[0]["stat"].as_i64();
-    wait_for("a torrent nobody uses is closed", || listed() == Some(5));
+    // the page asks for the cache twice a second as long as it is open
+    wait_for("a torrent nobody uses is closed, also when its cache is looked at", || {
+        assert_eq!(readers(), 0);
+        listed() == Some(5)
+    });
+    for _ in 0..10 {
+        assert_eq!(readers(), 0);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(listed(), Some(5), "looking at the cache does not start a torrent");
 
     // playing a saved torrent starts it again; new settings end the stream
     let mut stream = open(29 * PIECE);

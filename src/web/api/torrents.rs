@@ -277,8 +277,10 @@ impl GoFields for CacheRequest {
 struct Nothing {}
 
 /// Return cache stats
+///
+/// Neither starts a torrent nor keeps it running.
 #[utoipa::path(post, path = "/cache", tag = "API", security(("BasicAuth" = [])), request_body = CacheRequest,
-    responses((status = 200, description = "Cache stats, empty until the info of the torrent is there", body = CacheState),
+    responses((status = 200, description = "Cache stats, empty if the torrent does not run or its info is not there yet", body = CacheState),
         (status = 400, description = "Unknown action or no hash", body = ErrorBody),
         (status = 404, description = "No such torrent", body = ErrorBody)))]
 pub async fn cache(State(app): State<Arc<App>>, body: Bytes) -> Response {
@@ -288,8 +290,9 @@ pub async fn cache(State(app): State<Arc<App>>, body: Bytes) -> Response {
         Ok(request) => request,
         Err(err) => return error(StatusCode::BAD_REQUEST, err),
     };
+    // Pages ask for this all the time. Looking must neither start a torrent nor keep it.
     let found = match parse_hash(&request.hash) {
-        Ok(hash) => app.library.get(hash).await,
+        Ok(hash) => app.library.find(hash).await,
         Err(_) => None,
     };
     match found {

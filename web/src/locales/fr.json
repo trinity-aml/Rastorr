@@ -557,6 +557,7 @@
   "AlreadyThere": "Déjà dans la bibliothèque : {{number}}",
   "BackToLibrary": "Retour à la bibliothèque",
   "BigPlayer": "Toute la fenêtre",
+  "CacheEmpty": "Le cache se remplira au début de la lecture",
   "CacheFilled": "{{filled}} sur {{size}} dans le cache",
   "CacheInWindow": "Tout le cache dans une fenêtre",
   "ChooseFile": "Que lire ?",

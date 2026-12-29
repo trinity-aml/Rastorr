@@ -34,7 +34,9 @@ test('the list follows changes that are made here and by others', async () => {
   await screen.findByText('ab:2:0')
 })
 
-const Rate = ({ hash, file }: { hash: string; file?: number }) => <p>{useBitRate(hash, file)}</p>
+const Rate = ({ hash, file, isWatched = true }: { hash: string; file?: number; isWatched?: boolean }) => (
+  <p>{useBitRate(hash, file, isWatched)}</p>
+)
 
 test('the bit rate is remembered from the preload, or asked for once', async () => {
   const requests = mockServer({ '/ffp/b/7': { format: { bit_rate: '5000' } } })
@@ -50,6 +52,9 @@ test('the bit rate is remembered from the preload, or asked for once', async () 
   await screen.findByText('4000')
   rerender(<Rate hash='b' />)
   await screen.findByText('0')
+  // to ask would start the torrent
+  rerender(<Rate hash='b' file={7} isWatched={false} />)
+  await act(() => new Promise(done => void setTimeout(done, 50)))
   expect(requests).toEqual([])
   rerender(<Rate hash='b' file={7} />)
   await screen.findByText('5000')

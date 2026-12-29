@@ -557,6 +557,7 @@
   "AlreadyThere": "已在媒体库中：{{number}}",
   "BackToLibrary": "返回媒体库",
   "BigPlayer": "填满窗口",
+  "CacheEmpty": "开始播放后才会有缓存",
   "CacheFilled": "缓存 {{filled}} / {{size}}",
   "CacheInWindow": "在窗口中查看全部缓存",
   "ChooseFile": "播放哪个文件？",

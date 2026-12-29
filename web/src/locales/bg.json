@@ -557,6 +557,7 @@
   "AlreadyThere": "Вече са в библиотеката: {{number}}",
   "BackToLibrary": "Назад към библиотеката",
   "BigPlayer": "На целия прозорец",
+  "CacheEmpty": "Кешът ще се появи, когато започне гледането",
   "CacheFilled": "В кеша {{filled}} от {{size}}",
   "CacheInWindow": "Целият кеш в прозорец",
   "ChooseFile": "Какво ще гледаме?",

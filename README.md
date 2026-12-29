@@ -127,7 +127,8 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 
 Other differences:
 
-- a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it
+- a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it or
+  somebody looks at its cache (`/cache`), which does not start a torrent either
 - TCP and uTP cannot both be switched off, as nothing could be downloaded then
 
 ## The page as an app

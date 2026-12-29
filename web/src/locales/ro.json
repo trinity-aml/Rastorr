@@ -557,6 +557,7 @@
   "AlreadyThere": "Deja în bibliotecă: {{number}}",
   "BackToLibrary": "Înapoi la bibliotecă",
   "BigPlayer": "Toată fereastra",
+  "CacheEmpty": "Cache-ul se umple când începe redarea",
   "CacheFilled": "{{filled}} din {{size}} în cache",
   "CacheInWindow": "Tot cache-ul într-o fereastră",
   "ChooseFile": "Ce redăm?",

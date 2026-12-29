@@ -216,6 +216,22 @@ test('the letters of the pieces are explained, and the whole cache opens in a wi
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('the tab of the cache does not start a torrent that nobody watches', async () => {
+  const requests = usualServer({
+    '/torrents': [{ ...FILM, stat: 5 }],
+    '/cache': {},
+    '/ffp/status': { available: true },
+  })
+  show(<TorrentPage hash={FILM.hash} tab='cache' />)
+  expect(await screen.findByText(t('CacheEmpty'))).toBeTruthy()
+  expect(screen.getByRole('button', { name: t('CacheInWindow') }).hasAttribute('disabled')).toBe(true)
+  await waitFor(() => expect(requests.filter(({ path }) => path === '/cache').length).toBeGreaterThan(1), {
+    timeout: 3000,
+  })
+  expect(actions(requests, '/torrents')).toEqual([])
+  expect(requests.some(({ path }) => path.includes(FILM.hash))).toBe(false)
+})
+
 test('the speed is called too low only when the film waits for the piece it has come to', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const hash = 'ab'.repeat(20)
