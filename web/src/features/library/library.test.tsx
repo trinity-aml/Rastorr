@@ -69,7 +69,7 @@ test('the search looks at titles and names, and goes on at the trackers', async 
   expect(window.location.hash).toBe('#/search/nosferatu')
 })
 
-test('the categories that there are can be chosen, and the choice is remembered', async () => {
+test('a category can be chosen, and the choice is remembered', async () => {
   usualServer({ '/torrents': [SERIES, FILM, { ...FILM, hash: 'b', title: 'Odd', name: '', category: 'horror' }] })
   const { unmount } = show(<Page />)
   const chips = await screen.findByRole('group', { name: t('Category') })
@@ -77,17 +77,33 @@ test('the categories that there are can be chosen, and the choice is remembered'
     within(chips)
       .getAllByRole('button')
       .map(chip => chip.textContent),
-  ).toEqual(
-    [`${t('All')}3`, `${t('Movies')}1`, `${t('Series')}1`, 'horror1'].map(text =>
-      expect.stringMatching(new RegExp(text, 'i')),
-    ),
-  )
+  ).toEqual([
+    `${t('All')}3`,
+    `${t('Movies')}1`,
+    `${t('Series')}1`,
+    `${t('Music')}0`,
+    `${t('Other')}0`,
+    'Horror1',
+    `${t('Uncategorized')}0`,
+  ])
   await userEvent.click(within(chips).getByRole('button', { name: /horror/i }))
   expect(cards()).toEqual(['Odd'])
   unmount()
   show(<Page />)
   await waitFor(() => expect(cards()).toEqual(['Odd']))
   expect(localStorage.getItem('category')).toBe('"horror"')
+})
+
+test('all categories are there also if no torrent has one', async () => {
+  usualServer({ '/torrents': [{ ...FILM, category: '' }] })
+  show(<Page />)
+  const chips = within(await screen.findByRole('group', { name: t('Category') }))
+  expect(chips.getAllByRole('button')).toHaveLength(6)
+  await userEvent.click(chips.getByRole('button', { name: new RegExp(t('Movies')) }))
+  expect(cards()).toEqual([])
+  expect(screen.getByText(t('NothingFound'))).toBeTruthy()
+  await userEvent.click(chips.getByRole('button', { name: new RegExp(t('Uncategorized')) }))
+  expect(cards()).toHaveLength(1)
 })
 
 test('a server that does not answer, and a library with nothing in it', async () => {

@@ -125,7 +125,7 @@ export const Library = () => {
   }
 
   const categories = countCategories(torrents)
-  // the last torrent of a category may be gone
+  // the last torrent of a category of others may be gone
   const chips = categories.some(({ id }) => id === category) || category === ALL ? [] : [{ id: category, count: 0 }]
   const searchTrackers = () => go('search', text.trim())
 
@@ -163,22 +163,20 @@ export const Library = () => {
         !text && category === ALL && <ContinueWatching unfinished={unfinished} />
       )}
 
-      {(categories.length > 1 || category !== ALL) && (
-        <div className='chips' role='group' aria-label={t('Category')}>
-          {[{ id: ALL, count: torrents.length }, ...categories, ...chips].map(({ id, count }) => (
-            <button
-              key={id}
-              type='button'
-              className='chip'
-              aria-pressed={id === category}
-              onClick={() => setCategory(id)}
-            >
-              {id === ALL ? t('All') : categoryName(id, t)}
-              <b>{count}</b>
-            </button>
-          ))}
-        </div>
-      )}
+      <div className='chips' role='group' aria-label={t('Category')}>
+        {[{ id: ALL, count: torrents.length }, ...categories, ...chips].map(({ id, count }) => (
+          <button
+            key={id}
+            type='button'
+            className='chip'
+            aria-pressed={id === category}
+            onClick={() => setCategory(id)}
+          >
+            {id === ALL ? t('All') : categoryName(id, t)}
+            <b>{count}</b>
+          </button>
+        ))}
+      </div>
 
       {shown.length > 0 ? (
         <div className='wall'>
