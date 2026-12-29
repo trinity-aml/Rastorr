@@ -3,6 +3,9 @@ import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { vi } from 'vitest'
 
+import i18n from '~/i18n'
+import type { Torrent } from '~/lib/types'
+
 type Answers = Record<string, unknown | ((body: Record<string, unknown>, url: URL) => unknown)>
 
 export interface Request {
@@ -51,3 +54,85 @@ export const userAgents = {
 
 export const pretendToBe = (name: keyof typeof userAgents) =>
   vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(userAgents[name])
+
+export const FILM: Torrent = {
+  hash: 'f'.repeat(40),
+  title: 'Metropolis (1927) 1080p',
+  name: 'Metropolis.1927.1080p',
+  category: 'movie',
+  stat: 5,
+  timestamp: 20,
+  torrent_size: 1024 ** 3,
+  data: JSON.stringify({ TorrServer: { Files: [{ id: 1, path: 'Metropolis.mp4', length: 1024 ** 3 }] } }),
+}
+export const SERIES: Torrent = {
+  hash: 'a'.repeat(40),
+  title: 'Pioneer One',
+  name: 'Pioneer.One.S01.720p',
+  category: 'tv',
+  stat: 3,
+  timestamp: 10,
+  torrent_size: 3 * 1024 ** 3,
+  download_speed: 1_000_000,
+  upload_speed: 125_000,
+  active_peers: 3,
+  total_peers: 9,
+  connected_seeders: 2,
+  file_stats: [1, 2, 3]
+    .map(id => ({ id, path: `Pioneer One/Pioneer.One.S01E0${id}.mp4`, length: 1024 ** 3 }))
+    .concat({ id: 4, path: 'Pioneer One/readme.txt', length: 100 }),
+}
+
+// A server with these two torrents and nothing else
+export const usualServer = (answers: Answers = {}) =>
+  mockServer({
+    '/torrents': ({ action, hash }: Record<string, unknown>) =>
+      action === 'get'
+        ? [FILM, SERIES].find(torrent => torrent.hash === hash)
+        : action === 'list'
+          ? [FILM, SERIES]
+          : null,
+    '/viewed': [],
+    '/settings': { CacheSize: 64 * 1024 ** 2, ReaderReadAHead: 95, PreloadCache: 50 },
+    '/gst/settings': { built_in: false },
+    '/ffp/status': { available: false },
+    '/mediabase': {},
+    '/cache': null,
+    '/echo': 'MatriX.1',
+    '/tmdb/settings': {},
+    '/runtime/status': {},
+    ...answers,
+  })
+
+// What a browser can do with films, and jsdom cannot
+export const pretendToPlay = () => {
+  const video = HTMLMediaElement.prototype
+  vi.spyOn(video, 'canPlayType').mockImplementation(type => (/mp4|webm/.test(type) ? 'maybe' : ''))
+  vi.spyOn(video, 'load').mockImplementation(() => {})
+  const paused = new WeakMap<HTMLMediaElement, boolean>()
+  vi.spyOn(video, 'paused', 'get').mockImplementation(function (this: HTMLMediaElement) {
+    return paused.get(this) ?? true
+  })
+  const play = vi.spyOn(video, 'play').mockImplementation(async function (this: HTMLMediaElement) {
+    paused.set(this, false)
+    this.dispatchEvent(new Event('play'))
+    this.dispatchEvent(new Event('playing'))
+  })
+  const pause = vi.spyOn(video, 'pause').mockImplementation(function (this: HTMLMediaElement) {
+    paused.set(this, true)
+    this.dispatchEvent(new Event('pause'))
+  })
+  return { play, pause }
+}
+
+export const t = i18n.t.bind(i18n)
+// A name with something after it
+export const named = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+export const actions = (requests: Request[], path: string) =>
+  requests.filter(request => request.path === path && request.body.action !== 'list').map(({ body }) => body)
+
+export const pretendToCopy = () => {
+  const writeText = vi.fn(async (text: string) => void text)
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  return writeText
+}

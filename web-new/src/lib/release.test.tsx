@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 
 import { useRelease } from './release'
 
@@ -14,6 +14,7 @@ const requests = () => {
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => {
+  cleanup()
   vi.runAllTimers()
   vi.useRealTimers()
 })

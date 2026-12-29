@@ -21,7 +21,7 @@ const sources = (folder: string): string[] =>
   readdirSync(folder).flatMap(name => {
     const path = join(folder, name)
     if (statSync(path).isDirectory()) return sources(path)
-    return /\.tsx?$/.test(name) && !/\.test\./.test(name) ? [readFileSync(path, 'utf8')] : []
+    return /\.tsx?$/.test(name) && !/\.test\./.test(name) && folder !== 'src/test' ? [readFileSync(path, 'utf8')] : []
   })
 
 const english = new Map(flat(read('en')))

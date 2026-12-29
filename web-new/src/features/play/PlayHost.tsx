@@ -63,8 +63,9 @@ const Choice = ({ wanted, onClose }: ChoiceProps) => {
   const [chosen, setChosen] = useState(wanted.file)
   const [tracks, setTracks] = useState<Probed[]>()
 
-  const usable = files?.filter(file => action || canPlayHere(file, runtime))
-  const file = chosen || (usable?.length === 1 ? usable[0] : undefined)
+  const isUnknown = Boolean(runtime.isUnknown) && !action
+  const usable = isUnknown ? undefined : files?.filter(file => action || canPlayHere(file, runtime))
+  const file = usable && (usable.length === 1 ? usable[0] : usable.find(({ id }) => id === chosen?.id))
   const isProbed = Boolean(file && !action && needsGStreamer(file.path, runtime))
   const lastAudio = readWatchHistory()[hash]?.audio
   const isAsked = isProbed && !wanted.isResumed && lastAudio === undefined
@@ -120,7 +121,7 @@ const Choice = ({ wanted, onClose }: ChoiceProps) => {
     onClose()
   }, [file, isReady, action, hash, mediaBase, wanted, isAsked, only, lastAudio, onClose, t])
 
-  if (isReady || isNothing) return null
+  if (isReady || isNothing || isUnknown) return null
 
   if (file && tracks) {
     return (

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { post, urls } from '~/lib/api'
 import { libraryAsJson, libraryAsMagnets, libraryAsTorrs, parseLibrary, saveText } from '~/lib/library'
+import { readText } from '~/lib/readFile'
 import { useTorrents } from '~/lib/torrents'
 import type { Torrent } from '~/lib/types'
 import { Question } from '~/ui/Dialog'
@@ -75,7 +76,7 @@ const Import = () => {
         accept='.txt,.json,application/json,text/plain'
         onChange={async event => {
           const file = event.target.files?.[0]
-          if (file) setText(await new Response(file).text())
+          if (file) setText(await readText(file))
         }}
       />
       <textarea

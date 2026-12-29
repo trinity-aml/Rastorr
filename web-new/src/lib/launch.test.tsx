@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 
 import { linkInAddress, useLaunch } from './launch'
 
@@ -6,6 +6,7 @@ const HASH = '08ada5a7a6183aae1e09d831df6748d566095a10'
 const magnet = `magnet:?xt=urn:btih:${HASH}&dn=A%20B&tr=http://t/a`
 
 afterEach(() => {
+  cleanup()
   delete (window as { launchQueue?: unknown }).launchQueue
   window.history.replaceState(null, '', '/')
 })

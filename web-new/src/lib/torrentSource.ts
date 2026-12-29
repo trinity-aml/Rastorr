@@ -1,3 +1,4 @@
+import { readBytes } from './readFile'
 import { parseTitle } from './titles'
 
 const HASH = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$/i
@@ -126,7 +127,7 @@ export const readTorrent = (bytes: Uint8Array): TorrentInfo => {
   }
 }
 
-export const readTorrentFile = async (file: Blob) => readTorrent(new Uint8Array(await new Response(file).arrayBuffer()))
+export const readTorrentFile = async (file: Blob) => readTorrent(await readBytes(file))
 
 // The name of a source without asking the server, or '' if it cannot be known: a link to another site can only be read if
 // that allows it.
@@ -141,7 +142,7 @@ export const nameOfSource = async (
   if (!isWebLink(source)) return nothing
   try {
     const answer = await fetch(source, { signal })
-    return answer.ok ? await readTorrentFile(await answer.blob()) : nothing
+    return answer.ok ? readTorrent(new Uint8Array(await answer.arrayBuffer())) : nothing
   } catch {
     return nothing
   }

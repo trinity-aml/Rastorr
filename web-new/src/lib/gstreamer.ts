@@ -5,9 +5,12 @@ import { at, get, urls } from './api'
 export interface GstRuntime {
   built_in: boolean
   config?: Record<string, unknown>
+  // the server has not answered yet
+  isUnknown?: boolean
 }
 
 const NONE: GstRuntime = { built_in: false }
+const UNKNOWN: GstRuntime = { built_in: false, isUnknown: true }
 
 export const GST_KEY = ['gstreamer']
 
@@ -16,7 +19,7 @@ export const useGstRuntime = () =>
     queryKey: GST_KEY,
     queryFn: () => get<GstRuntime>(urls.gst()).catch(() => NONE),
     staleTime: 60_000,
-  }).data || NONE
+  }).data || UNKNOWN
 
 const extension = (path: string) => /\.([^./?]+)(?:\?.*)?$/.exec(path)?.[1].toLowerCase() || ''
 
