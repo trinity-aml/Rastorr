@@ -16,6 +16,8 @@ export const Header = styled.div`
 export const ButtonWrapper = styled.div`
   padding: 20px;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
 
   > :not(:last-child) {

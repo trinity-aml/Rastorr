@@ -17,6 +17,7 @@ import useChangeLanguage from 'utils/useChangeLanguage'
 import parseTorrent from 'parse-torrent'
 
 import { parseTorrentTitle, checkImageURL, getMoviePosters } from './helpers'
+import SaveSwitch from './SaveSwitch'
 import { MultiFileRow, MultiFilePoster, MultiFileInfo, MultiFileList } from './style'
 
 function FileRow({ file, fileState, index, onUpdate, onRemove, existingTorrents }) {
@@ -137,6 +138,7 @@ export default function MultiAddDialog({ files, handleClose }) {
   const fullScreen = useMediaQuery('@media (max-width:930px)')
   const ref = useOnStandaloneAppOutsideClick(handleClose)
   const [isSaving, setIsSaving] = useState(false)
+  const [isKept, setIsKept] = useState(true)
 
   const { data: torrents } = useQuery('torrents', getTorrents, { retry: 1 })
   const existingTorrents = torrents || []
@@ -177,7 +179,8 @@ export default function MultiAddDialog({ files, handleClose }) {
     setIsSaving(true)
     const uploads = newFiles.map(item => {
       const data = new FormData()
-      data.append('save', 'true')
+      // any value would mean yes
+      isKept && data.append('save', 'true')
       data.append('file', item.file)
       item.title && data.append('title', item.title)
       item.poster && data.append('poster', item.poster)
@@ -216,6 +219,8 @@ export default function MultiAddDialog({ files, handleClose }) {
       </MultiFileList>
 
       <ButtonWrapper>
+        <SaveSwitch isSaved={isKept} onChange={setIsKept} />
+
         <Button onClick={handleClose} color='secondary' variant='outlined'>
           {t('Cancel')}
         </Button>

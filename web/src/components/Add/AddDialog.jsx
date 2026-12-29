@@ -27,6 +27,7 @@ import { Content } from './style'
 import RightSideComponent from './RightSideComponent'
 import LeftSideComponent from './LeftSideComponent'
 import MultiAddDialog from './MultiAddDialog'
+import SaveSwitch from './SaveSwitch'
 
 export default function AddDialog({
   handleClose,
@@ -55,6 +56,7 @@ export default function AddDialog({
   const [currentLang] = useChangeLanguage()
   const [posterSearchLanguage, setPosterSearchLanguage] = useState(currentLang === 'ru' ? 'ru' : 'en')
   const [isSaving, setIsSaving] = useState(false)
+  const [isKept, setIsKept] = useState(true)
   const [skipDebounce, setSkipDebounce] = useState(false)
   const [isCustomTitleEnabled, setIsCustomTitleEnabled] = useState(false)
   const [currentSourceHash, setCurrentSourceHash] = useState()
@@ -264,7 +266,7 @@ export default function AddDialog({
           title,
           category,
           poster: posterUrl,
-          save_to_db: true,
+          save_to_db: isKept,
         })
         .catch(handleClose)
     }
@@ -317,6 +319,8 @@ export default function AddDialog({
       </Content>
 
       <ButtonWrapper>
+        {!isEditMode && <SaveSwitch isSaved={isKept} onChange={setIsKept} />}
+
         <Button onClick={handleClose} color='secondary' variant='outlined'>
           {t('Cancel')}
         </Button>
