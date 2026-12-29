@@ -41,7 +41,7 @@ const Form = ({ title, action, canSave, onSave, onClose, children }: FormProps) 
     <Dialog
       title={title}
       onClose={onClose}
-      isWide
+      width='wide'
       actions={
         <>
           <button type='button' className='button' onClick={onClose}>

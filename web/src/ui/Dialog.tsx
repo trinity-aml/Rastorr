@@ -55,10 +55,10 @@ interface Props {
   children?: ReactNode
   // the buttons below
   actions?: ReactNode
-  isWide?: boolean
+  width?: 'wide' | 'most'
 }
 
-export const Dialog = ({ title, onClose, children, actions, isWide }: Props) => {
+export const Dialog = ({ title, onClose, children, actions, width }: Props) => {
   const { t } = useTranslation()
   const box = useFocusInside()
   useScrollLock(true)
@@ -68,7 +68,7 @@ export const Dialog = ({ title, onClose, children, actions, isWide }: Props) => 
     <div className='veil' onMouseDown={event => event.target === event.currentTarget && onClose()}>
       <div
         ref={box}
-        className={`dialog ${isWide ? 'dialog-wide' : ''}`}
+        className={`dialog ${width ? `dialog-${width}` : ''}`}
         role='dialog'
         aria-modal='true'
         aria-labelledby={id}

@@ -6,6 +6,7 @@ import { adding, deleting } from '~/features/library/actions'
 import { request } from '~/features/play/play'
 import { SPAN } from '~/lib/speedHistory'
 import { actions, FILM, pretendToBe, pretendToCopy, pretendToPlay, SERIES, show, t, usualServer } from '~/test/tools'
+import { verdictOf } from './Loading'
 import { SpeedChart } from './SpeedChart'
 import { TorrentPage } from './TorrentPage'
 
@@ -189,6 +190,71 @@ test('the cache: how full it is, its pieces, and whether the speed is enough', a
   await userEvent.click(screen.getByRole('switch', { name: t('DebugMode') }))
   expect(localStorage.getItem('isWholeCacheShown')).toBe('true')
   expect(localStorage.getItem('isSnakeDebugMode')).toBe('true')
+})
+
+test('the letters of the pieces are explained, and the whole cache opens in a window of its own', async () => {
+  usualServer({
+    '/torrents': [{ ...FILM, stat: 3, download_speed: 1_000_000, torrent_size: 3 * 1024 ** 3 }],
+    '/cache': { Capacity: 64 * 1024 ** 2, PiecesCount: 100, PiecesLength: 1024 ** 2, Pieces: {}, Readers: [] },
+  })
+  show(<TorrentPage hash={FILM.hash} tab='cache' />)
+  await screen.findByText(new RegExp(`${t('PiecesCount')}: 100`))
+  expect(screen.queryByText(t('PriorityA'))).toBeNull()
+  await userEvent.click(screen.getByRole('switch', { name: t('DebugMode') }))
+  for (const letter of ['A', 'N', 'R', 'H']) {
+    expect(screen.getByText(t(`Priority${letter}`)).textContent).toBe(`${letter}${t(`Priority${letter}`)}`)
+  }
+
+  await userEvent.click(screen.getByRole('button', { name: t('CacheInWindow') }))
+  const window = within(screen.getByRole('dialog', { name: t('DetailedCacheView.header') }))
+  expect(window.getByRole('img', { name: t('Cache') })).toBeTruthy()
+  expect(window.getByText(t('PiecesCount')).textContent).toContain('100')
+  expect(window.getByText(t('PriorityA'))).toBeTruthy()
+  // the map of the page stays as it was
+  expect(localStorage.getItem('isWholeCacheShown')).not.toBe('true')
+  await userEvent.click(window.getByRole('button', { name: t('Close') }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('the speed is called too low only when the film waits for the piece it has come to', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const hash = 'ab'.repeat(20)
+  const pieces: Record<number, object> = { 1: { Id: 1, Length: 10, Size: 10, Completed: true, Priority: 5 } }
+  usualServer({
+    '/torrents': [{ ...FILM, hash, stat: 3, download_speed: 100_000, bit_rate: '4000000' }],
+    '/cache': () => ({
+      Capacity: 640,
+      PiecesCount: 100,
+      PiecesLength: 10,
+      Pieces: pieces,
+      Readers: [{ Start: 0, End: 10, Reader: 1 }],
+    }),
+  })
+  show(<TorrentPage hash={hash} tab='cache' />)
+  await screen.findByRole('heading', { name: t('SpeedChart') })
+  // slow, but the piece is there
+  await act(async () => void (await vi.advanceTimersByTimeAsync(6000)))
+  expect(screen.queryByRole('heading', { name: t('SpeedNotEnough') })).toBeNull()
+  // right after a jump it is too early to say so
+  delete pieces[1]
+  await act(async () => void (await vi.advanceTimersByTimeAsync(1500)))
+  expect(screen.queryByRole('heading', { name: t('SpeedNotEnough') })).toBeNull()
+  await act(async () => void (await vi.advanceTimersByTimeAsync(4000)))
+  expect(screen.getByRole('heading', { name: t('SpeedNotEnough') })).toBeTruthy()
+  pieces[1] = { Id: 1, Length: 10, Size: 10, Completed: true, Priority: 5 }
+  await act(async () => void (await vi.advanceTimersByTimeAsync(4000)))
+  expect(screen.queryByRole('heading', { name: t('SpeedNotEnough') })).toBeNull()
+  vi.useRealTimers()
+})
+
+test('a player that loads as fast as it can waits for pieces too, and that is no lack of speed', () => {
+  const fast = [{ time: 1, down: 1_000_000, up: 0 }]
+  const slow = [{ time: 1, down: 100_000, up: 0 }]
+  expect(verdictOf(fast, 4_000_000, null, true)).toBe('Enough')
+  expect(verdictOf(slow, 4_000_000, null, true)).toBe('NotEnough')
+  expect(verdictOf(slow, 4_000_000, { loaded: 5, wanted: 10 }, false)).toBe('')
+  expect(verdictOf(slow, 4_000_000, { loaded: 9, wanted: 10 }, false)).toBe('Enough')
+  expect(verdictOf(slow, 0, null, true)).toBe('')
 })
 
 test('the chart tells the speeds of a moment to a keyboard as well', () => {

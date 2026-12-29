@@ -21,3 +21,7 @@ export const bufferAhead = (
   const loaded = ahead.count * pieceLength
   return { loaded, wanted: ahead.room * pieceLength, seconds: bitRate ? (loaded * 8) / bitRate : null }
 }
+
+// Whether the piece somebody has come to is not there yet, for everybody who reads
+export const isWaiting = ({ Readers: readers, Pieces: pieces }: CacheState) =>
+  !!readers?.length && readers.every(({ Reader: place }) => !pieces?.[place]?.Completed)

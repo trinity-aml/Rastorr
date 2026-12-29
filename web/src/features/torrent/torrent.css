@@ -247,12 +247,82 @@
   overflow: auto;
 }
 
-.map canvas {
-  display: block;
+.dialog .map {
+  max-height: none;
+  margin-top: 14px;
 }
 
-.map-legend {
-  margin: 12px 0 6px;
+.map canvas,
+.map-near canvas {
+  display: block;
+  flex: none;
+  margin: auto;
+}
+
+.duo-even > .box {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The cells take the height that is left, they do not make the box higher. */
+.map-room {
+  position: relative;
+  flex: auto;
+  min-height: 160px;
+}
+
+.map-near {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  overflow: auto;
+}
+
+.letters {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.letters li {
+  margin: 2px 12px 2px 0;
+}
+
+/* Nothing beside it to be as high as */
+@media (max-width: 1000px) {
+  .map-room {
+    min-height: 220px;
+  }
+}
+
+/* Side by side where there is room */
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 6px -32px -10px 0;
+}
+
+.toggles .option {
+  flex: auto;
+  margin-right: 32px;
+  border: 0;
+}
+
+.letters b {
+  display: inline-block;
+  min-width: 20px;
+  margin-right: 7px;
+  border-radius: 5px;
+  background: var(--sunk);
+  color: var(--ink);
+  font-family: monospace;
+  text-align: center;
 }
 
 .chart {

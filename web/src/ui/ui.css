@@ -255,11 +255,27 @@ textarea.input {
   margin-bottom: 4px;
 }
 
+.box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.box-head > h2 {
+  margin: 4px 14px 4px 0;
+}
+
 .duo {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   align-items: start;
+}
+
+.duo-even {
+  align-items: stretch;
 }
 
 .numbers {
@@ -331,6 +347,10 @@ textarea.input {
 
 .dialog-wide {
   max-width: 860px;
+}
+
+.dialog-most {
+  max-width: 1240px;
 }
 
 .dialog-head {

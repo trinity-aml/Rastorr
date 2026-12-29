@@ -72,6 +72,8 @@ describe('what is loaded ahead', () => {
 
 describe('the map of the cache', () => {
   const cache = {
+    Capacity: 3000,
+    PiecesLength: 1000,
     PiecesCount: 100,
     Pieces: Object.fromEntries([piece(2, 1000), piece(14, 500)]),
     Readers: [{ Start: 12, Reader: 13, End: 16 }],
