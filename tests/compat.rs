@@ -348,6 +348,10 @@ fn replay(scenario: &Scenario) -> String {
         };
         std::thread::sleep(Duration::from_secs_f64(exchange.sleep));
         let web_file = web_file(&exchange.path);
+        if web_file.is_none() && exchange.path.ends_with(".js.map") && Path::new(env!("CARGO_MANIFEST_DIR")).join("web/build").exists() {
+            // only the page of Go has one
+            continue;
+        }
         let path = web_file.as_ref().map_or_else(|| with_places(&exchange.path), |(path, ..)| path.clone());
         let mut answer = request(address, &exchange.method, &path, &headers, &body);
         if let Some((_, ours, go)) = web_file {
