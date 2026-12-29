@@ -11,7 +11,10 @@ jest.mock('components/DialogTorrentDetailsContent', () => () => null)
 jest.mock('components/Add/AddDialog', () => () => null)
 jest.mock('style/CustomMaterialUiStyles', () => ({ StyledDialog: () => null }))
 jest.mock('utils/useOnStandaloneAppOutsideClick', () => () => null)
-jest.mock('utils/PlayerPreferences', () => ({ useBooleanPlayerPreference: () => false }))
+jest.mock('utils/PlayerPreferences', () => ({
+  useBooleanPlayerPreference: () => false,
+  usePlayerPreference: () => '',
+}))
 jest.mock('utils/GStreamer', () => ({
   useGStreamerRuntime: () => ({}),
   shouldUseGStreamerPlayer: () => false,

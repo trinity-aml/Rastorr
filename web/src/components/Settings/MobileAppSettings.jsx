@@ -1,4 +1,6 @@
-import { FormControlLabel, FormGroup, FormHelperText, Switch, Link } from '@material-ui/core'
+import { FormControlLabel, FormGroup, FormHelperText, Switch, Link, MenuItem, TextField } from '@material-ui/core'
+import { playersOfSystem } from 'utils/ExternalPlayers'
+import { COPY_LINK } from 'utils/playAction'
 import { isAndroid, isMacOS, isAppleDevice, isDesktop, isLinuxDesktop } from 'utils/Utils'
 import { LINUX_VLC_SCHEME } from 'utils/Vlc'
 import { useTranslation } from 'react-i18next'
@@ -6,6 +8,8 @@ import { useTranslation } from 'react-i18next'
 import { SecondarySettingsContent, SettingSectionLabel } from './style'
 
 export default function MobileAppSettings({
+  playAction,
+  setPlayAction,
   isVlcUsed,
   setIsVlcUsed,
   showQuickVlcButton,
@@ -29,6 +33,28 @@ export default function MobileAppSettings({
   return (
     <SecondarySettingsContent>
       <SettingSectionLabel>{t('SettingsDialog.MobileAppSettings')}</SettingSectionLabel>
+      <TextField
+        select
+        fullWidth
+        margin='dense'
+        variant='outlined'
+        size='small'
+        label={t('SettingsDialog.PlayAction')}
+        helperText={t('SettingsDialog.PlayActionHint')}
+        // an empty value is a choice too
+        SelectProps={{ displayEmpty: true }}
+        InputLabelProps={{ shrink: true }}
+        value={playAction}
+        onChange={event => setPlayAction(event.target.value)}
+      >
+        <MenuItem value=''>{t('SettingsDialog.PlayActionPage')}</MenuItem>
+        {playersOfSystem().map(({ name }) => (
+          <MenuItem key={name} value={name}>
+            {name}
+          </MenuItem>
+        ))}
+        <MenuItem value={COPY_LINK}>{t('CopyLink')}</MenuItem>
+      </TextField>
       <FormGroup>
         <FormControlLabel
           control={<Switch checked={isVlcUsed} onChange={() => setIsVlcUsed(prev => !prev)} color='secondary' />}

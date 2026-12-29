@@ -11,6 +11,7 @@ import SwipeableViews from 'react-swipeable-views'
 import CircularProgress from '@material-ui/core/CircularProgress'
 import { StyledDialog } from 'style/CustomMaterialUiStyles'
 import useOnStandaloneAppOutsideClick from 'utils/useOnStandaloneAppOutsideClick'
+import { PLAY_ACTION } from 'utils/playAction'
 import { notifyPlayerSettingsChanged } from 'utils/PlayerPreferences'
 
 import { SettingsHeader, FooterSection, Content, StyledTabs, StyledTab } from './style'
@@ -35,6 +36,7 @@ export default function SettingsDialog({ handleClose }) {
   const [cachePercentage, setCachePercentage] = useState(40)
   const [preloadCachePercentage, setPreloadCachePercentage] = useState(0)
   const [isProMode, setIsProMode] = useState(JSON.parse(localStorage.getItem('isProMode')) || false)
+  const [playAction, setPlayAction] = useState(JSON.parse(localStorage.getItem(PLAY_ACTION)) ?? '')
   const [isVlcUsed, setIsVlcUsed] = useState(JSON.parse(localStorage.getItem('isVlcUsed')) ?? false)
   const [showQuickVlcButton, setShowQuickVlcButton] = useState(
     JSON.parse(localStorage.getItem('showQuickVlcButton')) ?? false,
@@ -87,6 +89,7 @@ export default function SettingsDialog({ handleClose }) {
     axios.post(settingsHost(), { action: 'set', sets })
     // Clear TMDB cache so fresh settings are fetched on next poster search
     clearTMDBCache()
+    localStorage.setItem(PLAY_ACTION, JSON.stringify(playAction))
     localStorage.setItem('isVlcUsed', isVlcUsed)
     localStorage.setItem('showQuickVlcButton', showQuickVlcButton)
     localStorage.setItem('isInfuseUsed', isInfuseUsed)
@@ -249,6 +252,8 @@ export default function SettingsDialog({ handleClose }) {
               <TabPanel value={selectedTab} index={tabApp} dir={direction}>
                 <TMDBSettings settings={settings} updateSettings={updateSettings} />
                 <MobileAppSettings
+                  playAction={playAction}
+                  setPlayAction={setPlayAction}
                   isVlcUsed={isVlcUsed}
                   setIsVlcUsed={setIsVlcUsed}
                   showQuickVlcButton={showQuickVlcButton}

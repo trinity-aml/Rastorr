@@ -82,6 +82,41 @@ export const TorrentCardPoster = styled.div`
   }
 `
 
+export const ResumeButton = styled.button`
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 4px);
+  padding: 3px 7px 3px 3px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+
+  && svg {
+    width: 16px;
+    height: 16px;
+    transform: none;
+  }
+
+  @media (max-width: 770px) {
+    font-size: 10px;
+    padding: 4px 5px 4px 2px;
+
+    && svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+`
+
 export const TorrentCardButtons = styled.div`
   grid-area: buttons;
   display: grid;

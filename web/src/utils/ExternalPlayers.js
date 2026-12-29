@@ -51,9 +51,11 @@ const PLAYERS = [
   { name: 'IINA', setting: 'isIinaUsed', isFor: isMacOS, file: iina, playlist: ({ link, base }) => iina(link, base) },
 ]
 
+export const playersOfSystem = () => PLAYERS.filter(({ isFor }) => isFor())
+
 // The players that the user has switched on and that exist for this system.
 export const externalPlayers = () =>
-  PLAYERS.filter(({ setting, isFor }) => JSON.parse(localStorage.getItem(setting)) && isFor())
+  playersOfSystem().filter(({ setting }) => JSON.parse(localStorage.getItem(setting)))
 
 // Links that open `files` one after another, for the players that can do it.
 export const playlistPlayers = ({ hash, name, files, base }) => {

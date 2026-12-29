@@ -9,7 +9,7 @@ import {
   ErrorOutline as ErrorOutlineIcon,
 } from '@material-ui/icons'
 import { getPeerString, humanizeSize, humanizeSpeed, removeRedundantCharacters } from 'utils/Utils'
-import { playlistTorrHost, streamHost, torrentsHost, viewedHost } from 'utils/Hosts'
+import { playlistTorrHost, torrentsHost, viewedHost } from 'utils/Hosts'
 import { NoImageIcon } from 'icons'
 import DialogTorrentDetailsContent from 'components/DialogTorrentDetailsContent'
 import Dialog from '@material-ui/core/Dialog'
@@ -23,6 +23,7 @@ import {
   ListItemText,
   Menu,
   MenuItem,
+  Snackbar,
   useMediaQuery,
   useTheme,
 } from '@material-ui/core'
@@ -37,20 +38,16 @@ import { GETTING_INFO, IN_DB, CLOSED, PRELOAD, WORKING } from 'torrentStates'
 import { TORRENT_CATEGORIES } from 'components/categories'
 import VideoPlayer from 'components/VideoPlayer'
 import { isFilePlayable } from 'components/DialogTorrentDetailsContent/helpers'
-import {
-  gstreamerHeartbeatUrl,
-  gstreamerMasterUrl,
-  gstreamerReleaseUrl,
-  gstreamerProbeUrl,
-  shouldUseGStreamerPlayer,
-  useGStreamerRuntime,
-} from 'utils/GStreamer'
+import { gstreamerMasterUrl, gstreamerProbeUrl, useGStreamerRuntime } from 'utils/GStreamer'
 import { audioTrackLabel, audioTrackNumber, audioTracksOf } from 'utils/audioTracks'
-import { canBrowserPlay } from 'utils/GoogleCast'
 import { useExternalMediaBase } from 'utils/MediaBase'
+import { COPY_LINK, playOutside, usePlayAction } from 'utils/playAction'
+import { shortTime } from 'utils/time'
+import { canPlayHere, episodeLabel, playerOf, torrentFiles } from 'utils/torrentFiles'
 import { vlcLink } from 'utils/Vlc'
 
 import {
+  ResumeButton,
   StatusIndicators,
   StyledButton,
   TorrentCard,
@@ -73,29 +70,6 @@ const requestTorrentFiles = async (hash, isActive, attemptsLeft = 60) => {
   return requestTorrentFiles(hash, isActive, attemptsLeft - 1)
 }
 
-const fileName = path => path.split('\\').pop().split('/').pop()
-
-const filesFromMetadata = data => {
-  if (!data) return []
-  try {
-    return JSON.parse(data).TorrServer?.Files || []
-  } catch (_) {
-    return []
-  }
-}
-
-const episodeLabel = (path, index) => {
-  const name = fileName(path)
-  const parsed = ptt.parse(name)
-  const season = Number(parsed.season)
-  const episode = Number(parsed.episode)
-  const code = `${season ? `S${String(season).padStart(2, '0')}` : ''}${
-    episode ? `E${String(episode).padStart(2, '0')}` : ''
-  }`
-  const title = parsed.title || name.replace(/\.[^/.]+$/, '')
-  return code ? `${code} - ${title}` : `${index + 1}. ${title}`
-}
-
 const sameFileList = (left, right) => {
   const leftFiles = left || []
   const rightFiles = right || []
@@ -108,9 +82,8 @@ const sameFileList = (left, right) => {
   )
 }
 
-const canPlay = ({ hls, videoSrc }) => hls || canBrowserPlay(videoSrc)
-
-const Torrent = ({ torrent }) => {
+// `resume` is what was not watched to the end: `{ file, position }`
+const Torrent = ({ torrent, resume }) => {
   const { t } = useTranslation()
   const [isDetailedInfoOpened, setIsDetailedInfoOpened] = useState(false)
   const [isDeleteTorrentOpened, setIsDeleteTorrentOpened] = useState(false)
@@ -126,6 +99,8 @@ const Torrent = ({ torrent }) => {
   const [audioMenuAnchor, setAudioMenuAnchor] = useState(null)
   const [audioMenuPlayer, setAudioMenuPlayer] = useState(null)
   const [isResolvingAudio, setIsResolvingAudio] = useState(false)
+  const [isCopied, setIsCopied] = useState(false)
+  const playAction = usePlayAction()
   const isVlcUsed = useBooleanPlayerPreference('isVlcUsed')
   const showQuickVlcButton = useBooleanPlayerPreference('showQuickVlcButton')
   const isMounted = useRef(true)
@@ -158,8 +133,6 @@ const Torrent = ({ torrent }) => {
     download_speed: downloadSpeed,
     hash,
     stat,
-    data,
-    file_stats: torrentFileList,
   } = torrent
 
   useEffect(() => {
@@ -218,32 +191,31 @@ const Torrent = ({ torrent }) => {
   // main categories
   const catIndex = TORRENT_CATEGORIES.findIndex(e => e.key === category)
   const catArray = TORRENT_CATEGORIES.find(e => e.key === category)
-  const getFileLink = (path, id) =>
-    `${streamHost()}/${encodeURIComponent(fileName(path))}?link=${hash}&index=${id}&play`
-
-  const fileList = torrentFileList?.length
-    ? torrentFileList
-    : resolvedFileList.length
-    ? resolvedFileList
-    : filesFromMetadata(data)
+  const listedFiles = torrentFiles(torrent)
+  const fileList = listedFiles.length ? listedFiles : resolvedFileList
   const playableVideoList = fileList.filter(({ path }) => isFilePlayable(path))
-  const createPlayer = (file, index) => {
-    const hls = shouldUseGStreamerPlayer(file.path, gstRuntime)
-    const downloadSrc = getFileLink(file.path, file.id)
-    return {
-      ...file,
-      key: `${file.id}:${hls ? 'gst' : 'stream'}`,
-      label: episodeLabel(file.path, index),
-      videoSrc: hls ? gstreamerMasterUrl(hash, file.id) : downloadSrc,
-      downloadSrc,
-      hls,
-      heartbeatSrc: hls ? gstreamerHeartbeatUrl(hash) : '',
-      releaseSrc: hls ? gstreamerReleaseUrl(hash) : '',
-    }
-  }
+  const createPlayer = (file, index) => ({
+    ...file,
+    ...playerOf(hash, file, gstRuntime),
+    label: episodeLabel(file.path, index),
+  })
   const players = playableVideoList.map(createPlayer)
-  const availablePlayers = players.filter(player => canPlay(player) && !unsupportedPlayers[player.key])
+  // other programs play everything
+  const availablePlayers = playAction
+    ? players
+    : players.filter(player => canPlayHere(player) && !unsupportedPlayers[player.key])
   const singlePlayer = players.length === 1 ? players[0] : null
+
+  const playInOther = ({ downloadSrc }) => {
+    playOutside(playAction, downloadSrc, mediaBase)
+    setIsCopied(playAction === COPY_LINK)
+  }
+
+  const goOn = event => {
+    // the poster below opens another dialog
+    event.stopPropagation()
+    setSelectedPlayer({ ...createPlayer(resume.file, 0), playerTitle: title || name })
+  }
 
   const openSingleFileInVlc = () => {
     if (!singlePlayer) return
@@ -356,10 +328,12 @@ const Torrent = ({ torrent }) => {
 
       const loadedPlayers = files.filter(({ path }) => isFilePlayable(path)).map(createPlayer)
       setResolvedFileList(files)
-      if (!loadedPlayers.some(canPlay)) {
+      if (!(playAction ? loadedPlayers.length : loadedPlayers.some(canPlayHere))) {
         setPlayerResolveFailed(true)
       } else if (loadedPlayers.length === 1) {
-        if (loadedPlayers[0].hls) {
+        if (playAction) {
+          playInOther(loadedPlayers[0])
+        } else if (loadedPlayers[0].hls) {
           await resolveAudioTracks(loadedPlayers[0])
         } else {
           setSelectedPlayer(loadedPlayers[0])
@@ -379,6 +353,17 @@ const Torrent = ({ torrent }) => {
       <TorrentCard>
         <TorrentCardPoster isPoster={poster} onClick={handleClickOpenEditDialog}>
           {poster ? <img src={poster} alt='poster' loading='lazy' decoding='async' /> : <NoImageIcon />}
+          {resume && (
+            <ResumeButton
+              type='button'
+              title={t('ContinueFrom', { time: shortTime(resume.position) })}
+              aria-label={t('ContinueFrom', { time: shortTime(resume.position) })}
+              onClick={goOn}
+            >
+              <PlayArrowIcon />
+              {shortTime(resume.position)}
+            </ResumeButton>
+          )}
         </TorrentCardPoster>
 
         <TorrentCardButtons>
@@ -395,7 +380,12 @@ const Torrent = ({ torrent }) => {
           )}
 
           {singlePlayer && availablePlayers.length ? (
-            singlePlayer.hls ? (
+            playAction ? (
+              <StyledButton onClick={() => playInOther(singlePlayer)}>
+                <PlayArrowIcon />
+                <span>{t('Play')}</span>
+              </StyledButton>
+            ) : singlePlayer.hls ? (
               <StyledButton
                 ref={audioButtonRef}
                 disabled={isResolvingAudio || isResolvingPlayers}
@@ -462,7 +452,8 @@ const Torrent = ({ torrent }) => {
                       // For a transcoded (hls) episode, probe its audio tracks and
                       // offer the picker just like a single-file movie does; a plain
                       // stream has no server-side track list, so play it directly.
-                      if (player.hls) resolveAudioTracks(player, episodeButtonRef.current)
+                      if (playAction) playInOther(player)
+                      else if (player.hls) resolveAudioTracks(player, episodeButtonRef.current)
                       else setSelectedPlayer(player)
                     }}
                   >
@@ -478,7 +469,7 @@ const Torrent = ({ torrent }) => {
                 ))}
               </Menu>
             </>
-          ) : gstRuntime.built_in && !playerResolveFailed && players.length === 0 ? (
+          ) : (playAction || gstRuntime.built_in) && !playerResolveFailed && players.length === 0 ? (
             <StyledButton disabled={isResolvingPlayers} onClick={resolvePlayers}>
               {isResolvingPlayers ? <CircularProgress size={20} color='inherit' /> : <PlayArrowIcon />}
               <span>{t('Play')}</span>
@@ -614,6 +605,8 @@ const Torrent = ({ torrent }) => {
         </DialogActions>
       </Dialog>
 
+      <Snackbar open={isCopied} autoHideDuration={1500} onClose={() => setIsCopied(false)} message={t('Copied')} />
+
       {isEditDialogOpen && (
         <AddDialog
           hash={hash}
@@ -667,6 +660,8 @@ export default memo(Torrent, (prev, next) => {
     p.torrent_size === n.torrent_size &&
     p.download_speed === n.download_speed &&
     p.data === n.data &&
+    prev.resume?.file.id === next.resume?.file.id &&
+    prev.resume?.position === next.resume?.position &&
     sameFileList(p.file_stats, n.file_stats)
   )
 })

@@ -357,9 +357,12 @@
     "UseVLCHint": "Adăugați butonul VLC player la lista de conținut torrent",
     "UseVLCLinuxHint": "Dacă butonul nu deschide VLC, rulați o singură dată:",
     "TrackTimecode": "Urmărire timecode",
-    "TrackTimecodeHint": "Salvează poziția de redare (timecode) în istoricul vizionărilor: de acolo continuă această pagină, Lampa și alți clienți",
+    "TrackTimecodeHint": "Salvează poziția de redare (timecode) în istoricul vizionărilor: de acolo continuă această pagină, Lampa și alți clienți. Lista „Continuă vizionarea” are nevoie de ea",
     "ViewedHistoryStorage": "Istoricul vizualizărilor stocate:",
-    "ViewedStorageHint": "Alegeți unde să stocați istoricul vizualizat"
+    "ViewedStorageHint": "Alegeți unde să stocați istoricul vizualizat",
+    "PlayAction": "Butonul de redare al unui torrent",
+    "PlayActionHint": "Ce deschide în acest browser",
+    "PlayActionPage": "Playerul acestei pagini"
   },
   "Size": "Mărime",
   "SpecialThanks": "Mulțumiri speciale",
@@ -525,5 +528,9 @@
     "Default": "implicit",
     "Forced": "forțate"
   },
-  "PlaybackFailed": "Nu se poate reda aici"
+  "PlaybackFailed": "Nu se poate reda aici",
+  "ContinueWatching": "Continuă vizionarea",
+  "ContinueFrom": "Continuă de la {{time}}",
+  "RemoveFromList": "Elimină din listă",
+  "Copied": "Copiat"
 }

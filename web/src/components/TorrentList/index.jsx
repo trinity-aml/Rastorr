@@ -10,9 +10,10 @@ import NoServerConnection from './NoServerConnection'
 import AddFirstTorrent from './AddFirstTorrent'
 import { SearchFieldWrapper } from './style'
 
-export default function TorrentList({ isOffline, isLoading, sortABC, torrents, sortCategory }) {
+export default function TorrentList({ isOffline, isLoading, sortABC, torrents, sortCategory, unfinished }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const resumes = useMemo(() => new Map(unfinished.map(entry => [entry.torrent.hash, entry])), [unfinished])
   const sortedTorrents = useMemo(() => {
     if (!torrents) return []
     const query = search.trim().toLowerCase()
@@ -65,7 +66,7 @@ export default function TorrentList({ isOffline, isLoading, sortABC, torrents, s
         />
       </SearchFieldWrapper>
       {sortedTorrents.map(torrent => (
-        <TorrentCard key={torrent.hash} torrent={torrent} />
+        <TorrentCard key={torrent.hash} torrent={torrent} resume={resumes.get(torrent.hash)} />
       ))}
     </TorrentListWrapper>
   )

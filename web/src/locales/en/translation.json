@@ -351,9 +351,12 @@
     "UseVLCHint": "Add VLC player button to torrent content list",
     "UseVLCLinuxHint": "If the button does not open VLC, run this once:",
     "TrackTimecode": "Track playback timecode",
-    "TrackTimecodeHint": "Save playback position (timecode) in viewed history: this page, Lampa and other clients go on from there",
+    "TrackTimecodeHint": "Save playback position (timecode) in viewed history: this page, Lampa and other clients go on from there. The list “Continue watching” needs it",
     "ViewedHistoryStorage": "Viewed History Storage:",
-    "ViewedStorageHint": "Choose where to store viewed history"
+    "ViewedStorageHint": "Choose where to store viewed history",
+    "PlayAction": "The Play button of a torrent",
+    "PlayActionHint": "What it opens in this browser",
+    "PlayActionPage": "Player of this page"
   },
   "Size": "Size",
   "SpecialThanks": "Special Thanks",
@@ -519,5 +522,9 @@
     "Default": "default",
     "Forced": "forced"
   },
-  "PlaybackFailed": "This cannot be played here"
+  "PlaybackFailed": "This cannot be played here",
+  "ContinueWatching": "Continue watching",
+  "ContinueFrom": "Continue from {{time}}",
+  "RemoveFromList": "Remove from the list",
+  "Copied": "Copied"
 }

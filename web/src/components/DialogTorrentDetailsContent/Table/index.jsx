@@ -7,15 +7,10 @@ import CheckCircleIcon from '@material-ui/icons/CheckCircle'
 import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked'
 import CopyToClipboard from 'react-copy-to-clipboard'
 import { useTranslation } from 'react-i18next'
-import {
-  gstreamerHeartbeatUrl,
-  gstreamerMasterUrl,
-  gstreamerReleaseUrl,
-  shouldUseGStreamerPlayer,
-  useGStreamerRuntime,
-} from 'utils/GStreamer'
+import { useGStreamerRuntime } from 'utils/GStreamer'
 import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
-import { externalPlayers, fileLink } from 'utils/ExternalPlayers'
+import { externalPlayers } from 'utils/ExternalPlayers'
+import { playerOf } from 'utils/torrentFiles'
 import { memo, useState } from 'react'
 
 import MediaInfo, { useHasMediaInfo } from '../../MediaInfo'
@@ -54,17 +49,6 @@ const Table = memo(
     const gstRuntime = useGStreamerRuntime()
     const mediaBase = useExternalMediaBase()
     const preloadBuffer = fileId => fetch(`${streamHost()}?link=${hash}&index=${fileId}&preload`)
-    const getFileLink = (path, id) => fileLink(hash, { id, path })
-    const getPlayer = (path, id) => {
-      const hls = shouldUseGStreamerPlayer(path, gstRuntime)
-      return {
-        key: `${id}:${hls ? 'gst' : 'stream'}`,
-        src: hls ? gstreamerMasterUrl(hash, id) : getFileLink(path, id),
-        hls,
-        heartbeatSrc: hls ? gstreamerHeartbeatUrl(hash) : '',
-        releaseSrc: hls ? gstreamerReleaseUrl(hash) : '',
-      }
-    }
     const markPlayerUnsupported = key => {
       setUnsupportedPlayers(current => ({ ...current, [key]: true }))
     }
@@ -158,8 +142,8 @@ const Table = memo(
 
           <tbody>
             {rows.map(({ id, path, length, index, isViewed, title, resolution, episode, season }) => {
-              const link = getFileLink(path, id)
-              const player = getPlayer(path, id)
+              const player = playerOf(hash, { id, path }, gstRuntime)
+              const link = player.downloadSrc
               const playerSupported = !unsupportedPlayers[player.key]
               const fullLink = externalLink(link, mediaBase)
 
@@ -184,7 +168,7 @@ const Table = memo(
                           title={title}
                           hash={hash}
                           fileId={id}
-                          videoSrc={player.src}
+                          videoSrc={player.videoSrc}
                           downloadSrc={link}
                           hls={player.hls}
                           heartbeatSrc={player.heartbeatSrc}
@@ -224,8 +208,8 @@ const Table = memo(
 
         <ShortTableWrapper>
           {rows.map(({ id, path, length, index, isViewed, title, resolution, episode, season }) => {
-            const link = getFileLink(path, id)
-            const player = getPlayer(path, id)
+            const player = playerOf(hash, { id, path }, gstRuntime)
+            const link = player.downloadSrc
             const playerSupported = !unsupportedPlayers[player.key]
             const fullLink = externalLink(link, mediaBase)
 
@@ -272,7 +256,7 @@ const Table = memo(
                       title={title}
                       hash={hash}
                       fileId={id}
-                      videoSrc={player.src}
+                      videoSrc={player.videoSrc}
                       downloadSrc={link}
                       hls={player.hls}
                       heartbeatSrc={player.heartbeatSrc}

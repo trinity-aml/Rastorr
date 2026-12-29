@@ -33,8 +33,10 @@ jest.mock('hls.js', () => {
       this.source = source
     }
 
+    // eslint-disable-next-line class-methods-use-this
     attachMedia = () => {}
 
+    // eslint-disable-next-line class-methods-use-this
     stopLoad = () => {}
 
     destroy() {

@@ -351,9 +351,12 @@
     "UseVLCHint": "Ajouter un bouton de lecteur VLC à la liste de contenu du torrent",
     "UseVLCLinuxHint": "Si le bouton n'ouvre pas VLC, exécutez une fois :",
     "TrackTimecode": "Suivre le timecode",
-    "TrackTimecodeHint": "Enregistrer la position de lecture (timecode) dans l'historique : cette page, Lampa et d'autres clients reprennent à cet endroit",
+    "TrackTimecodeHint": "Enregistrer la position de lecture (timecode) dans l'historique : cette page, Lampa et d'autres clients reprennent à cet endroit. La liste « Reprendre la lecture » en a besoin",
     "ViewedHistoryStorage": "Stockage de l'historique des vues :",
-    "ViewedStorageHint": "Choisissez où stocker l'historique des vues"
+    "ViewedStorageHint": "Choisissez où stocker l'historique des vues",
+    "PlayAction": "Bouton de lecture d'un torrent",
+    "PlayActionHint": "Ce qu'il ouvre dans ce navigateur",
+    "PlayActionPage": "Lecteur de cette page"
   },
   "Size": "Taille",
   "SpecialThanks": "Remerciements spéciaux",
@@ -519,5 +522,9 @@
     "Default": "par défaut",
     "Forced": "forcés"
   },
-  "PlaybackFailed": "Lecture impossible ici"
+  "PlaybackFailed": "Lecture impossible ici",
+  "ContinueWatching": "Reprendre la lecture",
+  "ContinueFrom": "Reprendre à {{time}}",
+  "RemoveFromList": "Retirer de la liste",
+  "Copied": "Copié"
 }

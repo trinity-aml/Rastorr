@@ -25,7 +25,9 @@ import { /* lightTheme, */ THEME_MODES, useMaterialUITheme } from 'style/materia
 import getStyledComponentsTheme from 'style/getStyledComponentsTheme'
 import SearchDialog from 'components/Search/SearchDialog'
 import AddDialog from 'components/Add/AddDialog'
+import useContinueWatching from 'utils/continueWatching'
 import useLaunch from 'utils/useLaunch'
+import ContinueWatching from 'components/ContinueWatching'
 
 import { AppWrapper, AppHeader, HeaderToggle, StyledIconButton, SidebarOverlay } from './style'
 import Sidebar from './Sidebar'
@@ -49,6 +51,7 @@ export default function App() {
     onError: () => setIsOffline(true),
     onSuccess: () => setIsOffline(false),
   })
+  const unfinished = useContinueWatching(torrents)
   const [sortABC, setSortABC] = useState(false)
   const [launch, forgetLaunch] = useLaunch()
   const handleClickSortABC = () => setSortABC(true)
@@ -85,10 +88,12 @@ export default function App() {
                     style={{
                       justifySelf: 'end',
                       display: 'grid',
-                      gridTemplateColumns: isStandaloneApp ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+                      gridAutoFlow: 'column',
                       gap: '10px',
                     }}
                   >
+                    <ContinueWatching unfinished={unfinished} />
+
                     {isStandaloneApp && (
                       <HeaderToggle onClick={() => setIsSearchDialogOpen(true)}>
                         <SearchIcon />
@@ -152,6 +157,7 @@ export default function App() {
                   isLoading={isLoading}
                   sortABC={sortABC}
                   sortCategory={globalCategoryFilter}
+                  unfinished={unfinished}
                 />
 
                 <PWAFooter

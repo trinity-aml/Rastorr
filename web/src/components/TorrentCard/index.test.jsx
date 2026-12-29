@@ -5,6 +5,7 @@ import axios from 'axios'
 import TorrentCard from './index'
 
 let mockGStreamer = false
+let mockPlayAction = ''
 
 jest.mock('axios')
 jest.mock('i18n', () => ({ t: key => key }))
@@ -17,6 +18,7 @@ jest.mock('style/CustomMaterialUiStyles', () => ({ StyledDialog: () => null }))
 jest.mock('utils/useOnStandaloneAppOutsideClick', () => () => null)
 jest.mock('utils/PlayerPreferences', () => ({
   useBooleanPlayerPreference: () => false,
+  usePlayerPreference: () => mockPlayAction,
 }))
 jest.mock('utils/GStreamer', () => ({
   useGStreamerRuntime: () => ({ built_in: mockGStreamer }),
@@ -27,7 +29,7 @@ jest.mock('utils/GStreamer', () => ({
 }))
 jest.mock('utils/MediaBase', () => ({
   useExternalMediaBase: () => '',
-  externalLink: link => link,
+  externalLink: link => new URL(link, 'http://host/'),
 }))
 jest.mock('components/VideoPlayer', () => ({ videoSrc, onClose }) => (
   <button type='button' data-player={videoSrc} onClick={onClose}>
@@ -36,17 +38,18 @@ jest.mock('components/VideoPlayer', () => ({ videoSrc, onClose }) => (
 ))
 jest.mock('./style', () => {
   const React = jest.requireActual('react')
-  const Box = React.forwardRef(({ children }, ref) => (
-    <div ref={ref}>
-      {children}
-    </div>
-  ))
+  const Box = React.forwardRef(({ children }, ref) => <div ref={ref}>{children}</div>)
   return {
     TorrentCard: Box,
     TorrentCardButtons: Box,
     TorrentCardDescription: Box,
     TorrentCardPoster: Box,
     StatusIndicators: Box,
+    ResumeButton: ({ children, ...props }) => (
+      <button type='button' {...props}>
+        {children}
+      </button>
+    ),
     StyledButton: React.forwardRef(({ children, ...props }, ref) => (
       <button type='button' ref={ref} {...props}>
         {children}
@@ -85,9 +88,9 @@ const deferred = () => {
   return { promise, resolve, reject }
 }
 let container
-const render = (value = torrent) =>
+const render = (value = torrent, props) =>
   act(() => {
-    ReactDOM.render(<TorrentCard torrent={value} />, container)
+    ReactDOM.render(<TorrentCard torrent={value} {...props} />, container)
   })
 const button = text => Array.from(container.querySelectorAll('button')).find(el => el.textContent === text)
 const click = text => act(() => Simulate.click(button(text)))
@@ -109,6 +112,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   mockGStreamer = false
+  mockPlayAction = ''
+  delete document.execCommand
   jest.restoreAllMocks()
   act(() => {
     ReactDOM.unmountComponentAtNode(container)
@@ -265,4 +270,43 @@ test('with GStreamer all files are in the menu', async () => {
   click('Play')
   await flush()
   expect(items()).toHaveLength(3)
+})
+
+test('a film that was left goes on from the poster', () => {
+  render(torrent, { resume: { file: files[0], position: 754 } })
+  const resume = container.querySelector('button[aria-label="ContinueFrom"]')
+  expect(resume.textContent).toBe('12:34')
+  act(() => Simulate.click(resume))
+  expect(container.querySelector('[data-player]').dataset.player).toContain('index=17')
+})
+
+test('Play can copy the link, also of files that the browser cannot play', async () => {
+  mockPlayAction = 'copy'
+  let copied
+  document.execCommand = jest.fn(() => {
+    copied = window.getSelection().toString()
+    return true
+  })
+  render({ hash: 'hash-a', title: 'Film', file_stats: [{ id: 1, path: 'Film.avi', length: 5 }] })
+  click('Play')
+  expect(document.execCommand).toHaveBeenCalledWith('copy')
+  expect(copied).toBe('http://host/stream/Film.avi?link=hash-a&index=1&play')
+  expect(document.body.textContent).toContain('Copied')
+  expect(container.querySelector('[data-player]')).toBeNull()
+
+  document.execCommand.mockClear()
+  render({ hash: 'hash-b', title: 'Show', file_stats: files })
+  click('Play')
+  await flush()
+  act(() => Simulate.click(items()[1]))
+  expect(copied).toContain('index=3')
+})
+
+test('Play asks for the files first if they are not known, whatever opens them', async () => {
+  mockPlayAction = 'copy'
+  document.execCommand = jest.fn(() => true)
+  axios.post.mockResolvedValue({ data: { file_stats: [{ id: 1, path: 'Film.avi', length: 5 }] } })
+  render({ hash: 'hash-a', title: 'Film' })
+  await act(async () => Simulate.click(button('Play')))
+  expect(document.execCommand).toHaveBeenCalledWith('copy')
 })
