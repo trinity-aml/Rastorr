@@ -1,8 +1,9 @@
-# TorrServer-RS
+# Rastorr
 
 A Rust port of [TorrServer](https://github.com/YouROK/TorrServer) **MatriX.153**: it streams torrents
 over HTTP without downloading them first. The BitTorrent part is built on the crates of
-[mtorrent](https://github.com/DanglingPointer/mtorrent).
+[mtorrent](https://github.com/DanglingPointer/mtorrent). Up to 1.0.6 it was called TorrServer-RS, as the files
+of the releases still are.
 
 It replaces the original in place. The HTTP API, `config.db`, `settings.json`, `accs.db`, the
 command line and the `TS_*` variables of the Docker image are the same, and so is the name of the

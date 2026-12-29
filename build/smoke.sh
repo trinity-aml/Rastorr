@@ -7,7 +7,7 @@ file=$(realpath "$1") version=$2
 shift 2
 dir=$(mktemp -d)
 port=$((20000 + RANDOM % 20000))
-[[ $("$@" "$file" --version | tr -d '\r') == "TorrServer-RS $version" ]] || { echo "wrong version" >&2; exit 1; }
+[[ $("$@" "$file" --version | tr -d '\r') == "Rastorr $version" ]] || { echo "wrong version" >&2; exit 1; }
 "$@" "$file" --path "$dir" --port "$port" --ip 127.0.0.1 --ssl --sslport "$((port + 1))" > "$dir/log" 2>&1 &
 server=$!
 finish() {
@@ -30,7 +30,7 @@ until ask --max-time 5 "http://127.0.0.1:$port/echo" > /dev/null 2>&1; do
     sleep 0.5
 done
 [[ $(ask "http://127.0.0.1:$port/echo") == "$version" ]] || fail "/echo is wrong"
-[[ $(ask --compressed "http://127.0.0.1:$port/") == *"<title>TorrServer-RS"* ]] || fail "the web interface is missing or old"
+[[ $(ask --compressed "http://127.0.0.1:$port/") == *"<title>Rastorr"* ]] || fail "the web interface is missing or old"
 [[ $(ask --insecure "https://127.0.0.1:$((port + 1))/echo") == "$version" ]] || fail "HTTPS does not work"
 [[ $(ask -d '{"action":"list"}' "http://127.0.0.1:$port/torrents") == "[]" ]] || fail "/torrents is wrong"
 echo "$(basename "$file") works"

@@ -1,4 +1,4 @@
-# TorrServer-RS web client
+# Rastorr web client
 
 React, TypeScript and Vite, with styles of its own. `FUNCTIONS.md` lists everything the page can do.
 
@@ -14,7 +14,7 @@ variable always asks that server; without it, the one it comes from, also in a f
 
 ## Where things are
 
-- `src/brand.ts`, `src/styles/tokens.css`, `index.html`, `public/`: name, colours, icons
+- `src/brand.ts`, `src/ui/Mark.tsx`, `src/styles/tokens.css`, `index.html`, `public/`: name, sign, colours, icons
 - `src/lib/`: everything without a look, such as requests, players, history
 - `src/ui/`: the parts that all views share
 - `src/features/`: the views
@@ -36,6 +36,7 @@ the device does not trust do not work. MP4, WebM, Ogg and HLS can be sent; what 
 the device. The film stops here once the device plays it, and the controls are those of the device. Closing
 the player leaves the device playing.
 
-## Pictures for the installed page
+## Icons
 
-`npx pwa-asset-generator public/logo.png public -m public/site.webmanifest -p "calc(50vh - 25%) calc(50vw - 25%)" -b "linear-gradient(135deg, rgb(50,54,55), rgb(84,90,94))" -q 100 -i index.html -f`
+`design/icons.py` makes all pictures in `public/` from the sign in `src/ui/Mark.tsx` and the accent colour. It
+needs Google Chrome and Pillow.

@@ -97,7 +97,7 @@ small,
 
 .app {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: 120px minmax(0, 1fr);
 }
 
 .nav {
@@ -121,21 +121,31 @@ small,
 }
 
 .nav-mark svg {
-  width: 38px;
-  height: 38px;
+  width: 46px;
+  height: 46px;
 }
 
 .nav-item {
   display: grid;
   justify-items: center;
   gap: 5px;
-  margin-bottom: 6px;
-  padding: 10px 2px;
-  border-radius: var(--r);
-  font-size: 13px;
+  margin-bottom: 7px;
+  padding: 11px 2px;
+  border-radius: 17px;
+  font-size: 15.6px;
   text-align: center;
   text-decoration: none;
   color: var(--soft);
+}
+
+/* the word for the settings is a long one */
+.nav-item:lang(uk) {
+  font-size: 14px;
+}
+
+.nav-item svg {
+  width: 29px;
+  height: 29px;
 }
 
 .nav-item:hover {
@@ -146,16 +156,6 @@ small,
 .nav-item[aria-current] {
   color: var(--accent);
   background: var(--wash);
-}
-
-.nav-add,
-.nav-add:hover {
-  color: var(--on);
-  background: var(--accent);
-}
-
-.nav-last {
-  margin-top: auto;
 }
 
 .main {
@@ -202,6 +202,15 @@ small,
     margin: 0 2px;
     padding: 7px 0;
     font-size: 12px;
+  }
+
+  .nav-item:lang(uk) {
+    font-size: 11px;
+  }
+
+  .nav-item svg {
+    width: 24px;
+    height: 24px;
   }
 
   .main {

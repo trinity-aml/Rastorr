@@ -1,6 +1,6 @@
 {
-  "name": "TorrServer-RS",
-  "short_name": "TorrServer-RS",
+  "name": "Rastorr",
+  "short_name": "Rastorr",
   "icons": [
     {
       "src": "icon.png",
@@ -13,6 +13,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "theme_color": "#ffffff",

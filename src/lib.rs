@@ -1,4 +1,4 @@
-//! TorrServer-RS: a torrent streaming server, compatible with TorrServer, which is written in Go.
+//! Rastorr: a torrent streaming server, compatible with TorrServer, which is written in Go.
 
 pub mod app;
 pub mod cli;
@@ -40,7 +40,7 @@ mod xml;
 
 /// What people see. Clients, scripts and saved data know the server as `TorrServer`: that stays in
 /// the names on the network, the certificate, the user agent and the name of the program.
-pub const NAME: &str = "TorrServer-RS";
+pub const NAME: &str = "Rastorr";
 
 /// Shown by `/echo`, `--version` and mDNS. Set `TS_VERSION` at build time to change it.
 pub const VERSION: &str = env!("TS_VERSION");

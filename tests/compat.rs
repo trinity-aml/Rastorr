@@ -250,15 +250,21 @@ fn sorted_list(body: &[u8]) -> String {
 fn web_file(path: &str) -> Option<(String, Vec<u8>, Vec<u8>)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let built = root.join("web/build");
-    let page = if path == "/" { "/index.html" } else { path };
+    // the media server hands out two of the pictures under other addresses
+    let page = match path {
+        "/" => "/index.html",
+        "/deviceIcon/0" | "/icon?path=x" => "/dlnaicon-48.png",
+        "/deviceIcon/1" => "/dlnaicon-120.png",
+        _ => path,
+    };
     let go = std::fs::read(root.join("original-pages").join(&page[1..])).ok()?;
-    let mut ours = path.to_owned();
+    let mut file = page.to_owned();
     if is_script_of_go(path) {
         let mut names = std::fs::read_dir(built.join("static")).ok()?.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-        ours = format!("/static/{}", names.find(|name| name.starts_with("index-") && name.ends_with(".js"))?);
+        file = format!("/static/{}", names.find(|name| name.starts_with("index-") && name.ends_with(".js"))?);
     }
-    let file = std::fs::read(built.join(if path == "/" { &page[1..] } else { &ours[1..] })).ok()?;
-    Some((ours, file, go))
+    let ours = std::fs::read(built.join(&file[1..])).ok()?;
+    Some((if is_script_of_go(path) { file } else { path.to_owned() }, ours, go))
 }
 
 fn is_script_of_go(path: &str) -> bool {
@@ -371,6 +377,8 @@ fn replay(scenario: &Scenario) -> String {
                     line.clone_from(&of_go.0);
                 } else if *line == ours_facts.1 {
                     line.clone_from(&of_go.1);
+                } else if let Some(range) = line.strip_suffix(&format!("/{}", ours.len())) {
+                    *line = format!("{range}/{}", go.len());
                 }
             }
             if answer.body == ours {

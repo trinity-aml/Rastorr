@@ -168,14 +168,14 @@
     "Names": "Valid for",
     "No": "No",
     "PathsApplied": "Certificate files in use.",
-    "PathsHint": "Or use certificate files that are already on the TorrServer machine, e.g. kept up to date by acme.sh or certbot. Enter their full paths as seen by TorrServer (inside the container for Docker); nothing is uploaded. Renewed files are picked up without a restart.",
+    "PathsHint": "Or use certificate files that are already on the {{app}} machine, e.g. kept up to date by acme.sh or certbot. Enter their full paths as seen by {{app}} (inside the container for Docker); nothing is uploaded. Renewed files are picked up without a restart.",
     "PlainHTTPWarning": "This page is opened over plain HTTP: the private key would be sent unencrypted. Prefer uploading over HTTPS.",
     "Regenerate": "Regenerate",
     "Regenerated": "New self-signed certificate created.",
     "SelfSignedHint": "Browsers warn about a self-signed certificate and most media players and TVs reject it. Download it to trust it on your devices, or upload a certificate from a trusted CA.",
     "Source": {
       "none": "Not created yet",
-      "self-signed": "Self-signed (managed by TorrServer)",
+      "self-signed": "Self-signed (managed by {{app}})",
       "uploaded": "Uploaded",
       "user": "From file path"
     },
@@ -235,7 +235,7 @@
       "Select": "Select "
     }
   },
-  "Releases": "TorrServer-RS Releases",
+  "Releases": "{{app}} Releases",
   "RemoveAll": "Remove All",
   "RemoveViews": "Remove View States",
   "Resolution": "Resolution",
@@ -418,7 +418,7 @@
     "Test": "Test",
     "TorrentAddedSuccessfully": "Torrent added successfully",
     "TorznabHostURL": "Torznab Host URL",
-    "TorznabHostURLHint": "Torznab base URL. A trailing /api is optional — TorrServer adds it if missing.",
+    "TorznabHostURLHint": "Torznab base URL. A trailing /api is optional — {{app}} adds it if missing.",
     "NoSources": "All sources are switched off. Choose where to search in the settings, on the tab “Search”",
     "NoAnswer": "No answer from: {{names}}",
     "LoadMore": "Show more"
@@ -468,7 +468,7 @@
     "Whitelist": "IP whitelist",
     "WhitelistHint": "Leave empty to disable whitelist. Example: local:127.0.0.1 or 10.0.0.0/8",
     "DefaultReferers": "Built-in referer blocklist",
-    "DefaultReferersHint": "Blocks requests whose Referer or Origin is one of the hosts TorrServer ships with (the IP whitelist does not bypass it). Turn off if you open TorrServer from one of these sites:"
+    "DefaultReferersHint": "Blocks requests whose Referer or Origin is one of the hosts {{app}} ships with (the IP whitelist does not bypass it). Turn off if you open {{app}} from one of these sites:"
   },
   "ActiveStreams": "Active streams",
   "Auto": "Auto",

@@ -30,7 +30,7 @@ cp web/public/icon.png "$dir/app/torrserver.png"
 ln -s usr/bin/torrserver "$dir/app/AppRun"
 cat > "$dir/app/torrserver.desktop" <<'DESKTOP'
 [Desktop Entry]
-Name=TorrServer-RS
+Name=Rastorr
 Comment=Torrent streaming server
 Exec=torrserver
 Icon=torrserver

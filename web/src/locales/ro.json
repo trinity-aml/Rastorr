@@ -168,14 +168,14 @@
     "Names": "Valabil pentru",
     "No": "Nu",
     "PathsApplied": "Fișierele de certificat sunt în uz.",
-    "PathsHint": "Sau folosiți fișiere de certificat deja prezente pe mașina TorrServer, de ex. menținute actualizate de acme.sh sau certbot. Introduceți căile lor complete așa cum le vede TorrServer (în container pentru Docker); nimic nu este încărcat. Fișierele reînnoite sunt preluate fără repornire.",
+    "PathsHint": "Sau folosiți fișiere de certificat deja prezente pe mașina {{app}}, de ex. menținute actualizate de acme.sh sau certbot. Introduceți căile lor complete așa cum le vede {{app}} (în container pentru Docker); nimic nu este încărcat. Fișierele reînnoite sunt preluate fără repornire.",
     "PlainHTTPWarning": "Această pagină este deschisă prin HTTP: cheia privată ar fi trimisă necriptată. Preferați încărcarea prin HTTPS.",
     "Regenerate": "Regenerează",
     "Regenerated": "Certificat autosemnat nou creat.",
     "SelfSignedHint": "Browserele avertizează despre un certificat autosemnat, iar majoritatea playerelor media și televizoarelor îl resping. Descărcați-l pentru a-l adăuga la încredere pe dispozitivele dvs. sau încărcați un certificat de la un CA de încredere.",
     "Source": {
       "none": "Încă necreat",
-      "self-signed": "Autosemnat (gestionat de TorrServer)",
+      "self-signed": "Autosemnat (gestionat de {{app}})",
       "uploaded": "Încărcat",
       "user": "Din calea fișierului"
     },
@@ -235,7 +235,7 @@
       "Select": "Selectați"
     }
   },
-  "Releases": "Lansări TorrServer-RS",
+  "Releases": "Lansări {{app}}",
   "RemoveAll": "Ștergeți tot",
   "RemoveViews": "Șterge starea de vizualizare",
   "Resolution": "Rezoluție",
@@ -418,7 +418,7 @@
     "Test": "Test",
     "TorrentAddedSuccessfully": "Torrent adăugat cu succes",
     "TorznabHostURL": "URL-ul serverului Torznab",
-    "TorznabHostURLHint": "URL de bază Torznab. /api la final este opțional — TorrServer îl adaugă dacă lipsește.",
+    "TorznabHostURLHint": "URL de bază Torznab. /api la final este opțional — {{app}} îl adaugă dacă lipsește.",
     "NoSources": "Toate sursele sunt dezactivate. Alege unde se caută în setări, în fila „Căutare”",
     "NoAnswer": "Nu au răspuns: {{names}}",
     "LoadMore": "Arată mai multe"
@@ -468,7 +468,7 @@
     "Whitelist": "Listă albă IP",
     "WhitelistHint": "Lasă gol pentru dezactivare. Exemplu: local:127.0.0.1 sau 10.0.0.0/8",
     "DefaultReferers": "Listă integrată de referrere blocate",
-    "DefaultReferersHint": "Blochează cererile al căror Referer sau Origin este unul dintre hosturile incluse în TorrServer (lista albă de IP-uri nu o ocolește). Dezactivați dacă deschideți TorrServer de pe unul dintre aceste site-uri:"
+    "DefaultReferersHint": "Blochează cererile al căror Referer sau Origin este unul dintre hosturile incluse în {{app}} (lista albă de IP-uri nu o ocolește). Dezactivați dacă deschideți {{app}} de pe unul dintre aceste site-uri:"
   },
   "ActiveStreams": "Fluxuri active",
   "Auto": "Auto",

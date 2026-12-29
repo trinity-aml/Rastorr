@@ -4,6 +4,7 @@ import { brand } from '~/brand'
 import { urls } from '~/lib/api'
 import { useVersion } from '~/lib/torrents'
 import { Icon } from '~/ui/Icon'
+import { Mark } from '~/ui/Mark'
 
 // Those who have worked on the program
 const THANKS = [
@@ -28,7 +29,7 @@ export const About = () => {
   return (
     <section className='box stack'>
       <div className='row'>
-        <img src='./icon.png' width={64} height={64} alt='' />
+        <Mark size={64} />
         <div>
           <h2>{brand.name}</h2>
           <small>{version}</small>

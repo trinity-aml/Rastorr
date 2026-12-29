@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/opt/target,id=torrserver-$TARGETPLATFORM \
 ### BUILD MAIN IMAGE START ###
 FROM docker.io/library/alpine
 
-LABEL org.opencontainers.image.title="TorrServer-RS"
+LABEL org.opencontainers.image.title="Rastorr"
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 
 ENV TS_CONF_PATH="/opt/ts/config"

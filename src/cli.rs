@@ -10,7 +10,7 @@ pub const DEFAULT_PORT: u16 = 8090;
 pub const DEFAULT_SSL_PORT: u16 = 8091;
 
 #[derive(Clone, Debug, Default, Parser, PartialEq, Eq)]
-#[command(name = "torrserver", version = crate::VERSION, disable_version_flag = true, args_override_self = true, about = "TorrServer-RS: torrent streaming server")]
+#[command(name = "torrserver", version = crate::VERSION, disable_version_flag = true, args_override_self = true, about = "Rastorr: torrent streaming server")]
 pub struct Args {
     /// web server port (default 8090)
     #[arg(short, long)]

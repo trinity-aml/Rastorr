@@ -168,14 +168,14 @@
     "Names": "适用于",
     "No": "否",
     "PathsApplied": "证书文件正在使用。",
-    "PathsHint": "或使用 TorrServer 机器上已有的证书文件，例如由 acme.sh 或 certbot 保持更新。输入 TorrServer 看到的完整路径（Docker 中为容器内路径）；不会上传任何内容。续期后的文件无需重启即可生效。",
+    "PathsHint": "或使用 {{app}} 机器上已有的证书文件，例如由 acme.sh 或 certbot 保持更新。输入 {{app}} 看到的完整路径（Docker 中为容器内路径）；不会上传任何内容。续期后的文件无需重启即可生效。",
     "PlainHTTPWarning": "此页面通过纯 HTTP 打开：私钥将以未加密方式发送。建议通过 HTTPS 上传。",
     "Regenerate": "重新生成",
     "Regenerated": "已创建新的自签名证书。",
     "SelfSignedHint": "浏览器会警告自签名证书，大多数媒体播放器和电视会拒绝它。下载它以便在您的设备上信任它，或上传来自受信任 CA 的证书。",
     "Source": {
       "none": "尚未创建",
-      "self-signed": "自签名（由 TorrServer 管理）",
+      "self-signed": "自签名（由 {{app}} 管理）",
       "uploaded": "已上传",
       "user": "来自文件路径"
     },
@@ -235,7 +235,7 @@
       "Select": "选择"
     }
   },
-  "Releases": "TorrServer-RS发行版",
+  "Releases": "{{app}}发行版",
   "RemoveAll": "全部删除",
   "RemoveViews": "移除视图状态",
   "Resolution": "分辨率",
@@ -418,7 +418,7 @@
     "Test": "测试",
     "TorrentAddedSuccessfully": "种子添加成功",
     "TorznabHostURL": "Torznab主机URL",
-    "TorznabHostURLHint": "Torznab 基础 URL。末尾的 /api 可选 — 若缺失，TorrServer 会自动添加。",
+    "TorznabHostURLHint": "Torznab 基础 URL。末尾的 /api 可选 — 若缺失，{{app}} 会自动添加。",
     "NoSources": "所有来源均已关闭。请在设置的“搜索”选项卡中选择搜索来源",
     "NoAnswer": "无响应：{{names}}",
     "LoadMore": "显示更多"
@@ -468,7 +468,7 @@
     "Whitelist": "IP 白名单",
     "WhitelistHint": "留空以禁用白名单。例如：local:127.0.0.1 或 10.0.0.0/8",
     "DefaultReferers": "内置来源网站屏蔽列表",
-    "DefaultReferersHint": "阻止 Referer 或 Origin 属于 TorrServer 内置主机列表的请求（IP 白名单不能绕过）。如果您从以下站点打开 TorrServer，请关闭此项："
+    "DefaultReferersHint": "阻止 Referer 或 Origin 属于 {{app}} 内置主机列表的请求（IP 白名单不能绕过）。如果您从以下站点打开 {{app}}，请关闭此项："
   },
   "ActiveStreams": "活动流",
   "Auto": "自动",

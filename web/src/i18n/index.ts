@@ -8,6 +8,7 @@ import ro from '~/locales/ro.json'
 import ru from '~/locales/ru.json'
 import ua from '~/locales/ua.json'
 import zh from '~/locales/zh.json'
+import { brand } from '~/brand'
 
 const texts = { bg, en, fr, ro, ru, ua, zh }
 
@@ -38,7 +39,7 @@ i18n
     fallbackLng: 'en',
     supportedLngs: Object.keys(texts),
     // React escapes by itself
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, defaultVariables: { app: brand.name } },
     detection: { convertDetectedLanguage: languageOf },
     resources: Object.fromEntries(Object.entries(texts).map(([code, translation]) => [code, { translation }])),
   })

@@ -45,7 +45,7 @@ for round in 1...2 {
     check(TorrserverkitStartServer(port, folder) == "server is already running", "it starts twice")
     let version = get("/echo", port).components(separatedBy: "\r\n").last!
     check(version.hasPrefix("MatriX."), "/echo says \(version)")
-    check(get("/", port).contains("<title>TorrServer-RS"), "there is no web interface")
+    check(get("/", port).contains("<title>Rastorr"), "there is no web interface")
     print("start \(round): \(version)")
     // time for the requests to other servers, see test.sh
     sleep(round == 1 ? 10 : 1)

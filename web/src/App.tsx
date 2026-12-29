@@ -27,9 +27,9 @@ import { Toasts } from './ui/toast'
 const Nav = ({ view }: { view: string }) => {
   const { t } = useTranslation()
   const version = useVersion()
-  const link = (name: string, icon: IconName, text: string, className = '') => (
+  const link = (name: string, icon: IconName, text: string) => (
     <a
-      className={`nav-item ${className}`}
+      className='nav-item'
       href={address(name)}
       aria-current={view === name || (view === 'torrent' && !name) ? 'page' : undefined}
     >
@@ -44,7 +44,7 @@ const Nav = ({ view }: { view: string }) => {
       </a>
       {link('', 'library', t('Library'))}
       {link('search', 'search', t('Search'))}
-      <button type='button' className='nav-item nav-add' onClick={() => adding.set({})}>
+      <button type='button' className='nav-item' onClick={() => adding.set({})}>
         <Icon name='plus' />
         {t('Add')}
       </button>
