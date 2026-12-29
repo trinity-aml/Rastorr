@@ -543,5 +543,11 @@
   "SelectTorrents": "Вибрати торренти",
   "SelectedCount": "Вибрано: {{number}}",
   "SelectAll": "Вибрати всі",
-  "DeleteSelected?": "Видалити вибрані торренти ({{number}})?"
+  "DeleteSelected?": "Видалити вибрані торренти ({{number}})?",
+  "SpeedChart": "Швидкість за останні 3 хвилини",
+  "BufferAhead": "Завантажено наперед",
+  "BitRate": "Бітрейт фільму",
+  "SecondsAgo": "{{number}} с тому",
+  "MinutesAgo": "−{{number}} хв",
+  "Now": "зараз"
 }

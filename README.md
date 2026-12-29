@@ -98,6 +98,8 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 - the sound can be changed while a film plays (with GStreamer); the player shows speed, peers and cache
 - single files can be marked as viewed, the list of files can be searched, and *Info* shows what is in a
   file: codecs, resolution, HDR, sound and subtitles (needs ffprobe)
+- the details of a torrent show the speed of the last three minutes next to the bit rate of the film, and
+  how much is loaded ahead (the bit rate needs ffprobe)
 - the search asks Torznab, RuTor and JacRed at once and shows a torrent that several trackers have once
 - several torrents can be dropped or deleted together; a playlist of the torrents that the list shows
 - what the button *Play* of a torrent opens: the player of the page, another program, or the link is copied

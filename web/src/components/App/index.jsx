@@ -19,6 +19,8 @@ import LanguageMenu from 'components/LanguageMenu'
 import { ThemeProvider as MuiThemeProvider } from '@material-ui/core/styles'
 import { ThemeProvider as StyledComponentsThemeProvider } from 'styled-components'
 import { useQuery } from 'react-query'
+import { rememberBitRates } from 'utils/bitRate'
+import { rememberSpeeds } from 'utils/speedHistory'
 import { detectApplePlatform, getTorrents, isStandaloneApp } from 'utils/Utils'
 import GlobalStyle from 'style/GlobalStyle'
 import { /* lightTheme, */ THEME_MODES, useMaterialUITheme } from 'style/materialUISetup'
@@ -49,7 +51,11 @@ export default function App() {
     retry: 1,
     refetchInterval: 1000,
     onError: () => setIsOffline(true),
-    onSuccess: () => setIsOffline(false),
+    onSuccess: list => {
+      setIsOffline(false)
+      rememberSpeeds(list)
+      rememberBitRates(list)
+    },
   })
   const unfinished = useContinueWatching(torrents)
   const [sortABC, setSortABC] = useStoredState('isSortedByName', false)

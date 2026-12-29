@@ -543,5 +543,11 @@
   "SelectTorrents": "Selectează torrente",
   "SelectedCount": "Selectate: {{number}}",
   "SelectAll": "Selectează tot",
-  "DeleteSelected?": "Ștergi torrentele selectate ({{number}})?"
+  "DeleteSelected?": "Ștergi torrentele selectate ({{number}})?",
+  "SpeedChart": "Viteza din ultimele 3 minute",
+  "BufferAhead": "Încărcat în avans",
+  "BitRate": "Rata de biți a filmului",
+  "SecondsAgo": "acum {{number}} s",
+  "MinutesAgo": "−{{number}} min",
+  "Now": "acum"
 }

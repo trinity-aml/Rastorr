@@ -537,5 +537,11 @@
   "SelectTorrents": "Select torrents",
   "SelectedCount": "Selected: {{number}}",
   "SelectAll": "Select all",
-  "DeleteSelected?": "Delete the selected torrents ({{number}})?"
+  "DeleteSelected?": "Delete the selected torrents ({{number}})?",
+  "SpeedChart": "Speed of the last 3 minutes",
+  "BufferAhead": "Loaded ahead",
+  "BitRate": "Bit rate of the film",
+  "SecondsAgo": "{{number}} s ago",
+  "MinutesAgo": "−{{number}} min",
+  "Now": "now"
 }

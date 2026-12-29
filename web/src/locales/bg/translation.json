@@ -543,5 +543,11 @@
   "SelectTorrents": "Избери торенти",
   "SelectedCount": "Избрани: {{number}}",
   "SelectAll": "Избери всички",
-  "DeleteSelected?": "Изтриване на избраните торенти ({{number}})?"
+  "DeleteSelected?": "Изтриване на избраните торенти ({{number}})?",
+  "SpeedChart": "Скорост за последните 3 минути",
+  "BufferAhead": "Заредено напред",
+  "BitRate": "Битрейт на филма",
+  "SecondsAgo": "преди {{number}} с",
+  "MinutesAgo": "−{{number}} мин",
+  "Now": "сега"
 }

@@ -543,5 +543,11 @@
   "SelectTorrents": "选择种子",
   "SelectedCount": "已选择：{{number}}",
   "SelectAll": "全选",
-  "DeleteSelected?": "删除所选种子（{{number}}）？"
+  "DeleteSelected?": "删除所选种子（{{number}}）？",
+  "SpeedChart": "最近 3 分钟的速度",
+  "BufferAhead": "已预先加载",
+  "BitRate": "影片码率",
+  "SecondsAgo": "{{number}} 秒前",
+  "MinutesAgo": "−{{number}} 分钟",
+  "Now": "现在"
 }

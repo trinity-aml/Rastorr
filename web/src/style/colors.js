@@ -30,6 +30,16 @@ export const themeColors = {
       gradientEndColor: '#b5dec9',
       cacheSectionBGColor: '#fff',
     },
+    speedChart: {
+      surface: '#fff',
+      text: '#191919',
+      secondaryText: '#666',
+      grid: '#e2e2e2',
+      down: '#13a300',
+      up: '#0058db',
+      meterColor: '#006b4a',
+      trackColor: '#c4e6d5',
+    },
     addDialog: {
       gradientStartColor: '#e4f6ed',
       gradientEndColor: '#b5dec9',
@@ -81,6 +91,16 @@ export const themeColors = {
       gradientStartColor: '#656f76',
       gradientEndColor: '#545a5e',
       cacheSectionBGColor: '#949ca0',
+    },
+    speedChart: {
+      surface: '#323637',
+      text: '#efefef',
+      secondaryText: '#b4babd',
+      grid: '#4a5053',
+      down: '#3aa845',
+      up: '#5a9bf0',
+      meterColor: '#4db380',
+      trackColor: '#545a5e',
     },
     addDialog: {
       gradientStartColor: '#656f76',

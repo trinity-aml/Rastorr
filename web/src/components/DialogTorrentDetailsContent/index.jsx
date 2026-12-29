@@ -5,13 +5,18 @@ import { Button, ButtonGroup, FormControlLabel, Switch, TextField } from '@mater
 import ptt from 'parse-torrent-title'
 import axios from 'axios'
 import { torrentsHost } from 'utils/Hosts'
+import { useBitRate } from 'utils/bitRate'
+import { speedHistory } from 'utils/speedHistory'
 import { removeViewed, setViewed, useViewed } from 'utils/viewed'
 import { GETTING_INFO } from 'torrentStates'
 import CircularProgress from '@material-ui/core/CircularProgress'
 import { useTranslation } from 'react-i18next'
+import { useHasMediaInfo } from 'components/MediaInfo'
 
 import { useUpdateCache, useGetSettings } from './customHooks'
+import BufferAhead from './BufferAhead'
 import DialogHeader from './DialogHeader'
+import SpeedChart from './SpeedChart'
 import TorrentCache from './TorrentCache'
 import Table from './Table'
 import AllFiles from './AllFiles'
@@ -79,6 +84,12 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
   const settings = useGetSettings(cache)
 
   const { Capacity, PiecesCount, PiecesLength, Filled } = cache
+
+  const speeds = speedHistory(hash)
+  const hasMediaInfo = useHasMediaInfo()
+  // which of several files is watched is not known here
+  const isOneFilm = playableFileList?.length === 1 && speeds.length > 0
+  const bitRate = useBitRate(hash, hasMediaInfo && isOneFilm ? playableFileList[0].id : undefined)
 
   useEffect(() => {
     if (playableFileList && seasonAmount === null) {
@@ -229,6 +240,8 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
                   name={name}
                   title={title}
                 />
+
+                <SpeedChart history={speeds} bitRate={bitRate} />
               </div>
             </MainSection>
 
@@ -241,6 +254,7 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
                   fullAmount={cacheSize}
                   label={`${humanizeSize(cacheSize)} / ${humanizeSize(Filled) || `0 ${t('B')}`}`}
                 />
+                <BufferAhead cache={cache} bitRate={bitRate} />
               </SectionHeader>
 
               <TorrentCache isMini cache={cache} isSnakeDebugMode={isSnakeDebugMode} />

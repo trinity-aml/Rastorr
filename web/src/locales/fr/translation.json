@@ -537,5 +537,11 @@
   "SelectTorrents": "Sélectionner des torrents",
   "SelectedCount": "Sélection : {{number}}",
   "SelectAll": "Tout sélectionner",
-  "DeleteSelected?": "Supprimer les torrents sélectionnés ({{number}}) ?"
+  "DeleteSelected?": "Supprimer les torrents sélectionnés ({{number}}) ?",
+  "SpeedChart": "Débit des 3 dernières minutes",
+  "BufferAhead": "Chargé en avance",
+  "BitRate": "Débit binaire du film",
+  "SecondsAgo": "il y a {{number}} s",
+  "MinutesAgo": "−{{number}} min",
+  "Now": "maintenant"
 }
