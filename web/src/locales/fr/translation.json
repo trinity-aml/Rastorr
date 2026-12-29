@@ -506,5 +506,10 @@
     "Nothing": "rien",
     "WriteHint": "Ce que le serveur écrit change jusqu'à son redémarrage. L'option de débogage dans les paramètres le change aussi. Des liens il ne reste que l'adresse du site : le journal peut donc être montré à d'autres.",
     "Empty": "Rien pour l'instant"
-  }
+  },
+  "FilterFiles": "Filtrer les fichiers",
+  "NotViewedYet": "Pas encore vus",
+  "MarkViewed": "Marquer comme vu",
+  "MarkNotViewed": "Retirer la marque « vu »",
+  "NothingFound": "Rien trouvé"
 }

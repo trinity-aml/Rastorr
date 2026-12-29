@@ -506,5 +506,10 @@
     "Nothing": "nothing",
     "WriteHint": "What the server writes changes until it is restarted. The debug switch in the settings changes it too. Links are cut down to the host, so the log can be shown to others.",
     "Empty": "Nothing here yet"
-  }
+  },
+  "FilterFiles": "Filter files",
+  "NotViewedYet": "Not viewed yet",
+  "MarkViewed": "Mark as viewed",
+  "MarkNotViewed": "Remove the mark “viewed”",
+  "NothingFound": "Nothing found"
 }

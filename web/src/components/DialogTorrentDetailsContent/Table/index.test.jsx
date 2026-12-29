@@ -37,9 +37,12 @@ jest.mock('./style', () => ({
 let container
 let openWindow
 const files = [{ id: 17, path: 'Sample.mp4', length: 100 }]
-const render = (playableFileList = files) =>
+const render = (playableFileList = files, props) =>
   act(() => {
-    ReactDOM.render(<Table hash='sample-hash' playableFileList={playableFileList} viewedFileList={[]} />, container)
+    ReactDOM.render(
+      <Table hash='sample-hash' playableFileList={playableFileList} viewedFileList={[]} {...props} />,
+      container,
+    )
   })
 const layout = name => container.querySelector(`[data-layout="${name}"]`)
 const button = (root, text) => Array.from(root.querySelectorAll('button')).find(el => el.textContent === text)
@@ -153,4 +156,36 @@ test('an episode and those after it are played from the menu of its row', () => 
     click(document.querySelector('a[role="menuitem"]'))
     act(() => jest.runOnlyPendingTimers())
   })
+})
+
+const episodes = [1, 2, 3].map(id => ({ id, path: `Show/Show S0${Math.ceil(id / 2)}E0${id}.mp4`, length: 100 }))
+const marks = name => Array.from(layout(name).querySelectorAll('button[aria-label^="Mark"]'))
+
+test('a file can be marked as viewed and the mark can be taken away', () => {
+  const markViewed = jest.fn()
+  render(episodes, { viewedFileList: [2], markViewed })
+  ;['desktop', 'mobile'].forEach(name => {
+    markViewed.mockClear()
+    expect(marks(name).map(mark => mark.title)).toEqual(['MarkViewed', 'MarkNotViewed', 'MarkViewed'])
+    marks(name).slice(1).forEach(click)
+    expect(markViewed.mock.calls).toEqual([
+      [2, false],
+      [3, true],
+    ])
+  })
+})
+
+test('a season, a name in all seasons, or what is not viewed yet', () => {
+  const seasons = { seasonAmount: [1, 2], selectedSeason: 1, viewedFileList: [2] }
+  const rows = () => ['desktop', 'mobile'].map(name => marks(name).length)
+  render(episodes, seasons)
+  expect(rows()).toEqual([2, 2])
+  render(episodes, { ...seasons, isOnlyNotViewed: true })
+  expect(rows()).toEqual([1, 1])
+  render(episodes, { ...seasons, query: ' s02e03' })
+  expect(rows()).toEqual([1, 1])
+  // the last of the list, though it is the only one that is shown
+  expect(button(layout('desktop'), 'PlayFromHere')).toBeUndefined()
+  render(episodes, { ...seasons, query: 'other' })
+  expect(container.textContent).toBe('NothingFound')
 })

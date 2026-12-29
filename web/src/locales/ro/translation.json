@@ -512,5 +512,10 @@
     "Nothing": "nimic",
     "WriteHint": "Ce scrie serverul se schimbă până la repornirea lui. Îl schimbă și comutatorul de depanare din setări. Din linkuri rămâne doar adresa site-ului, deci jurnalul poate fi arătat altora.",
     "Empty": "Încă nu este nimic"
-  }
+  },
+  "FilterFiles": "Filtrează fișierele",
+  "NotViewedYet": "Nevizionate încă",
+  "MarkViewed": "Marchează ca vizionat",
+  "MarkNotViewed": "Elimină marcajul „vizionat”",
+  "NothingFound": "Nimic găsit"
 }

@@ -7,25 +7,6 @@ const bigTableDividerColor = '#d2d2d2'
 const bigTableDefaultRowColor = '#f3f3f3'
 const bigTableViewedRowColor = '#ddd'
 
-const viewedIndicator = css`
-  ${({
-    theme: {
-      table: { defaultPrimaryColor },
-    },
-  }) => css`
-    :before {
-      content: '';
-      width: 10px;
-      height: 10px;
-      background: ${defaultPrimaryColor};
-      border-radius: 50%;
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-    }
-  `}
-`
 export const TableStyle = styled.table`
   ${({
     theme: {
@@ -66,11 +47,12 @@ export const TableStyle = styled.table`
       }
     }
 
-    td {
-      &.viewed-file-indicator {
-        position: relative;
+    .viewed-cell {
+      text-align: center;
 
-        ${viewedIndicator}
+      /* the button is higher than a line of text */
+      button {
+        margin: -5px;
       }
     }
 
@@ -138,7 +120,7 @@ export const ShortTable = styled.div`
       &-data {
         display: grid;
         grid-auto-flow: column;
-        grid-template-columns: ${isViewed ? 'max-content' : '1fr'};
+        grid-template-columns: max-content;
         grid-auto-columns: 1fr;
       }
       &-field {
@@ -171,17 +153,17 @@ export const ShortTable = styled.div`
           color: #fff;
           font-size: 15px;
           padding: 15px 10px;
-          position: relative;
+
+          button {
+            color: inherit;
+            margin: -5px;
+          }
 
           @media (max-width: 880px) {
             font-size: 13px;
             padding: 12px 8px;
           }
         }
-      }
-
-      &-viewed-indicator {
-        ${isViewed && viewedIndicator}
       }
 
       &-buttons {

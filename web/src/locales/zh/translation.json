@@ -512,5 +512,10 @@
     "Nothing": "不记录",
     "WriteHint": "服务器记录的内容在重启前有效，设置中的调试开关也会改变它。链接只保留网站地址，因此可以把日志发给他人。",
     "Empty": "暂无内容"
-  }
+  },
+  "FilterFiles": "筛选文件",
+  "NotViewedYet": "尚未观看",
+  "MarkViewed": "标记为已观看",
+  "MarkNotViewed": "取消“已观看”标记",
+  "NothingFound": "未找到任何内容"
 }

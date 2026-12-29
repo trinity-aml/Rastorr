@@ -1,10 +1,11 @@
 import { NoImageIcon } from 'icons'
 import { humanizeSize, removeRedundantCharacters } from 'utils/Utils'
-import { useEffect, useState } from 'react'
-import { Button, ButtonGroup } from '@material-ui/core'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Button, ButtonGroup, FormControlLabel, Switch, TextField } from '@material-ui/core'
 import ptt from 'parse-torrent-title'
 import axios from 'axios'
-import { viewedHost, torrentsHost } from 'utils/Hosts'
+import { torrentsHost } from 'utils/Hosts'
+import { removeViewed, setViewed, useViewed } from 'utils/viewed'
 import { GETTING_INFO } from 'torrentStates'
 import CircularProgress from '@material-ui/core/CircularProgress'
 import { useTranslation } from 'react-i18next'
@@ -26,11 +27,15 @@ import {
   SectionHeader,
   CacheSection,
   TorrentFilesSection,
+  FilesFilter,
   Divider,
 } from './style'
 import { DownlodSpeedWidget, UploadSpeedWidget, PeersWidget, SizeWidget, StatusWidget, CategoryWidget } from './widgets'
 import TorrentFunctions from './TorrentFunctions'
 import { isFilePlayable } from './helpers'
+
+// With fewer files there is nothing to search
+const FEW_FILES = 5
 
 const Loader = () => (
   <div style={{ minHeight: '80vh', display: 'grid', placeItems: 'center' }}>
@@ -42,11 +47,12 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
   const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(true)
   const [isDetailedCacheView, setIsDetailedCacheView] = useState(false)
-  const [viewedFileList, setViewedFileList] = useState()
   const [playableFileList, setPlayableFileList] = useState()
   const [seasonAmount, setSeasonAmount] = useState(null)
   const [selectedSeason, setSelectedSeason] = useState()
   const [filesView, setFilesView] = useState('playlist') // 'playlist' | 'all'
+  const [filesQuery, setFilesQuery] = useState('')
+  const [isOnlyNotViewed, setIsOnlyNotViewed] = useState(false)
   const [isSnakeDebugMode] = useState(JSON.parse(localStorage.getItem('isSnakeDebugMode')) || false)
 
   const {
@@ -61,6 +67,13 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
     torrent_size: torrentSize,
     file_stats: torrentFileList,
   } = torrent
+
+  const viewed = useViewed(hash)
+  const viewedFileList = useMemo(() => viewed.map(file => file.file_index).sort((a, b) => a - b), [viewed])
+  const markViewed = useCallback(
+    (fileId, isViewed) => (isViewed ? setViewed(hash, fileId) : removeViewed(hash, fileId)),
+    [hash],
+  )
 
   const cache = useUpdateCache(hash)
   const settings = useGetSettings(cache)
@@ -97,16 +110,6 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
     if (!cacheLoaded && !isLoading) setIsLoading(true)
     if (cacheLoaded && isLoading && torrentLoaded) setIsLoading(false)
   }, [stat, cache, isLoading])
-
-  useEffect(() => {
-    // getting viewed file list
-    axios.post(viewedHost(), { action: 'list', hash }).then(({ data }) => {
-      if (data) {
-        const lst = data.map(itm => itm.file_index).sort((a, b) => a - b)
-        setViewedFileList(lst)
-      } else setViewedFileList()
-    })
-  }, [hash])
 
   useEffect(() => {
     // A DB record without a file list (e.g. added by a client that didn't cache
@@ -225,7 +228,6 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
                   playableFileList={playableFileList}
                   name={name}
                   title={title}
-                  setViewedFileList={setViewedFileList}
                 />
               </div>
             </MainSection>
@@ -272,7 +274,31 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
                 <AllFiles files={torrentFileList} hash={hash} />
               ) : (
                 <>
-                  {seasonAmount?.length > 1 && (
+                  {playableFileList?.length > FEW_FILES && (
+                    <FilesFilter>
+                      <TextField
+                        type='search'
+                        label={t('FilterFiles')}
+                        value={filesQuery}
+                        onChange={event => setFilesQuery(event.target.value)}
+                        variant='outlined'
+                        size='small'
+                      />
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            checked={isOnlyNotViewed}
+                            onChange={event => setIsOnlyNotViewed(event.target.checked)}
+                            color='primary'
+                          />
+                        }
+                        label={t('NotViewedYet')}
+                      />
+                    </FilesFilter>
+                  )}
+
+                  {/* a name is searched for in all seasons */}
+                  {seasonAmount?.length > 1 && !filesQuery.trim() && (
                     <>
                       <SectionSubName mb={7}>{t('SelectSeason')}</SectionSubName>
                       <ButtonGroup style={{ marginBottom: '30px' }} color='secondary'>
@@ -300,6 +326,9 @@ export default function DialogTorrentDetailsContent({ closeDialog, torrent }) {
                     viewedFileList={viewedFileList}
                     selectedSeason={selectedSeason}
                     seasonAmount={seasonAmount}
+                    query={filesQuery}
+                    isOnlyNotViewed={isOnlyNotViewed}
+                    markViewed={markViewed}
                   />
                 </>
               )}

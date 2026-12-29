@@ -2,7 +2,9 @@ import { streamHost } from 'utils/Hosts'
 import isEqual from 'lodash/isEqual'
 import { humanizeSize, detectStandaloneApp } from 'utils/Utils'
 import ptt from 'parse-torrent-title'
-import { Button } from '@material-ui/core'
+import { Button, IconButton } from '@material-ui/core'
+import CheckCircleIcon from '@material-ui/icons/CheckCircle'
+import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked'
 import CopyToClipboard from 'react-copy-to-clipboard'
 import { useTranslation } from 'react-i18next'
 import {
@@ -14,12 +16,11 @@ import {
 } from 'utils/GStreamer'
 import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
 import { externalPlayers, fileLink } from 'utils/ExternalPlayers'
+import { memo, useState } from 'react'
 
 import VideoPlayer from '../../VideoPlayer'
 import PlayFromHere from './PlayFromHere'
 import { TableStyle, ShortTableWrapper, ShortTable } from './style'
-
-const { memo, useState } = require('react')
 
 // russian episode detection support
 ptt.addHandler('episode', /(\d{1,4})[- |. ]серия|серия[- |. ](\d{1,4})/i, {
@@ -33,7 +34,18 @@ ptt.addHandler('season', /сезон[- |. ](\d{1,3})|(\d{1,3})[- |. ]сезон/
 })
 
 const Table = memo(
-  ({ playableFileList, viewedFileList, selectedSeason, seasonAmount, hash, name }) => {
+  ({
+    playableFileList,
+    viewedFileList,
+    selectedSeason,
+    seasonAmount,
+    hash,
+    name,
+    // what the user wants to see of the list
+    query = '',
+    isOnlyNotViewed = false,
+    markViewed,
+  }) => {
     const { t } = useTranslation()
     const [unsupportedPlayers, setUnsupportedPlayers] = useState({})
     const gstRuntime = useGStreamerRuntime()
@@ -76,8 +88,40 @@ const Table = memo(
         <PlayFromHere hash={hash} name={name} files={playableFileList.slice(index)} mediaBase={mediaBase} />
       )
 
-    return !playableFileList?.length ? (
-      'No playable files in this torrent'
+    const viewedMark = (id, isViewed) => {
+      const label = t(isViewed ? 'MarkNotViewed' : 'MarkViewed')
+      return (
+        <IconButton
+          size='small'
+          color='primary'
+          title={label}
+          aria-label={label}
+          onClick={() => markViewed(id, !isViewed)}
+        >
+          {isViewed ? <CheckCircleIcon /> : <RadioButtonUncheckedIcon />}
+        </IconButton>
+      )
+    }
+
+    if (!playableFileList?.length) return 'No playable files in this torrent'
+
+    const text = query.trim().toLowerCase()
+    // `index` is the place in the whole list
+    const rows = playableFileList
+      .map((file, index) => ({
+        ...file,
+        ...ptt.parse(file.path),
+        index,
+        isViewed: Boolean(viewedFileList?.includes(file.id)),
+      }))
+      .filter(
+        ({ path, season, isViewed }) =>
+          (text ? path.toLowerCase().includes(text) : season === selectedSeason || !seasonAmount?.length) &&
+          !(isOnlyNotViewed && isViewed),
+      )
+
+    return !rows.length ? (
+      t('NothingFound')
     ) : (
       <>
         <TableStyle>
@@ -94,156 +138,146 @@ const Table = memo(
           </thead>
 
           <tbody>
-            {playableFileList.map(({ id, path, length }, index) => {
-              const { title, resolution, episode, season } = ptt.parse(path)
-              const isViewed = viewedFileList?.includes(id)
+            {rows.map(({ id, path, length, index, isViewed, title, resolution, episode, season }) => {
               const link = getFileLink(path, id)
               const player = getPlayer(path, id)
               const playerSupported = !unsupportedPlayers[player.key]
               const fullLink = externalLink(link, mediaBase)
 
               return (
-                (season === selectedSeason || !seasonAmount?.length) && (
-                  <tr key={id} className={isViewed ? 'viewed-file-row' : null}>
-                    <td data-label='viewed' aria-label='viewed' className={isViewed ? 'viewed-file-indicator' : null} />
-                    <td data-label='name'>{shouldDisplayFullFileName ? path : title}</td>
-                    {fileHasSeasonText && seasonAmount?.length === 1 && <td data-label='season'>{season}</td>}
-                    {fileHasEpisodeText && <td data-label='episode'>{episode}</td>}
-                    {fileHasResolutionText && <td data-label='resolution'>{resolution}</td>}
-                    <td data-label='size'>{humanizeSize(length)}</td>
-                    <td>
-                      <div className='button-cell'>
-                        <Button onClick={() => preloadBuffer(id)} variant='outlined' color='primary' size='small'>
-                          {t('Preload')}
-                        </Button>
-                        {playerButtons(link)}
-                        {playerSupported ? (
-                          <VideoPlayer
-                            title={title}
-                            hash={hash}
-                            fileId={id}
-                            videoSrc={player.src}
-                            downloadSrc={link}
-                            hls={player.hls}
-                            heartbeatSrc={player.heartbeatSrc}
-                            releaseSrc={player.releaseSrc}
-                            onNotSupported={() => markPlayerUnsupported(player.key)}
-                          />
-                        ) : (
-                          shouldShowOpenLink && (
-                            <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
-                              <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                                {t('OpenLink')}
-                              </Button>
-                            </a>
-                          )
-                        )}
-                        <CopyToClipboard text={fullLink}>
-                          <Button variant='outlined' color='primary' size='small'>
-                            {t('CopyLink')}
-                          </Button>
-                        </CopyToClipboard>
-                        {playFromHere(index)}
-                        {playerSupported && shouldShowOpenLink && (
+                <tr key={id} className={isViewed ? 'viewed-file-row' : null}>
+                  <td data-label='viewed' className='viewed-cell'>
+                    {viewedMark(id, isViewed)}
+                  </td>
+                  <td data-label='name'>{shouldDisplayFullFileName ? path : title}</td>
+                  {fileHasSeasonText && seasonAmount?.length === 1 && <td data-label='season'>{season}</td>}
+                  {fileHasEpisodeText && <td data-label='episode'>{episode}</td>}
+                  {fileHasResolutionText && <td data-label='resolution'>{resolution}</td>}
+                  <td data-label='size'>{humanizeSize(length)}</td>
+                  <td>
+                    <div className='button-cell'>
+                      <Button onClick={() => preloadBuffer(id)} variant='outlined' color='primary' size='small'>
+                        {t('Preload')}
+                      </Button>
+                      {playerButtons(link)}
+                      {playerSupported ? (
+                        <VideoPlayer
+                          title={title}
+                          hash={hash}
+                          fileId={id}
+                          videoSrc={player.src}
+                          downloadSrc={link}
+                          hls={player.hls}
+                          heartbeatSrc={player.heartbeatSrc}
+                          releaseSrc={player.releaseSrc}
+                          onNotSupported={() => markPlayerUnsupported(player.key)}
+                        />
+                      ) : (
+                        shouldShowOpenLink && (
                           <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
                             <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
                               {t('OpenLink')}
                             </Button>
                           </a>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
+                        )
+                      )}
+                      <CopyToClipboard text={fullLink}>
+                        <Button variant='outlined' color='primary' size='small'>
+                          {t('CopyLink')}
+                        </Button>
+                      </CopyToClipboard>
+                      {playFromHere(index)}
+                      {playerSupported && shouldShowOpenLink && (
+                        <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
+                          <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
+                            {t('OpenLink')}
+                          </Button>
+                        </a>
+                      )}
+                    </div>
+                  </td>
+                </tr>
               )
             })}
           </tbody>
         </TableStyle>
 
         <ShortTableWrapper>
-          {playableFileList.map(({ id, path, length }, index) => {
-            const { title, resolution, episode, season } = ptt.parse(path)
-            const isViewed = viewedFileList?.includes(id)
+          {rows.map(({ id, path, length, index, isViewed, title, resolution, episode, season }) => {
             const link = getFileLink(path, id)
             const player = getPlayer(path, id)
             const playerSupported = !unsupportedPlayers[player.key]
             const fullLink = externalLink(link, mediaBase)
 
             return (
-              (season === selectedSeason || !seasonAmount?.length) && (
-                <ShortTable key={id} isViewed={isViewed}>
-                  <div className='short-table-name'>{shouldDisplayFullFileName ? path : title}</div>
-                  <div className='short-table-data'>
-                    {isViewed && (
-                      <div className='short-table-field'>
-                        <div className='short-table-field-name'>{t('Viewed')}</div>
-                        <div className='short-table-field-value'>
-                          <div className='short-table-viewed-indicator' />
-                        </div>
-                      </div>
-                    )}
-                    {fileHasSeasonText && seasonAmount?.length === 1 && (
-                      <div className='short-table-field'>
-                        <div className='short-table-field-name'>{t('Season')}</div>
-                        <div className='short-table-field-value'>{season}</div>
-                      </div>
-                    )}
-                    {fileHasEpisodeText && (
-                      <div className='short-table-field'>
-                        <div className='short-table-field-name'>{t('Episode')}</div>
-                        <div className='short-table-field-value'>{episode}</div>
-                      </div>
-                    )}
-                    {fileHasResolutionText && (
-                      <div className='short-table-field'>
-                        <div className='short-table-field-name'>{t('Resolution')}</div>
-                        <div className='short-table-field-value'>{resolution}</div>
-                      </div>
-                    )}
+              <ShortTable key={id} isViewed={isViewed}>
+                <div className='short-table-name'>{shouldDisplayFullFileName ? path : title}</div>
+                <div className='short-table-data'>
+                  <div className='short-table-field'>
+                    <div className='short-table-field-name'>{t('Viewed')}</div>
+                    <div className='short-table-field-value'>{viewedMark(id, isViewed)}</div>
+                  </div>
+                  {fileHasSeasonText && seasonAmount?.length === 1 && (
                     <div className='short-table-field'>
-                      <div className='short-table-field-name'>{t('Size')}</div>
-                      <div className='short-table-field-value'>{humanizeSize(length)}</div>
+                      <div className='short-table-field-name'>{t('Season')}</div>
+                      <div className='short-table-field-value'>{season}</div>
                     </div>
+                  )}
+                  {fileHasEpisodeText && (
+                    <div className='short-table-field'>
+                      <div className='short-table-field-name'>{t('Episode')}</div>
+                      <div className='short-table-field-value'>{episode}</div>
+                    </div>
+                  )}
+                  {fileHasResolutionText && (
+                    <div className='short-table-field'>
+                      <div className='short-table-field-name'>{t('Resolution')}</div>
+                      <div className='short-table-field-value'>{resolution}</div>
+                    </div>
+                  )}
+                  <div className='short-table-field'>
+                    <div className='short-table-field-name'>{t('Size')}</div>
+                    <div className='short-table-field-value'>{humanizeSize(length)}</div>
                   </div>
-                  <div className='short-table-buttons'>
-                    <Button onClick={() => preloadBuffer(id)} variant='outlined' color='primary' size='small'>
-                      {t('Preload')}
-                    </Button>
+                </div>
+                <div className='short-table-buttons'>
+                  <Button onClick={() => preloadBuffer(id)} variant='outlined' color='primary' size='small'>
+                    {t('Preload')}
+                  </Button>
 
-                    {playerButtons(link)}
+                  {playerButtons(link)}
 
-                    {playerSupported && (
-                      <VideoPlayer
-                        title={title}
-                        hash={hash}
-                        fileId={id}
-                        videoSrc={player.src}
-                        downloadSrc={link}
-                        hls={player.hls}
-                        heartbeatSrc={player.heartbeatSrc}
-                        releaseSrc={player.releaseSrc}
-                        onNotSupported={() => markPlayerUnsupported(player.key)}
-                      />
-                    )}
+                  {playerSupported && (
+                    <VideoPlayer
+                      title={title}
+                      hash={hash}
+                      fileId={id}
+                      videoSrc={player.src}
+                      downloadSrc={link}
+                      hls={player.hls}
+                      heartbeatSrc={player.heartbeatSrc}
+                      releaseSrc={player.releaseSrc}
+                      onNotSupported={() => markPlayerUnsupported(player.key)}
+                    />
+                  )}
 
-                    {shouldShowOpenLink && (
-                      <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
-                        <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
-                          {t('OpenLink')}
-                        </Button>
-                      </a>
-                    )}
-
-                    <CopyToClipboard text={fullLink}>
-                      <Button variant='outlined' color='primary' size='small'>
-                        {t('CopyLink')}
+                  {shouldShowOpenLink && (
+                    <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
+                      <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
+                        {t('OpenLink')}
                       </Button>
-                    </CopyToClipboard>
+                    </a>
+                  )}
 
-                    {playFromHere(index)}
-                  </div>
-                </ShortTable>
-              )
+                  <CopyToClipboard text={fullLink}>
+                    <Button variant='outlined' color='primary' size='small'>
+                      {t('CopyLink')}
+                    </Button>
+                  </CopyToClipboard>
+
+                  {playFromHere(index)}
+                </div>
+              </ShortTable>
             )
           })}
         </ShortTableWrapper>

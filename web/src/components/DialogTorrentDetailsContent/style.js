@@ -122,6 +122,18 @@ export const TorrentFilesSection = styled.section`
   `}
 `
 
+export const FilesFilter = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  margin-bottom: 30px;
+
+  > .MuiTextField-root {
+    flex: 0 1 400px;
+  }
+`
+
 export const SectionSubName = styled.div`
   ${({
     theme: {
