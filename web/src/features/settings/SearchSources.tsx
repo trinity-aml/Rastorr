@@ -160,7 +160,7 @@ const RutorState = () => {
   const { t } = useTranslation()
   const { rutor } = useRutor(true)
   if (!rutor?.enabled) return null
-  const { loading, torrents, complete, updated, error } = rutor
+  const { loading, torrents, complete, updated, fallback, error } = rutor
   if (!torrents) {
     return (
       <p role='status' className={loading ? '' : 'bad'}>
@@ -172,7 +172,11 @@ const RutorState = () => {
     <div role='status'>
       <p>{t('RutorCount', { number: formatNumber(torrents), date: updated ? formatMoment(updated) : '–' })}</p>
       {!complete && <p className='bad'>{t('RutorDamaged')}</p>}
-      {loading ? <p>{t('RutorUpdating')}</p> : error && <p className='bad'>{t('RutorNotUpdated', { error })}</p>}
+      {loading ? (
+        <p>{t('RutorUpdating')}</p>
+      ) : (
+        error && <p className='bad'>{t(fallback ? 'RutorFallback' : 'RutorNotUpdated', { error })}</p>
+      )}
     </div>
   )
 }

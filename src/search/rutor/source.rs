@@ -8,7 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-const STANDARD: &str = "http://releases.yourok.ru/torr/rutor.ls";
+/// The main address and the one for the time when it does not work
+pub const STANDARD: [&str; 2] = ["https://trinity-aml.github.io/rutor/rutor.ls", ORIGINAL];
+/// Where the original gets the list
+const ORIGINAL: &str = "http://releases.yourok.ru/torr/rutor.ls";
 /// A file younger than this is not loaded again
 const FRESH: Duration = Duration::from_secs(175 * 60);
 /// The list has about 50 MB. Another address may lead to anything.
@@ -22,20 +25,41 @@ pub enum SourceError {
     Fetch(#[from] FetchError),
 }
 
-/// The addresses to try for what was typed in, none if it is not one. `http://` may be missing, incomplete or there
-/// twice, and there may be too many slashes.
-pub fn addresses(typed: &str) -> Vec<String> {
+/// A place to get the list from
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub name: &'static str,
+    /// The first one that answers is used
+    addresses: Vec<String>,
+}
+
+/// The places in the order in which they are tried: the address from the settings, if there is one, and the standard
+/// ones.
+pub fn places(typed: &str, standard: &[String]) -> Vec<Place> {
+    let mut places = Vec::new();
+    places.extend(addresses(typed).map(|addresses| Place { name: "settings", addresses }));
+    for (name, address) in ["main", "reserve"].into_iter().zip(standard) {
+        if !places.iter().any(|place| place.addresses.contains(address)) {
+            places.push(Place { name, addresses: vec![address.clone()] });
+        }
+    }
+    places
+}
+
+/// The addresses to try for what was typed in, none of them if it makes no sense, and `None` if there is nothing.
+/// `http://` may be missing, incomplete or there twice, and there may be too many slashes.
+fn addresses(typed: &str) -> Option<Vec<String>> {
     let (mut scheme, mut rest) = (None, typed.trim());
     while let Some((found, after)) = split_scheme(rest) {
         (scheme, rest) = (Some(found), after);
     }
     let rest = rest.trim_start_matches('/');
     if rest.is_empty() {
-        return vec![STANDARD.to_owned()];
+        return None;
     }
     // `ftp://host`, `magnet:?xt`
     if rest.split(['/', '?']).next().is_some_and(|host| host.ends_with(':')) {
-        return Vec::new();
+        return Some(Vec::new());
     }
     let address = |scheme| {
         let mut url = Url::parse(&format!("{scheme}://{rest}")).ok()?;
@@ -43,7 +67,7 @@ pub fn addresses(typed: &str) -> Vec<String> {
         url.set_fragment(None);
         Some(url.into())
     };
-    scheme.map_or(vec!["http", "https"], |scheme| vec![scheme]).into_iter().filter_map(address).collect()
+    Some(scheme.map_or(vec!["http", "https"], |scheme| vec![scheme]).into_iter().filter_map(address).collect())
 }
 
 fn split_scheme(text: &str) -> Option<(&'static str, &str)> {
@@ -76,45 +100,58 @@ struct Origin {
     version: Version,
 }
 
+/// What was downloaded from a place last
+#[derive(Default)]
+struct Latest {
+    version: Option<Version>,
+    /// Why it was not used
+    refused: Option<String>,
+}
+
 pub struct Source {
-    addresses: Vec<String>,
+    pub places: Vec<Place>,
+    latest: Vec<Latest>,
     file: PathBuf,
     notes: PathBuf,
-    /// Whether the file that is there comes from here
-    is_origin: bool,
-    /// The version that was downloaded last
-    known: Option<Version>,
-    /// Why it was not used
-    pub refused: Option<String>,
+    /// The place that the file comes from
+    origin: Option<usize>,
+    /// Why the places before the one that is used were of no use
+    pub passed_over: Option<String>,
 }
 
 impl Source {
-    pub fn new(file: &Path, addresses: Vec<String>) -> Self {
+    pub fn new(file: &Path, places: Vec<Place>) -> Self {
         let notes = file.with_extension("json");
         let size = std::fs::metadata(file).map(|data| data.len()).ok();
-        let origin = std::fs::read(&notes).ok().and_then(|text| serde_json::from_slice::<Origin>(&text).ok());
-        let origin = origin.filter(|origin| Some(origin.size) == size);
+        let known = std::fs::read(&notes).ok().and_then(|text| serde_json::from_slice::<Origin>(&text).ok());
+        let known = known.filter(|origin| Some(origin.size) == size);
         // a list without notes was loaded by the original or an older version
-        let address = origin.as_ref().map_or(STANDARD, |origin| &origin.address);
-        let is_origin = size.is_some() && addresses.first().is_some_and(|first| first == address);
-        let known = origin.filter(|_| is_origin).map(|origin| origin.version);
-        Self { addresses, file: file.to_owned(), notes, is_origin, known, refused: None }
+        let address = known.as_ref().map_or(ORIGINAL, |origin| &origin.address);
+        let has_address = |place: &Place| place.addresses.iter().any(|other| other == address);
+        let origin = size.and_then(|_| places.iter().position(has_address));
+        let mut latest: Vec<_> = places.iter().map(|_| Latest::default()).collect();
+        if let Some(number) = origin {
+            latest[number].version = known.map(|origin| origin.version);
+        }
+        Self { places, latest, file: file.to_owned(), notes, origin, passed_over: None }
     }
 
-    /// Whether the file comes from here and is so young that there cannot be a newer one.
+    /// Whether the file comes from the first place and is so young that there cannot be a newer one.
     pub fn is_fresh(&self) -> bool {
         let modified = std::fs::metadata(&self.file).and_then(|data| data.modified());
-        self.is_origin && modified.is_ok_and(|time| SystemTime::now().duration_since(time).is_ok_and(|age| age < FRESH))
+        self.origin == Some(0) && modified.is_ok_and(|time| SystemTime::now().duration_since(time).is_ok_and(|age| age < FRESH))
     }
 
-    /// Downloads the list to `new` unless it is the one that was downloaded last. Returns whether it did.
-    pub async fn download(&mut self, new: &Path) -> Result<bool, SourceError> {
+    /// Downloads the list of a place to `new` unless it still has the one that was downloaded last. Returns whether it
+    /// did.
+    pub async fn download(&mut self, number: usize, new: &Path) -> Result<bool, SourceError> {
+        let (place, latest) = (&self.places[number], &mut self.latest[number]);
         let mut first_error = None;
-        for address in &self.addresses {
-            match http_client::download(address, new, MAX_SIZE, self.known.as_ref()).await {
+        for address in &place.addresses {
+            match http_client::download(address, new, MAX_SIZE, latest.version.as_ref()).await {
                 Ok(None) => return Ok(false),
                 Ok(version) => {
-                    (self.known, self.refused) = (version, None);
+                    *latest = Latest { version, refused: None };
                     return Ok(true);
                 }
                 Err(err) => {
@@ -131,15 +168,30 @@ impl Source {
     }
 
     /// The file is of no use, so its version is to be downloaded again.
-    pub fn forget_version(&mut self) {
-        self.known = None;
+    pub fn forget_file(&mut self) {
+        self.origin = None;
+        self.latest.iter_mut().filter(|latest| latest.refused.is_none()).for_each(|latest| latest.version = None);
     }
 
-    /// What was downloaded is now the file.
-    pub fn used(&mut self) -> io::Result<()> {
-        self.is_origin = true;
-        let version = self.known.clone().unwrap_or_default();
-        let origin = Origin { address: self.addresses[0].clone(), size: std::fs::metadata(&self.file)?.len(), version };
+    /// Why the version that a place still has was not used.
+    pub fn refused(&self, number: usize) -> Option<&String> {
+        self.latest[number].refused.as_ref()
+    }
+
+    pub fn refuse(&mut self, number: usize, reason: String) {
+        self.latest[number].refused = Some(reason);
+    }
+
+    /// What was downloaded from a place is now the file.
+    pub fn used(&mut self, number: usize) -> io::Result<()> {
+        self.latest[number].refused = None;
+        let version = self.latest[number].version.take();
+        // others may still have the version that was there before, but the file is another one now
+        self.forget_file();
+        self.origin = Some(number);
+        let address = self.places[number].addresses[0].clone();
+        let origin = Origin { address, size: std::fs::metadata(&self.file)?.len(), version: version.clone().unwrap_or_default() };
+        self.latest[number].version = version;
         std::fs::write(&self.notes, serde_json::to_vec(&origin)?)
     }
 
@@ -163,21 +215,34 @@ mod tests {
             "http:/host/torr/rutor.ls", "http//host/torr/rutor.ls", "http:host/torr/rutor.ls", "http:\\\\host\\torr\\rutor.ls",
             "http://http://host/torr/rutor.ls", "https://http://host/torr/rutor.ls#x",
         ] {
-            assert_eq!(addresses(typed), ["http://host/torr/rutor.ls"], "{typed}");
+            assert_eq!(addresses(typed).unwrap(), ["http://host/torr/rutor.ls"], "{typed}");
         }
         for typed in ["host:81/rutor.ls", "//host:81/rutor.ls/", "host:81//rutor.ls"] {
-            assert_eq!(addresses(typed), ["http://host:81/rutor.ls", "https://host:81/rutor.ls"], "{typed}");
+            assert_eq!(addresses(typed).unwrap(), ["http://host:81/rutor.ls", "https://host:81/rutor.ls"], "{typed}");
         }
         // names that only start like it
-        assert_eq!(addresses("httpbin.org/a/")[0], "http://httpbin.org/a");
-        assert_eq!(addresses("https.example")[0], "http://https.example/");
-        assert_eq!(addresses("https://mirror/https://host//file/"), ["https://mirror/https://host/file"]);
-        assert_eq!(addresses("https://u:p@host/get//file?name=/a//b/"), ["https://u:p@host/get/file?name=/a//b/"]);
+        assert_eq!(addresses("httpbin.org/a/").unwrap()[0], "http://httpbin.org/a");
+        assert_eq!(addresses("https.example").unwrap()[0], "http://https.example/");
+        assert_eq!(addresses("https://mirror/https://host//file/").unwrap(), ["https://mirror/https://host/file"]);
+        assert_eq!(addresses("https://u:p@host/get//file?name=/a//b/").unwrap(), ["https://u:p@host/get/file?name=/a//b/"]);
         for nothing in ["", "  ", "/", "http://", "https:"] {
-            assert_eq!(addresses(nothing), [STANDARD], "{nothing}");
+            assert_eq!(addresses(nothing), None, "{nothing}");
         }
         for wrong in ["ftp://host/file", "magnet:?xt=1", "a b/c", "http://[x"] {
-            assert_eq!(addresses(wrong), [""; 0], "{wrong}");
+            assert_eq!(addresses(wrong).unwrap(), [""; 0], "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_address_from_the_settings_comes_first() {
+        let standard = STANDARD.map(str::to_owned);
+        let names = |typed: &str| places(typed, &standard).iter().map(|place| place.name).collect::<Vec<_>>();
+        assert_eq!(names(""), ["main", "reserve"]);
+        assert_eq!(names("host/list"), ["settings", "main", "reserve"]);
+        // it makes no sense, which is told, but there are others
+        assert_eq!(names("ftp://host/list"), ["settings", "main", "reserve"]);
+        // none is tried twice
+        assert_eq!(names(&format!("{}/", STANDARD[0])), ["settings", "reserve"]);
+        assert_eq!(names(STANDARD[1].trim_start_matches("http://")), ["settings", "main"]);
     }
 }

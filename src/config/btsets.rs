@@ -105,7 +105,7 @@ pub struct BtSets {
     pub friendly_name: String,
 
     pub enable_rutor_search: bool,
-    /// Address of the RuTor list, empty for the standard one
+    /// Address of the RuTor list. The standard ones are used if it is empty or does not work
     #[serde(rename = "RutorListURL")]
     pub rutor_list_url: String,
 

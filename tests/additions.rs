@@ -122,7 +122,7 @@ fn the_state_of_the_rutor_list_is_told() {
     assert_eq!(sets(json!({"action": "get"})).json()["RutorListURL"], json!("127.0.0.1:1//list/"));
     assert_eq!(sets(json!({"action": "set", "sets": {"EnableRutorSearch": false}})).status, 200);
     let status = server.get("/rutor/status").json();
-    assert_eq!(status, json!({"enabled": false, "loading": false, "torrents": 0, "complete": false, "updated": null, "error": ""}));
+    assert_eq!(status, json!({"enabled": false, "loading": false, "torrents": 0, "complete": false, "updated": null, "fallback": false, "error": ""}));
     server.stop();
     let server = TestServer::start(dir.path(), &["--httpauth"]);
     assert_eq!(server.get("/rutor/status").status, 401);

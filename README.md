@@ -88,7 +88,8 @@ is shown; another title for the torrent (**Edit**) makes it look again.
 
 The server does not ask RuTor itself. It downloads a ready-made list (about 50 MB) into its settings folder and
 searches that, which takes about 400 MB of RAM. Every 3 hours it looks for a newer one. **Settings → Search** has a
-field for the address of another list, such as `http://yourrutorbase.com/rutor.ls`; `http://` can be left out. A new
+field for the address of another list, such as `http://yourrutorbase.com/rutor.ls`; `http://` can be left out. If
+it is empty or does not work, the server takes its standard address, and if that does not work either, a reserve. A new
 list replaces the old one only after it could be read. `/rutor/status` tells how many torrents there are, whether the
 list is loading, and what went wrong.
 

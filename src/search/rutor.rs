@@ -7,7 +7,7 @@ use super::TorrentDetails;
 use chrono::{DateTime, Utc};
 use list::{List, ListError};
 use serde::Serialize;
-use source::{Source, SourceError};
+use source::{Place, Source, SourceError};
 use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ enum RutorError {
     List(#[from] ListError),
     #[error("{0}")]
     Io(#[from] io::Error),
-    #[error("the list is damaged ({0}), the one from before has more torrents")]
+    #[error("the list is damaged: {0}")]
     Damaged(String),
     /// The server still has the version that could not be used
     #[error("{0}")]
@@ -39,6 +39,8 @@ enum RutorError {
 pub struct Rutor {
     file: PathBuf,
     offline: bool,
+    /// Addresses that are used if there is none in the settings or if that one does not work
+    standard: Vec<String>,
     state: RwLock<State>,
     control: Mutex<Control>,
 }
@@ -48,13 +50,14 @@ struct State {
     list: Option<Arc<List>>,
     is_loading: bool,
     updated: Option<DateTime<Utc>>,
+    is_fallback: bool,
     error: String,
 }
 
 #[derive(Default)]
 struct Control {
     /// Cancelled to switch the search off or to change the addresses; present while it is on
-    running: Option<(CancellationToken, Vec<String>)>,
+    running: Option<(CancellationToken, Vec<Place>)>,
     /// It may still be ending
     task: Option<JoinHandle<()>>,
 }
@@ -72,26 +75,32 @@ pub struct RutorStatus {
     /// When this was the newest list, null without one
     #[schema(value_type = Option<String>, format = DateTime)]
     pub updated: Option<DateTime<Utc>>,
-    /// Why there is no list or no newer one
+    /// The first address does not work, so the list comes from another one
+    pub fallback: bool,
+    /// Why there is no list, no newer one or none from the first address
     pub error: String,
 }
 
 impl Rutor {
     pub fn new(dir: &Path, offline: bool) -> Arc<Self> {
-        Arc::new(Self { file: dir.join("rutor.ls"), offline, state: RwLock::default(), control: Mutex::default() })
+        Self::with_addresses(dir, offline, source::STANDARD.map(str::to_owned).to_vec())
+    }
+
+    fn with_addresses(dir: &Path, offline: bool, standard: Vec<String>) -> Arc<Self> {
+        Arc::new(Self { file: dir.join("rutor.ls"), offline, standard, state: RwLock::default(), control: Mutex::default() })
     }
 
     /// Switches the search on or off, or changes the address of the list. `stop` ends it with the server.
     pub fn enable(self: &Arc<Self>, enabled: bool, address: &str, stop: &CancellationToken) {
-        let wanted = enabled.then(|| source::addresses(address));
+        let wanted = enabled.then(|| source::places(address, &self.standard));
         let mut control = self.control.lock().unwrap_or_else(PoisonError::into_inner);
-        if control.running.as_ref().map(|(_, addresses)| addresses) == wanted.as_ref() {
+        if control.running.as_ref().map(|(_, places)| places) == wanted.as_ref() {
             return;
         }
         if let Some((token, _)) = control.running.take() {
             token.cancel();
         }
-        let Some(addresses) = wanted else {
+        let Some(places) = wanted else {
             self.change(|state| *state = State::default());
             crate::memory::give_back(&tokio::runtime::Handle::current());
             return;
@@ -99,12 +108,13 @@ impl Rutor {
         // a list from another address is better than none
         self.change(|state| {
             state.is_loading = true;
+            state.is_fallback = false;
             state.error.clear();
         });
         let token = stop.child_token();
-        let run = Arc::clone(self).run(addresses.clone(), token.clone(), control.task.take());
+        let run = Arc::clone(self).run(places.clone(), token.clone(), control.task.take());
         control.task = Some(tokio::spawn(run));
-        control.running = Some((token, addresses));
+        control.running = Some((token, places));
     }
 
     fn change(&self, change: impl FnOnce(&mut State)) {
@@ -132,27 +142,26 @@ impl Rutor {
             torrents: state.list.as_ref().map_or(0, |list| list.torrents.len()),
             complete: state.list.as_ref().is_some_and(|list| list.damage.is_none()),
             updated: state.updated,
+            fallback: state.is_fallback,
             error: state.error.clone(),
         }
     }
 
-    async fn run(self: Arc<Self>, addresses: Vec<String>, stop: CancellationToken, before: Option<JoinHandle<()>>) {
+    async fn run(self: Arc<Self>, places: Vec<Place>, stop: CancellationToken, before: Option<JoinHandle<()>>) {
         // both would write to the same files
         if let Some(before) = before {
             let _ = before.await;
         }
-        let mut source = Source::new(&self.file, addresses);
+        let mut source = Source::new(&self.file, places);
         while !stop.is_cancelled() {
             self.change_unless(&stop, |state| state.is_loading = true);
             let result = self.refresh(&mut source, &stop).await;
-            if let Err(err) = &result {
-                tracing::error!("Error updating the RuTor list: {err}");
-            }
             let modified = std::fs::metadata(&self.file).and_then(|data| data.modified()).ok();
             self.change_unless(&stop, |state| {
                 state.is_loading = false;
                 state.updated = modified.filter(|_| state.list.is_some()).map(DateTime::from);
-                state.error = result.err().map(|err| err.to_string()).unwrap_or_default();
+                state.is_fallback = result.is_ok() && source.passed_over.is_some();
+                state.error = result.err().map(|err| err.to_string()).or_else(|| source.passed_over.clone()).unwrap_or_default();
             });
             let pause = if self.list().is_some() { REFRESH } else { RETRY };
             stop.run_until_cancelled(tokio::time::sleep(pause)).await;
@@ -161,6 +170,7 @@ impl Rutor {
 
     /// Gets the newest list. If that fails, the one from before stays, or is read from the file.
     async fn refresh(&self, source: &mut Source, stop: &CancellationToken) -> Result<(), RutorError> {
+        source.passed_over = None;
         let is_newest = self.offline || source.is_fresh();
         let updated = if is_newest { Ok(false) } else { self.update(source, stop).await };
         if stop.is_cancelled() || self.list().is_some() {
@@ -175,46 +185,93 @@ impl Rutor {
             // the file is young or still the newest one, but it is damaged
             Err(err) if updated.is_ok() && !self.offline => {
                 tracing::error!("Error loading the RuTor list: {err}");
-                source.forget_version();
+                source.forget_file();
                 self.update(source, stop).await.map(drop)
             }
             Err(err) => Err(updated.err().unwrap_or(err)),
         }
     }
 
-    /// Downloads the list if there is a newer one. Returns whether there is.
+    /// Goes through the places until one has a list that can be used. Returns whether it is another one than before.
     async fn update(&self, source: &mut Source, stop: &CancellationToken) -> Result<bool, RutorError> {
-        tracing::info!("Updating the RuTor list");
-        let new = self.file.with_extension("tmp");
-        let result = match stop.run_until_cancelled(source.download(&new)).await {
-            None => Ok(false),
-            Some(Err(err)) => Err(err.into()),
-            Some(Ok(false)) => match &source.refused {
-                Some(reason) => return Err(RutorError::Refused(reason.clone())),
-                None => {
-                    source.confirmed();
-                    return Ok(false);
+        let (new, part) = (self.file.with_extension("tmp"), self.file.with_extension("part"));
+        // the numbers of places
+        let (mut used, mut damaged, mut first_error) = (None, None, None);
+        for number in 0..source.places.len() {
+            tracing::info!("Updating the RuTor list, address: {}", source.places[number].name);
+            let result = self.update_from(source, number, &new, stop).await;
+            if stop.is_cancelled() {
+                break;
+            }
+            let damage = self.list().and_then(|list| list.damage.clone());
+            match (result, damage) {
+                // another place may have the whole list
+                (Ok(false), Some(damage)) => {
+                    used = used.or(Some((number, false)));
+                    first_error = first_error.or(Some((number, RutorError::Damaged(damage))));
                 }
-            },
-            Some(Ok(true)) => {
-                let (file, new, present) = (self.file.clone(), new.clone(), self.list());
-                let list = blocking(move || exchange(&file, &new, present.as_deref())).await;
-                source.refused = list.as_ref().err().map(ToString::to_string);
-                match list {
-                    Ok(list) => {
-                        if let Err(err) = source.used() {
-                            tracing::warn!("It cannot be noted which RuTor list this is: {err}");
-                        }
-                        let is_new = list.is_some();
-                        list.into_iter().for_each(|list| self.set_list(list, stop));
-                        Ok(is_new)
+                (Ok(is_new), _) => {
+                    used = Some((number, is_new));
+                    break;
+                }
+                (Err(err), _) => {
+                    tracing::error!("Error updating the RuTor list, address: {}: {err}", source.places[number].name);
+                    if damaged.is_none() && matches!(err, RutorError::Damaged(_)) && std::fs::rename(&new, &part).is_ok() {
+                        damaged = Some(number);
                     }
-                    Err(err) => Err(err),
+                    first_error = first_error.or(Some((number, err)));
                 }
             }
-        };
-        let _ = tokio::fs::remove_file(&new).await;
-        result
+        }
+        if let (None, Some(number), false) = (used, damaged, stop.is_cancelled()) {
+            used = self.put(source, number, &part, true, stop).await.ok().map(|is_new| (number, is_new));
+        }
+        for file in [new, part] {
+            let _ = std::fs::remove_file(file);
+        }
+        match (used, first_error) {
+            (Some((number, is_new)), error) => {
+                source.passed_over = error.filter(|(before, _)| *before < number).map(|(_, err)| err.to_string());
+                Ok(is_new)
+            }
+            (None, Some((_, err))) => Err(err),
+            (None, None) => Ok(false),
+        }
+    }
+
+    /// Downloads the list of a place if it has a newer one. Returns whether it does.
+    async fn update_from(&self, source: &mut Source, number: usize, new: &Path, stop: &CancellationToken) -> Result<bool, RutorError> {
+        match stop.run_until_cancelled(source.download(number, new)).await {
+            None => Ok(false),
+            Some(Ok(true)) => self.put(source, number, new, false, stop).await,
+            Some(Ok(false)) => match source.refused(number) {
+                Some(reason) => Err(RutorError::Refused(reason.clone())),
+                None => {
+                    source.confirmed();
+                    Ok(false)
+                }
+            },
+            Some(Err(err)) => Err(err.into()),
+        }
+    }
+
+    /// Uses what was downloaded from a place, if it can be used. Returns whether it is another list than before.
+    async fn put(&self, source: &mut Source, number: usize, new: &Path, may_be_damaged: bool, stop: &CancellationToken) -> Result<bool, RutorError> {
+        let (file, new, present) = (self.file.clone(), new.to_owned(), self.list());
+        match blocking(move || exchange(&file, &new, present.as_deref(), may_be_damaged)).await {
+            Ok(list) => {
+                if let Err(err) = source.used(number) {
+                    tracing::warn!("It cannot be noted which RuTor list this is: {err}");
+                }
+                let is_new = list.is_some();
+                list.into_iter().for_each(|list| self.set_list(list, stop));
+                Ok(is_new)
+            }
+            Err(err) => {
+                source.refuse(number, err.to_string());
+                Err(err)
+            }
+        }
     }
 
     fn set_list(&self, list: List, stop: &CancellationToken) {
@@ -240,8 +297,8 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, RutorError
 }
 
 /// Puts the new list in the place of the old one, but only after it could be read. Returns nothing if it is the
-/// `present` one. A damaged list has to have more torrents than the old one.
-fn exchange(file: &Path, new: &Path, present: Option<&List>) -> Result<Option<List>, RutorError> {
+/// `present` one. If it may be damaged, it still has to have more torrents than the old one then.
+fn exchange(file: &Path, new: &Path, present: Option<&List>, may_be_damaged: bool) -> Result<Option<List>, RutorError> {
     if present.is_some() && have_same_content(file, new) {
         std::fs::rename(new, file)?;
         return Ok(None);
@@ -249,8 +306,8 @@ fn exchange(file: &Path, new: &Path, present: Option<&List>) -> Result<Option<Li
     let list = List::load(new)?;
     if let Some(damage) = &list.damage {
         let count = |list: &List| list.torrents.len();
-        let before = present.map_or_else(|| List::load(file).map_or(0, |old| count(&old)), count);
-        if before >= count(&list) {
+        let before = || present.map_or_else(|| List::load(file).map_or(0, |old| count(&old)), count);
+        if !may_be_damaged || before() >= count(&list) {
             return Err(RutorError::Damaged(damage.clone()));
         }
     }
@@ -361,7 +418,13 @@ mod tests {
 
     /// Starts the search anew, as after a restart of the server.
     async fn started(dir: &Path, address: &str) -> (Arc<Rutor>, CancellationToken) {
-        let (rutor, stop) = (Rutor::new(dir, false), CancellationToken::new());
+        started_with(dir, address, &[]).await
+    }
+
+    /// `standard` are the addresses after the one from the settings.
+    async fn started_with(dir: &Path, address: &str, standard: &[&str]) -> (Arc<Rutor>, CancellationToken) {
+        let standard = standard.iter().map(|address| (*address).to_owned()).collect();
+        let (rutor, stop) = (Rutor::with_addresses(dir, false, standard), CancellationToken::new());
         rutor.enable(true, address, &stop);
         ready(&rutor).await;
         (rutor, stop)
@@ -515,8 +578,8 @@ mod tests {
     async fn a_list_that_was_refused_is_not_downloaded_again() {
         let (dir, (site, host)) = (tempfile::tempdir().unwrap(), Site::start().await);
         site.put(b"junk".to_vec());
-        let rutor = Rutor::new(dir.path(), false);
-        let (mut source, stop) = (Source::new(&rutor.file, source::addresses(&format!("{host}/a/list"))), CancellationToken::new());
+        let rutor = Rutor::with_addresses(dir.path(), false, Vec::new());
+        let (mut source, stop) = (Source::new(&rutor.file, source::places(&format!("{host}/a/list"), &[])), CancellationToken::new());
         for _ in 0..3 {
             let error = rutor.refresh(&mut source, &stop).await.unwrap_err().to_string();
             assert!(error.contains("not a RuTor list"), "{error}");
@@ -552,6 +615,79 @@ mod tests {
         rutor.enable(false, "", &stop);
         let status = rutor.status();
         assert_eq!((status.enabled, status.loading, status.torrents, status.updated), (false, false, 0, None));
+    }
+
+    #[tokio::test]
+    async fn the_next_address_is_used_if_one_does_not_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let ((own, a), (main, b), (reserve, c)) = (Site::start().await, Site::start().await, Site::start().await);
+        let [a, b, c] = [a, b, c].map(|host| format!("http://{host}/a/list"));
+        let sent = || [own.sent(), main.sent(), reserve.sent()];
+        let state = |rutor: &Rutor| (rutor.status().torrents, rutor.status().fallback, rutor.status().error);
+        let standard = [&*b, &*c];
+        let start = || started_with(dir.path(), &a, &standard);
+        let good = String::new;
+        own.put(packed(&titles(&["one"])));
+        main.put(packed(&titles(&["one", "two"])));
+        reserve.put(packed(&titles(&["one", "two", "three"])));
+        // the one from the settings comes first
+        let (rutor, stop) = start().await;
+        assert_eq!((state(&rutor), sent()), ((1, false, good()), [1, 0, 0]));
+        stop.cancel();
+
+        // it does not work, then neither does the main one, for other reasons
+        make_old(dir.path());
+        own.put(Vec::new());
+        let (rutor, stop) = start().await;
+        assert_eq!((state(&rutor), sent()), ((2, true, "404 Not Found".to_owned()), [1, 1, 0]));
+        stop.cancel();
+        main.put(b"<html>".to_vec());
+        let (rutor, stop) = start().await;
+        assert_eq!((state(&rutor), sent()), ((3, true, "404 Not Found".to_owned()), [1, 2, 1]));
+        stop.cancel();
+
+        // the list from the reserve is young, but the others are asked first; it is not sent again
+        let (rutor, stop) = start().await;
+        assert_eq!((state(&rutor), sent()), ((3, true, "404 Not Found".to_owned()), [1, 3, 1]));
+        stop.cancel();
+        own.put(packed(&titles(&["one"])));
+        let (rutor, stop) = start().await;
+        assert_eq!((state(&rutor), sent()), ((1, false, good()), [2, 3, 1]));
+        stop.cancel();
+
+        // a wrong address is told too
+        let (rutor, stop) = started_with(dir.path(), "ftp://x/y", &[&c]).await;
+        assert_eq!(state(&rutor), (3, true, "wrong address".to_owned()));
+        stop.cancel();
+        // none works: the list from before stays
+        reserve.put(Vec::new());
+        let (rutor, stop) = started_with(dir.path(), "", &[&b, &c]).await;
+        assert_eq!((rutor.status().torrents, rutor.status().fallback), (3, false));
+        assert!(rutor.status().error.contains("not a RuTor list"));
+        stop.cancel();
+    }
+
+    #[tokio::test]
+    async fn a_whole_list_is_better_than_a_damaged_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let ((main, a), (reserve, b)) = (Site::start().await, Site::start().await);
+        let [a, b] = [a, b].map(|host| format!("http://{host}/a/list"));
+        let damaged = cut_off(&(titles(&["one", "two", "three"]).replace(']', ",") + "{"));
+        main.put(damaged);
+        // there is no other
+        let rutor = Rutor::with_addresses(dir.path(), false, Vec::new());
+        let (mut source, stop) = (Source::new(&rutor.file, source::places("", &[a, b])), CancellationToken::new());
+        rutor.refresh(&mut source, &stop).await.unwrap();
+        let status = rutor.status();
+        assert_eq!((status.torrents, status.complete, source.passed_over.is_none()), (3, false, true));
+        // now there is
+        reserve.put(packed(&titles(&["one", "two"])));
+        make_old(dir.path());
+        rutor.refresh(&mut source, &stop).await.unwrap();
+        let status = rutor.status();
+        assert_eq!((status.torrents, status.complete, main.sent(), reserve.sent()), (2, true, 1, 1));
+        assert!(source.passed_over.as_ref().is_some_and(|reason| reason.contains("damaged")));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "only the list and its notes stay");
     }
 
     #[test]

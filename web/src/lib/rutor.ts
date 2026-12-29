@@ -11,6 +11,8 @@ export interface RutorStatus {
   // false if only a part of it could be read
   complete: boolean
   updated: string | null
+  // it comes from another address, and `error` tells why the first one does not work
+  fallback: boolean
   error: string
 }
 

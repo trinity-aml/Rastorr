@@ -238,6 +238,21 @@ test('the list of RuTor has an address, and it is told how it gets on', async ()
   expect(screen.getByText(t('RutorNotUpdated', { error: '404 Not Found' }))).toBeTruthy()
 })
 
+test('it is told if the address of the list does not work and another one is used', async () => {
+  const status = {
+    enabled: true,
+    loading: false,
+    torrents: 5,
+    complete: true,
+    updated: null,
+    fallback: true,
+    error: 'timeout',
+  }
+  open('search', false, { '/settings': { ...KNOWN, EnableRutorSearch: true }, '/rutor/status': status })
+  expect(await screen.findByText(t('RutorFallback', { error: 'timeout' }))).toBeTruthy()
+  expect(screen.queryByText(t('RutorNotUpdated', { error: 'timeout' }))).toBeNull()
+})
+
 test('JacRed has an address and a test of its own', async () => {
   const { requests } = open('search', true, { '/jacred/test': { success: true } })
   await toggle(t('JacRed.EnableJacRedSearch'))
