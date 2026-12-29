@@ -93,6 +93,15 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 - `--disable-shutdown` (`TS_DISABLE_SHUTDOWN`): nobody can stop the server over HTTP
 - changes of `accs.db` count without a restart
 - the page as an app, see below
+- *Continue watching* in the header and on the posters: what was not watched to the end goes on from
+  there. This too needs *TrackTimecode*
+- the sound can be changed while a film plays (with GStreamer); the player shows speed, peers and cache
+- single files can be marked as viewed, the list of files can be searched, and *Info* shows what is in a
+  file: codecs, resolution, HDR, sound and subtitles (needs ffprobe)
+- the search asks Torznab, RuTor and JacRed at once and shows a torrent that several trackers have once
+- several torrents can be dropped or deleted together; a playlist of the torrents that the list shows
+- what the button *Play* of a torrent opens: the player of the page, another program, or the link is copied
+- torrents can be added without saving them to the library
 
 ## The page as an app
 
