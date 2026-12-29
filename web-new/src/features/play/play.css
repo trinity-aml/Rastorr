@@ -1,0 +1,40 @@
+.choices {
+  margin: 0 -12px;
+}
+
+.choices-hint {
+  text-align: center;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+.choice > span:not(.choice-viewed) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.choice > .icon {
+  margin-right: 14px;
+  color: var(--accent);
+}
+
+.choice small {
+  display: block;
+}
+
+.choice:hover,
+.choice:focus {
+  outline: 0;
+  background: var(--sunk);
+}
+
+.choice-viewed {
+  margin-left: 12px;
+  color: var(--ok);
+}

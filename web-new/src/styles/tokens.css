@@ -1,0 +1,36 @@
+/* The look of the page in one place: colours, corners, the font. */
+:root {
+  --bg: #f6f4f3;
+  --panel: #fff;
+  --sunk: #ebe7e5;
+  --ink: #1d1918;
+  --soft: #6a615e;
+  --line: #dcd6d3;
+  --accent: #4b4fd1;
+  --on: #fff;
+  --wash: rgba(75, 79, 209, 0.1);
+  --ok: #1c7f55;
+  --warn: #8a5a00;
+  --bad: #b3261e;
+  --shade: rgba(40, 25, 20, 0.16);
+  --r: 14px;
+  --font: 'Onest Variable', 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #171413;
+  --panel: #221e1d;
+  --sunk: #2e2928;
+  --ink: #f5f0ee;
+  --soft: #ada29e;
+  --line: #3a3432;
+  --accent: #a3a6ff;
+  --on: #14153a;
+  --wash: rgba(163, 166, 255, 0.15);
+  --ok: #5fcf9c;
+  --warn: #f0b95a;
+  --bad: #ff8a80;
+  --shade: rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}

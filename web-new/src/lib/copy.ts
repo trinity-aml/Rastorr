@@ -9,7 +9,7 @@ export const copyText = async (text: string) => {
     field.setAttribute('readonly', '')
     field.style.cssText = 'position:fixed;top:0;opacity:0'
     // a modal dialog lets nothing outside of it be selected
-    const place = document.querySelector('dialog[open]:last-of-type') || document.body
+    const place = document.querySelector('[role=dialog]:last-of-type') || document.body
     const focused = document.activeElement as HTMLElement | null
     place.appendChild(field)
     field.select()

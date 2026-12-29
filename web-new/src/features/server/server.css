@@ -1,0 +1,191 @@
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+}
+
+.stack > .button {
+  justify-self: start;
+}
+
+.server-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.server-head > * {
+  margin-right: 14px;
+}
+
+.server-link {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.server-link > span {
+  flex: 1;
+  margin: 0 14px;
+}
+
+.server-link .icon {
+  margin: 0;
+  color: var(--soft);
+}
+
+.server-link:hover span {
+  color: var(--accent);
+}
+
+.dial-box {
+  position: relative;
+  max-width: 400px;
+  margin: 14px auto 0;
+}
+
+.dial {
+  display: block;
+  width: 100%;
+}
+
+.dial path {
+  fill: none;
+  stroke-width: 20;
+  stroke-linecap: round;
+}
+
+.dial-track {
+  stroke: var(--sunk);
+}
+
+.dial-arc {
+  stroke: var(--accent);
+  stroke-dasharray: 100 200;
+  transition: stroke-dashoffset 0.2s;
+}
+
+.dial text {
+  fill: var(--soft);
+  font-size: 13px;
+  text-anchor: middle;
+}
+
+.dial .dial-reached {
+  fill: var(--ink);
+  font-weight: 600;
+}
+
+.dial-speed {
+  position: absolute;
+  top: 42%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--soft);
+}
+
+.dial-speed b {
+  display: block;
+  font-size: 46px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.dial-curve {
+  display: block;
+  width: 100%;
+  height: 54px;
+  margin: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dial-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.service {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 14px;
+  color: var(--soft);
+}
+
+.service-on {
+  border-color: transparent;
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.status-torrents {
+  overflow: auto;
+}
+
+.status-torrents table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.status-torrents th,
+.status-torrents td {
+  padding: 10px 14px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-torrents th {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--soft);
+}
+
+.status-torrents td:first-child {
+  min-width: 180px;
+  overflow-wrap: anywhere;
+}
+
+.raw {
+  max-height: 60vh;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  border-radius: var(--r);
+  background: var(--sunk);
+  font: 13px/1.5 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.log {
+  height: 52vh;
+  margin: 14px 0;
+}
+
+.log-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.log-debug {
+  color: var(--soft);
+}
+
+.log-warn {
+  color: var(--warn);
+}
+
+.log-error {
+  color: var(--bad);
+}

@@ -1,4 +1,5 @@
 import { get, urls } from './api'
+import { parseSize } from './format'
 import { hashOfSource } from './torrentSource'
 
 export interface Found {
@@ -106,4 +107,17 @@ export const searchTorrents = async ({
     failed: asked.filter((_, index) => answers[index].status === 'rejected').map(([name]) => name),
     hasMore: false,
   }
+}
+
+export type Order = '' | 'seeds' | 'size' | 'peers'
+
+// '' leaves them as the trackers have sent them
+export const sortResults = (results: Found[], order: Order, isAscending: boolean) => {
+  if (!order) return results
+  const value = {
+    seeds: (a: Found) => a.Seed || 0,
+    peers: (a: Found) => a.Peer || 0,
+    size: (a: Found) => parseSize(a.Size),
+  }[order]
+  return [...results].sort((a, b) => (isAscending ? value(a) - value(b) : value(b) - value(a)))
 }

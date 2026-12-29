@@ -37,10 +37,12 @@ const textOf = (key: string) => {
   }
 }
 
+type Wide<T> = T extends boolean ? boolean : T extends number ? number : T
+
 // Like `useState` for numbers, texts and switches, but the browser remembers the value and every part of the
 // page sees a change.
 export const useStored = <T extends string | number | boolean>(key: string, initial: T) => {
   useSyncExternalStore(subscribe, () => textOf(key))
-  const store = useCallback((next: T) => writeStored(key, next), [key])
-  return [readStored(key, initial), store] as const
+  const store = useCallback((next: Wide<T>) => writeStored(key, next), [key])
+  return [readStored(key, initial) as Wide<T>, store] as const
 }

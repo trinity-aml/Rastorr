@@ -11,6 +11,8 @@ export interface Unfinished {
   file: TorrentFile
   // seconds
   position: number
+  // 0 if it is not known
+  duration: number
   time: number
 }
 
@@ -47,7 +49,8 @@ export const unfinishedFiles = ({ torrents, viewed, history, runtime }: Known): 
       const left = known && leftFile(known, history[torrent.hash]?.file)
       const file = left && filesOf(torrent).find(({ id }) => id === left.file_index)
       if (!file || !canPlayHere(file, runtime)) return []
-      return [{ torrent, file, position: left.timecode || 0, time: history[torrent.hash]?.time || 0 }]
+      const { time = 0, duration = 0, file: lastHere } = history[torrent.hash] || {}
+      return [{ torrent, file, position: left.timecode || 0, time, duration: lastHere === file.id ? duration : 0 }]
     })
     .sort((a, b) => b.time - a.time || (b.torrent.timestamp || 0) - (a.torrent.timestamp || 0))
 }

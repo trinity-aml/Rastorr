@@ -1,0 +1,217 @@
+/* Browsers of TVs are old: no `gap` in flex boxes, no `aspect-ratio`. */
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.45 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+a {
+  color: var(--accent);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 30px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: 16px;
+}
+
+small,
+.soft {
+  font-size: 14px;
+  color: var(--soft);
+}
+
+/* Browsers that do not know `:focus-visible` always show the ring. */
+:focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+
+.nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 18px 10px;
+  overflow: auto;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.nav-mark {
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+  padding: 5px 0;
+  border-radius: var(--r);
+}
+
+.nav-mark svg {
+  width: 38px;
+  height: 38px;
+}
+
+.nav-item {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+  padding: 10px 2px;
+  border-radius: var(--r);
+  font-size: 13px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--soft);
+}
+
+.nav-item:hover {
+  color: var(--ink);
+  background: var(--sunk);
+}
+
+.nav-item[aria-current] {
+  color: var(--accent);
+  background: var(--wash);
+}
+
+.nav-add,
+.nav-add:hover {
+  color: var(--on);
+  background: var(--accent);
+}
+
+.nav-last {
+  margin-top: auto;
+}
+
+.main {
+  min-height: 100vh;
+  padding: 22px 40px 60px;
+  padding: 22px clamp(16px, 3vw, 40px) 60px;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav {
+    position: fixed;
+    z-index: 3;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    flex-direction: row;
+    height: auto;
+    padding: 6px 8px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    overflow: visible;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .nav-mark {
+    display: none;
+  }
+
+  .nav-item {
+    flex: 1;
+    margin: 0 2px;
+    padding: 7px 0;
+    font-size: 12px;
+  }
+
+  .main {
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation-duration: 0s !important;
+  }
+}

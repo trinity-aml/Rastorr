@@ -1,0 +1,57 @@
+.search-top {
+  margin-bottom: 14px;
+}
+
+.search-top > .grow {
+  flex-basis: 240px;
+}
+
+.search-choice {
+  margin-bottom: 14px;
+}
+
+.search-choice .input {
+  width: auto;
+  max-width: 100%;
+  min-height: 42px;
+  padding: 6px 12px;
+}
+
+.found {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 46px;
+  gap: 14px;
+  align-items: center;
+  padding: 10px;
+  border-radius: var(--r);
+}
+
+.found:hover {
+  background: var(--panel);
+}
+
+.found-seeds {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.found-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.found-add,
+.found-add:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on);
+}
+
+.found-there {
+  color: var(--ok);
+}

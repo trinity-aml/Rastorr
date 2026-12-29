@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 export interface TorrentFile {
   id: number
   path: string
@@ -59,7 +61,7 @@ export interface ViewedFile {
   timecode?: number
 }
 
-export type Translate = (key: string, values?: Record<string, unknown>) => string
+export type Translate = TFunction
 
 // The settings of the server; the page passes on what it does not know
 export interface Settings {

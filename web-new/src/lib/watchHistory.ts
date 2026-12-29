@@ -7,6 +7,8 @@ export interface Watched {
   file: number
   time: number
   audio?: number
+  // of the file in seconds, once it is known
+  duration?: number
 }
 
 // What this browser played last of each torrent, by hash. The server keeps how far a file was watched, but neither
@@ -19,6 +21,13 @@ export const noteWatched = (hash: string, file: number, audio?: number) => {
   const latest = Object.entries(others)
     .sort(([, a], [, b]) => b.time - a.time)
     .slice(0, MOST - 1)
-  const entry = { file, time: Date.now(), audio: audio ?? known?.audio }
+  const duration = known?.file === file ? known.duration : undefined
+  const entry = { file, time: Date.now(), audio: audio ?? known?.audio, duration }
   writeStored(KEY, { [hash]: entry, ...Object.fromEntries(latest) })
+}
+
+export const noteDuration = (hash: string, file: number, duration: number) => {
+  const history = readWatchHistory()
+  if (history[hash]?.file !== file || !Number.isFinite(duration)) return
+  writeStored(KEY, { ...history, [hash]: { ...history[hash], duration: Math.round(duration) } })
 }
