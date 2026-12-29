@@ -8,15 +8,33 @@ It replaces the original in place. The HTTP API, `config.db`, `settings.json`, `
 command line and the `TS_*` variables of the Docker image are the same, and so is the name of the
 program, `torrserver`. `/echo` still answers `MatriX.153`, as clients look at that number.
 
+## Start
+
+The programs are in the [releases](https://github.com/trinity-aml/TorrServer-RS/releases), with a table
+that says which file is for which system. On Linux, macOS and FreeBSD make the file executable first
+(`chmod +x`). Then
+
+    ./TorrServer-RS-linux-amd64 --path <folder>
+
+keeps settings and torrents in this folder, which has to exist, or in the current one without `--path`.
+The page is at `http://<address of the computer>:8090`; `--port` changes the port, `--help` shows all
+options.
+
+To switch from the original, stop it and start this program with the same folder. Make a copy of the
+folder before that.
+
+**Docker:** `docker compose up -d` starts the published image with the settings in
+[docker-compose.yml](docker-compose.yml).
+
 ## Build
 
-Rust 1.91 or newer is needed. The web interface comes first; without it the pages of the original
-are used, which do not know the additions below.
+Rust 1.91 or newer and Node.js with yarn are needed. The web interface comes first; without it the
+pages of the original are used, which do not know the additions below.
 
     (cd web && yarn install --frozen-lockfile && yarn build)
     cargo build --release
 
-The result is `target/release/torrserver`. Start it with `--help` to see the options.
+The result is `target/release/torrserver`.
 
 | Cargo feature | On by default | What it adds |
 |---|---|---|
@@ -29,9 +47,8 @@ The result is `target/release/torrserver`. Start it with `--help` to see the opt
 `TS_VERSION` at build time changes the version that is shown. The Android client expects the first
 number in it to be 132 or higher.
 
-**Docker:** `docker compose up -d` starts the published image with the settings in
-[docker-compose.yml](docker-compose.yml); `docker build -t torrserver-rs .` makes an image from the
-sources. The program in it is linked statically, so it cannot use GStreamer.
+**Docker:** `docker build -t torrserver-rs .` makes an image from the sources. The program in it is linked
+statically, so it cannot use GStreamer.
 
 **Other systems:** `build/build.sh <platform>...` builds for the platforms of the original, for example
 `linux-mipsle`, `android-arm7` or `gst-linux-arm64`; `build/build.sh --list all` shows them. Its first
@@ -85,7 +102,7 @@ From the fork [TorrServer-LT](https://github.com/trinity-aml/TorrServer-LT):
 After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen/TorrServer):
 
 - the player on the page shows the subtitle files of a torrent, and goes on where a film was left if
-  *TrackTimecode* is on in the settings
+  *Track playback timecode* is on in the settings
 - *Play from here* in the list of files: this episode and those after it, in VLC, Infuse, IINA or as a
   playlist; a button for VidHub
 - the log on the page and at `/logs`; it is written with levels, `--loglevel` (`TS_LOG_LEVEL`), and
@@ -95,16 +112,22 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 - changes of `accs.db` count without a restart
 - the page as an app, see below
 - *Continue watching* in the header and on the posters: what was not watched to the end goes on from
-  there. This too needs *TrackTimecode*
+  there. This too needs *Track playback timecode*
 - the sound can be changed while a film plays (with GStreamer); the player shows speed, peers and cache
 - single files can be marked as viewed, the list of files can be searched, and *Info* shows what is in a
   file: codecs, resolution, HDR, sound and subtitles (needs ffprobe)
 - the details of a torrent show the speed of the last three minutes next to the bit rate of the film, and
   how much is loaded ahead (the bit rate needs ffprobe)
 - the search asks Torznab, RuTor and JacRed at once and shows a torrent that several trackers have once
-- several torrents can be dropped or deleted together; a playlist of the torrents that the list shows
+- several torrents can be dropped or deleted together; a playlist of the torrents that the list shows;
+  sorting and category are remembered
 - what the button *Play* of a torrent opens: the player of the page, another program, or the link is copied
 - torrents can be added without saving them to the library
+
+Other differences:
+
+- a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it
+- TCP and uTP cannot both be switched off, as nothing could be downloaded then
 
 ## The page as an app
 
@@ -117,19 +140,23 @@ know most of them.
 
     cargo test
     cargo test --features gst
+    (cd web && CI=true yarn test --watchAll=false)
 
 They need no network. `tests/compat.rs` and `tests/telegram.rs` compare the answers with recordings of
 the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these. `server/` holds the
 Go sources for reference.
 
-GitHub runs them on Linux (x86_64 and ARM), macOS and Windows after every push.
+GitHub runs them after every push to `master`, those of the server on Linux (x86_64 and ARM), macOS and
+Windows.
 
 ## Not tried yet
 
-Real TVs and players, a real Telegram bot, live JacRed and Torznab servers, hardware encoders, and FUSE
-inside a container and on macOS. The programs for FreeBSD on ARM and for Android on ARM have only been
-built; those for x86_64 were started, on FreeBSD 14.5 and Android 5.0.
+Real TVs and players, a real Telegram bot, live JacRed and Torznab servers, the page as an installed app,
+hardware encoders, iOS outside of a simulator, and FUSE inside a container and on macOS. The programs for
+FreeBSD on ARM and for Android on ARM have only been built; those for x86_64 were started, on FreeBSD 14.5
+and Android 5.0. Those for Linux on MIPS, RISC-V and 32-bit ARM ran only in an emulator.
 
 ## License
 
-GPL-3.0, like TorrServer. The changed crates in [`vendor/`](vendor/README.md) are under Apache-2.0.
+GPL-3.0, like TorrServer. The changed crates in [`vendor/`](vendor/README.md) keep their licenses:
+Apache-2.0 (mtorrent) and MIT (fuser).
