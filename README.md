@@ -25,7 +25,9 @@ folder before that.
 
 **Docker:** `docker compose up -d` starts the published image with the settings in
 [docker-compose.yml](docker-compose.yml). Its name is `ghcr.io/trinity-aml/rastorr` now; with the old one,
-`torrserver-rs`, there are no new versions after 1.0.6. The folder with the data stays the same.
+`torrserver-rs`, there are no new versions after 1.0.6. If you have a `docker-compose.yml` from before, change only
+the name of the image in it. To use the new file instead, run `docker compose down` with the old one first and rename
+the folder `torrserver` with your data to `rastorr`.
 
 ## Build
 

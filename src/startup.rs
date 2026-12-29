@@ -83,7 +83,7 @@ pub fn start(mut args: Args, web_log: Option<WebLog>, stop: CancellationToken) -
         }
     };
 
-    // without it TorrServer's own requests go to the public ports
+    // without it the server's own requests go to the public ports
     let internal = net::listen(&["127.0.0.1".to_owned()], 0)
         .inspect_err(|err| tracing::warn!("Internal loopback listener unavailable, self-requests use the public ports: {err}"))
         .unwrap_or_default();
@@ -143,7 +143,7 @@ fn serve(app: &Arc<App>, http: Vec<TcpListener>, https: Vec<TcpListener>, intern
         tokio::spawn(Arc::clone(tls).keep_valid(app.stop.clone()));
     }
     if let Some(port) = ports.internal {
-        tracing::info!("Internal loopback listener at 127.0.0.1:{port} (TorrServer's own requests only)");
+        tracing::info!("Internal loopback listener at 127.0.0.1:{port} (own requests only)");
         server.serve_http(internal, Site::Everything(router.clone()))?;
     }
     if !app.http_enabled() {

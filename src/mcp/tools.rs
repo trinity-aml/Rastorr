@@ -69,7 +69,7 @@ impl Tools {
     fn server_info(&self) -> ServerInfo {
         let sets = self.app.store.sets();
         ServerInfo {
-            name: "torrserver",
+            name: "rastorr",
             version: crate::VERSION,
             mcp_endpoint: format!("{}/mcp", self.base),
             base_url: self.base.clone(),

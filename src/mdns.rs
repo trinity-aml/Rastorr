@@ -8,12 +8,13 @@ use mdns_sd::{DaemonEvent, IfKind, IfPredicate, ServiceDaemon, ServiceInfo};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
+/// Clients look for this one, so it has the name of the original
 const TORRSERVER: &str = "_torrserver._tcp.local.";
 const HTTP: &str = "_http._tcp.local.";
 const HTTPS: &str = "_https._tcp.local.";
 
-const DEFAULT_NAME: &str = "TorrServer";
-const DEFAULT_HOST: &str = "torrserver";
+const DEFAULT_NAME: &str = crate::NAME;
+const DEFAULT_HOST: &str = "rastorr";
 /// Longest part of a DNS name
 const MAX_LABEL: usize = 63;
 /// How long the last messages may take when the server stops
@@ -220,7 +221,7 @@ mod tests {
     #[test]
     fn names_are_cleaned() {
         for (name, want) in [
-            ("", "TorrServer"), ("  ", "TorrServer"), ("My Server", "My Server"), ("My.Server.local", "My-Server"),
+            ("", "Rastorr"), ("  ", "Rastorr"), ("My Server", "My Server"), ("My.Server.local", "My-Server"),
             ("My.Server.LOCAL", "My-Server"), ("Living \t Room", "Living Room"), ("Room.local.", "Room"), ("Кино", "Кино"),
         ] {
             assert_eq!(instance_name(name), want, "{name}");
@@ -228,7 +229,7 @@ mod tests {
         assert_eq!(instance_name(&"ы".repeat(40)), "ы".repeat(31));
         for (name, want) in [
             ("MacBook-Pro-16---Pavel.local", "MacBook-Pro-16---Pavel"), ("host.LOCAL.", "host"), ("plain", "plain"),
-            ("a_b.example.com", "a-b-example-com"), ("--", "torrserver"), ("", "torrserver"),
+            ("a_b.example.com", "a-b-example-com"), ("--", "rastorr"), ("", "rastorr"),
         ] {
             assert_eq!(host_name(name), want, "{name}");
         }

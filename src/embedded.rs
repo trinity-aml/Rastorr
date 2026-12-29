@@ -75,7 +75,7 @@ pub fn start(args: Args) -> Result<(), String> {
             let _ = ready.send(Err(format!("{err:#}")));
         }
     };
-    std::thread::Builder::new().name("torrserver".to_owned()).spawn(run).map_err(|err| format!("cannot start: {err}"))?;
+    std::thread::Builder::new().name("rastorr".to_owned()).spawn(run).map_err(|err| format!("cannot start: {err}"))?;
     is_ready.recv().unwrap_or_else(|_| Err("the server has crashed, see its log".to_owned()))?;
     *server = Some(Embedded { stop, ended });
     Ok(())

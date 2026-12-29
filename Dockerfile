@@ -12,7 +12,7 @@ RUN npm run build
 ### FRONT BUILD END ###
 
 
-### BUILD TORRSERVER MULTIARCH START ###
+### BUILD RASTORR MULTIARCH START ###
 FROM --platform=$BUILDPLATFORM docker.io/tonistiigi/xx AS xx
 
 FROM --platform=$BUILDPLATFORM docker.io/library/rust:1-alpine AS builder
@@ -44,7 +44,7 @@ RUN --mount=type=cache,target=/opt/target,id=torrserver-$TARGETPLATFORM \
     TS_VERSION=$VERSION xx-cargo build --release --locked --features "$FEATURES" --target-dir /opt/target \
     && cp "/opt/target/$(xx-cargo --print-target-triple)/release/torrserver" /opt/torrserver \
     && xx-verify --static /opt/torrserver
-### BUILD TORRSERVER MULTIARCH END ###
+### BUILD RASTORR MULTIARCH END ###
 
 
 ### BUILD MAIN IMAGE START ###

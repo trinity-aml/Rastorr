@@ -48,7 +48,7 @@ impl Mount {
         let stop = CancellationToken::new();
         let mount = |acl| {
             let mut config = Config::default();
-            let (name, kind) = ("torrserver-fuse".to_owned(), "torrserver".to_owned());
+            let (name, kind) = ("rastorr-fuse".to_owned(), "rastorr".to_owned());
             config.mount_options = vec![MountOption::RO, MountOption::DefaultPermissions, MountOption::FSName(name), MountOption::Subtype(kind)];
             config.acl = acl;
             fuser::spawn_mount(Files(Arc::new(Shared::new(library, stop.clone()))), path, &config)

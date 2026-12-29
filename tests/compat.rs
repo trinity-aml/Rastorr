@@ -283,6 +283,8 @@ fn without_additions(text: &str, go: &str) -> String {
     let jacred = r#""EnableJacRedSearch":false,"JacRedUrl":"","JacRedKey":"","#;
     // the name that people see is another one
     let mut text = text.replace(torrserver::NAME, "TorrServer").replace(jacred, "").replace(r#""RutorListURL":"","#, "").replace(r#""jacred_search":false,"#, "").replace(r#"\"jacred_search\":false,"#, "");
+    // the names in MCP
+    text = text.replace(r#""name":"rastorr""#, r#""name":"torrserver""#).replace(r#"\"name\":\"rastorr\""#, r#"\"name\":\"torrserver\""#);
     text = text.replace("(RuTor/Torznab/JacRed)", "(RuTor/Torznab)").replace("rutor, torznab, or jacred", "rutor, or torznab");
     text = Regex::new(r"limit=(50|100)\\{1,2}u0026").unwrap().replace_all(&text, "").into_owned();
     text = text.replace("Search RuTor, Torznab indexers and/or JacRed (whichever are enabled in settings).", "Search RuTor and/or Torznab indexers (if enabled in settings).");
@@ -450,7 +452,7 @@ fn replay(scenario: &Scenario) -> String {
         }
         let is_type_error = want.body.as_deref().is_some_and(is_type_error) && is_type_error(&String::from_utf8_lossy(&body));
         if !is_type_error {
-            compare("headers", comparable(&with_tokens(&with_places(&want.headers.join(" | ")))), comparable(&answer_headers));
+            compare("headers", comparable(&with_tokens(&with_places(&want.headers.join(" | ")))), comparable(&answer_headers.replace("Server: Rastorr (", "Server: TorrServer (")));
         }
         match (&want.body, &want.md5) {
             _ if is_type_error => {}

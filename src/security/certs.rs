@@ -1,7 +1,7 @@
-//! Certificate files: loading and checking them, and TorrServer's own self-signed certificate.
+//! Certificate files: loading and checking them, and the server's own self-signed certificate.
 //!
 //! A certificate supplied by the user is never replaced, not even one copied over the default
-//! location: whether TorrServer may rewrite a file is decided by what is in it.
+//! location: whether the server may rewrite a file is decided by what is in it.
 
 use rcgen::{
     CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose, SanType,
@@ -26,7 +26,8 @@ const RENEW_BEFORE: Duration = Duration::days(30);
 const SELF_SIGNED_VALIDITY: Duration = Duration::days(365);
 /// How many addresses of the previous certificate a renewed one keeps.
 const MAX_KEPT_IPS: usize = 16;
-const ORGANIZATION: &str = "TorrServer";
+/// Older versions and the original have made theirs with the second name
+const ORGANIZATIONS: [&str; 2] = [crate::NAME, "TorrServer"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum CertError {
@@ -56,12 +57,12 @@ pub enum CertError {
     Generate(#[from] rcgen::Error),
     #[error("invalid ssl cert {cert:?} / key {key:?}: {source}{hint}")]
     UserCertificate { cert: PathBuf, key: PathBuf, source: Box<CertError>, hint: &'static str },
-    #[error("refusing to overwrite {0:?} / {1:?}: not a TorrServer self-signed certificate")]
+    #[error("refusing to overwrite {0:?} / {1:?}: not a certificate that this server has made")]
     NotOwned(PathBuf, PathBuf),
 }
 
 const DEFAULT_LOCATION_HINT: &str =
-    " (not a TorrServer self-signed certificate, so it is left untouched; delete both files to have a new one generated)";
+    " (this server has not made it, so it is left untouched; delete both files to have a new one generated)";
 
 type Result<T> = std::result::Result<T, CertError>;
 
@@ -78,7 +79,7 @@ pub struct Leaf {
     pub ips: Vec<IpAddr>,
     pub not_before: OffsetDateTime,
     pub not_after: OffsetDateTime,
-    /// Made by TorrServer, by this or any older version
+    /// Made by this server, an older version or the original
     own: bool,
 }
 
@@ -98,7 +99,7 @@ impl Leaf {
         }
         let organizations: Vec<_> = cert.subject().iter_organization().map(|o| o.as_str().unwrap_or_default()).collect();
         let own = cert.subject().as_raw() == cert.issuer().as_raw()
-            && organizations == [ORGANIZATION]
+            && matches!(organizations[..], [name] if ORGANIZATIONS.contains(&name))
             && cert.verify_signature(None).is_ok();
         Ok(Self {
             subject: name_to_string(cert.subject()),
@@ -242,7 +243,7 @@ fn read_leaf(path: &Path) -> Option<Leaf> {
 pub enum Source {
     /// Nothing is configured yet
     None,
-    /// Generated and renewed by TorrServer
+    /// Generated and renewed by the server
     SelfSigned,
     /// Uploaded from the web UI
     Uploaded,
@@ -302,7 +303,7 @@ impl CertDir {
         clean_path(&paths.0) == place.0 && clean_path(&paths.1) == place.1
     }
 
-    /// TorrServer's own certificate, or the place for it while it does not exist.
+    /// The server's own certificate, or the place for it while it does not exist.
     pub fn is_generated(&self, paths: &Paths) -> bool {
         Self::is_at(paths, &self.generated()) && self.owns_generated()
     }
@@ -323,7 +324,7 @@ impl CertDir {
         }
     }
 
-    /// Whether the default location may be written to: it holds TorrServer's certificate, or
+    /// Whether the default location may be written to: it holds the server's certificate, or
     /// neither file exists. A key without a certificate may be the user's.
     fn owns_generated(&self) -> bool {
         let (cert, key) = self.generated();
@@ -507,6 +508,10 @@ fn local_dns_names() -> Vec<String> {
 
 /// PEM of a new certificate and its key.
 fn self_signed(ips: &[IpAddr], not_before: OffsetDateTime, validity: Duration) -> Result<(String, String)> {
+    self_signed_by(crate::NAME, ips, not_before, validity)
+}
+
+fn self_signed_by(name: &str, ips: &[IpAddr], not_before: OffsetDateTime, validity: Duration) -> Result<(String, String)> {
     let mut all_ips = vec![IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
     for ip in ips {
         if !all_ips.contains(ip) {
@@ -516,8 +521,8 @@ fn self_signed(ips: &[IpAddr], not_before: OffsetDateTime, validity: Duration) -
     let mut params = CertificateParams::new(local_dns_names())?;
     params.subject_alt_names.extend(all_ips.into_iter().map(SanType::IpAddress));
     params.distinguished_name = DistinguishedName::new();
-    params.distinguished_name.push(DnType::OrganizationName, ORGANIZATION);
-    params.distinguished_name.push(DnType::CommonName, ORGANIZATION);
+    params.distinguished_name.push(DnType::OrganizationName, name);
+    params.distinguished_name.push(DnType::CommonName, name);
     params.not_before = not_before;
     params.not_after = not_before + validity;
     params.is_ca = IsCa::ExplicitNoCa;
@@ -638,7 +643,7 @@ pub(crate) mod tests {
         assert_eq!(certs.ensure(&empty(), &[LAN]).unwrap(), paths);
         let info = certs.inspect(&paths);
         assert_eq!((info.source, info.error, info.trusted), (Source::SelfSigned, None, false));
-        assert_eq!((info.subject.as_str(), info.issuer.as_str()), ("CN=TorrServer,O=TorrServer", "CN=TorrServer,O=TorrServer"));
+        assert_eq!((info.subject.as_str(), info.issuer.as_str()), ("CN=Rastorr,O=Rastorr", "CN=Rastorr,O=Rastorr"));
         assert_eq!(info.ips, ["127.0.0.1", "::1", "192.168.1.10"]);
         assert_eq!(info.dns_names, local_dns_names());
         #[cfg(unix)]
@@ -676,6 +681,22 @@ pub(crate) mod tests {
         fs::remove_file(&paths.1).unwrap();
         certs.ensure(&paths, &[LAN]).unwrap();
         Pair::load(&paths.0, &paths.1).unwrap();
+    }
+
+    #[test]
+    fn a_certificate_of_the_original_is_its_own_too() {
+        let (_dir, certs, paths) = setup();
+        let now = OffsetDateTime::now_utc();
+        let made_by = |name: &str, days: i64| self_signed_by(name, &[LAN], now - Duration::days(300), Duration::days(300 + days)).unwrap();
+        put(&paths, &made_by("TorrServer", 60));
+        let before = fs::read(&paths.0).unwrap();
+        certs.ensure(&paths, &[LAN]).unwrap();
+        assert_eq!((certs.source(&paths), fs::read(&paths.0).unwrap() == before), (Source::SelfSigned, true), "it stays");
+        put(&paths, &made_by("TorrServer", 29));
+        certs.ensure(&paths, &[LAN]).unwrap();
+        assert_eq!(certs.inspect(&paths).subject, "CN=Rastorr,O=Rastorr", "it is renewed");
+        put(&paths, &made_by("Somebody", 60));
+        assert_eq!(certs.source(&paths), Source::User);
     }
 
     #[test]

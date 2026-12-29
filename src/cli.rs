@@ -66,7 +66,7 @@ pub struct Args {
     /// don't serve /shutdown: nobody can stop the server over HTTP
     #[arg(long = "disable-shutdown")]
     pub disable_shutdown: bool,
-    /// open torrserver page in browser
+    /// open the page in browser
     #[arg(short, long)]
     pub ui: bool,
     /// autoload torrents from dir

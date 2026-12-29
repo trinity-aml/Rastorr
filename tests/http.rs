@@ -55,7 +55,7 @@ fn https_with_the_self_signed_certificate() {
 
     let answer = server.get("/ssl/cert");
     assert_eq!(answer.header("Content-Type"), Some("application/x-x509-ca-cert"));
-    assert_eq!(answer.header("Content-Disposition"), Some("attachment; filename=\"torrserver.crt\""));
+    assert_eq!(answer.header("Content-Disposition"), Some("attachment; filename=\"rastorr.crt\""));
     let certificate = answer.text().to_owned();
     assert_eq!(get_https(server.https(), &certificate, "/echo").text(), torrserver::VERSION);
     let other = new_pair().0;
@@ -172,7 +172,7 @@ fn https_modes() {
     let status = get_https(server.https(), &certificate, "/ssl/status").json();
     assert_eq!((&status["http_enabled"], &status["force_https"]), (&false.into(), &false.into()));
     assert!(TcpStream::connect(server.http()).is_err());
-    // TorrServer's own requests still work
+    // the server's own requests still work
     let internal = ([127, 0, 0, 1], server.app.ports.internal.unwrap()).into();
     assert_eq!(request(internal, "GET", "/echo", &[], b"").status, 200);
 
@@ -325,7 +325,7 @@ fn the_log_can_be_read_over_http() {
     assert!(entry["line"].as_str().unwrap().ends_with(entry["msg"].as_str().unwrap()), "{entry}");
     assert!(logs["subsystems"].as_array().unwrap().contains(&"web".into()));
     let all = server.get("/logs/download");
-    assert_eq!(all.header("Content-Disposition"), Some("attachment; filename=\"torrserver.log\""));
+    assert_eq!(all.header("Content-Disposition"), Some("attachment; filename=\"rastorr.log\""));
     assert!(all.text().contains(hash) && !all.text().contains("SECRET"), "{}", all.text());
 
     for (path, text) in [("level=loud", "level must be debug, info, warn, error or none"), ("limit=0", "limit must be a positive integer")] {

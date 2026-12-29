@@ -74,7 +74,7 @@ pub fn is_external_track(path: &str) -> bool {
 }
 
 /// The media type for a file extension. Go also looks into `/etc/mime.types`; the types here are
-/// its built-in ones and those TorrServer adds.
+/// its built-in ones and those the server adds.
 pub fn mime_type(path: &str) -> Option<&'static str> {
     let path = path.strip_suffix(".part").unwrap_or(path);
     Some(match &*extension(path).to_lowercase() {

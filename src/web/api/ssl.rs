@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SslStatus {
-    /// Whether TorrServer was started with `--ssl`; the certificate can be changed only then
+    /// Whether the server was started with `--ssl`; the certificate can be changed only then
     enabled: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     port: String,
@@ -70,7 +70,7 @@ pub async fn certificate(State(app): State<Arc<App>>) -> Response {
     let file = blocking(&app, |app| {
         let tls = app.tls.as_ref()?;
         let path = tls.paths().0;
-        let name = if tls.is_self_signed() { "torrserver.crt".into() } else { path.file_name()?.to_string_lossy().into_owned() };
+        let name = if tls.is_self_signed() { "rastorr.crt".into() } else { path.file_name()?.to_string_lossy().into_owned() };
         let pem = std::fs::read_to_string(&path).inspect_err(|err| tracing::error!("{}: {err}", path.display())).ok()?;
         Some((name, certificates_only(&pem)))
     });

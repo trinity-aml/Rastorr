@@ -42,7 +42,7 @@ pub struct Ports {
     pub http: u16,
     /// Open only with `--ssl`
     pub https: u16,
-    /// Plain HTTP on 127.0.0.1 for requests of TorrServer to itself (ffprobe, GStreamer). It
+    /// Plain HTTP on 127.0.0.1 for requests of the server to itself (ffprobe, GStreamer). It
     /// works in every HTTPS mode and with any `--ip`; the port changes on every start.
     pub internal: Option<u16>,
 }

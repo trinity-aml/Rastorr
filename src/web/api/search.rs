@@ -35,7 +35,12 @@ pub async fn rutor(State(app): State<Arc<App>>, uri: Uri) -> Response {
 #[utoipa::path(get, path = "/rutor/status", tag = "API", security(("BasicAuth" = [])),
     responses((status = 200, description = "Whether it can be searched", body = RutorStatus)))]
 pub async fn rutor_status(State(app): State<Arc<App>>) -> Response {
-    json(StatusCode::OK, &app.rutor.status())
+    let mut status = app.rutor.status();
+    if app.store.sets().enable_rutor_search && !status.enabled {
+        // the server answers a moment before it starts everything else
+        (status.enabled, status.loading) = (true, true);
+    }
+    json(StatusCode::OK, &status)
 }
 
 /// Makes a torznab search

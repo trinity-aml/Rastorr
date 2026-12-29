@@ -430,7 +430,7 @@ pub async fn pressed(talk: &Talk, arguments: &[&str]) -> Result {
         ["export"] => {
             let data = gojson::to_vec_indent(&*app.store.sets()).unwrap_or_default();
             let caption = format!("⚙️ {}", talk.text("settings_export_caption"));
-            talk.bot.api.send_file(talk.here(), "torrserver_settings.json", &caption, data).await?;
+            talk.bot.api.send_file(talk.here(), "rastorr_settings.json", &caption, data).await?;
             return talk.note(talk.text("settings_exported")).await;
         }
         ["input_cancel"] => {

@@ -8,7 +8,7 @@ pub mod tls;
 pub mod waf;
 
 /// `ring` rather than `aws-lc-rs`, which needs CMake and more for many of the routers and TV boxes
-/// TorrServer is built for. The price is that connections use no post-quantum key exchange, which
+/// the server is built for. The price is that connections use no post-quantum key exchange, which
 /// is why rustls discourages it.
 #[allow(deprecated)]
 pub fn crypto_provider() -> rustls::crypto::CryptoProvider {

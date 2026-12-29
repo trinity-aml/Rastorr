@@ -95,7 +95,7 @@ pub fn following_redirects() -> &'static Client {
     static CLIENT: OnceLock<Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         let builder = builder().redirect(reqwest::redirect::Policy::limited(MAX_REDIRECTS));
-        let builder = builder.user_agent(concat!("TorrServer/", env!("TS_VERSION"))).connect_timeout(Duration::from_secs(30));
+        let builder = builder.user_agent(concat!("Rastorr/", env!("TS_VERSION"))).connect_timeout(Duration::from_secs(30));
         builder.build().expect("the TLS settings are valid")
     })
 }
@@ -131,7 +131,7 @@ impl Version {
 
 /// Saves a document of at most `limit` bytes to a file. Returns its version, or nothing if it is still the `known` one.
 pub async fn download(url: &str, path: &Path, limit: usize, known: Option<&Version>) -> Result<Option<Version>, FetchError> {
-    let agent = format!("TorrServer/{}", crate::VERSION);
+    let agent = format!("Rastorr/{}", crate::VERSION);
     let conditions = known.map(Version::conditions).unwrap_or_default();
     let is_asked = !conditions.is_empty();
     let mut response = match tokio::time::timeout(STALLED, open(url, &agent, conditions)).await.map_err(|_| timed_out())? {

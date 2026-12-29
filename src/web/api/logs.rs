@@ -112,7 +112,7 @@ pub async fn download(State(app): State<Arc<App>>) -> Response {
     };
     let headers = [
         (header::CONTENT_TYPE, "text/plain; charset=utf-8".to_owned()),
-        (header::CONTENT_DISPOSITION, "attachment; filename=\"torrserver.log\"".to_owned()),
+        (header::CONTENT_DISPOSITION, "attachment; filename=\"rastorr.log\"".to_owned()),
         (header::CONTENT_LENGTH, length.to_string()),
     ];
     (headers, body).into_response()

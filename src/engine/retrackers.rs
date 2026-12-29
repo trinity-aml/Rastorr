@@ -94,7 +94,7 @@ impl TrackerList {
 }
 
 async fn fetch_list(url: &str) -> Result<Vec<String>, FetchError> {
-    let user_agent = concat!("TorrServer/", env!("TS_VERSION"));
+    let user_agent = concat!("Rastorr/", env!("TS_VERSION"));
     let text = fetch(url, user_agent, FETCH_TIMEOUT, MAX_LIST).await?;
     let trackers: Vec<_> = lines(&String::from_utf8_lossy(&text)).map(str::to_owned).collect();
     if trackers.is_empty() { Err(FetchError::Request("empty list".to_owned())) } else { Ok(trackers) }

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-const CHANGED = 'torrserver-stored-changed'
+const CHANGED = 'rastorr-stored-changed'
 
 export const readStored = <T>(key: string, initial: T): T => {
   try {

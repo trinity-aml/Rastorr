@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { post, urls } from './api'
 import type { ViewedFile } from './types'
 
-const CHANGED = 'torrserver-viewed-changed'
+const CHANGED = 'rastorr-viewed-changed'
 const NONE: ViewedFile[] = []
 
 export const notifyViewedChanged = () => window.dispatchEvent(new Event(CHANGED))

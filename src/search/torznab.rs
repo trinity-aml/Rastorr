@@ -59,7 +59,7 @@ fn api_url(host: &str, key: &str, parameters: &[(&str, &str)]) -> String {
 }
 
 async fn ask(url: &str) -> Result<String, TorznabError> {
-    let agent = format!("TorrServer-Torznab/{}", crate::VERSION);
+    let agent = format!("Rastorr-Torznab/{}", crate::VERSION);
     let answer = http_client::fetch(url, &agent, TIMEOUT, MAX_ANSWER).await?;
     String::from_utf8(answer).map_err(|_| TorznabError::Xml("not in UTF-8".to_owned()))
 }

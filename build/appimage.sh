@@ -25,15 +25,15 @@ get tool "$SITE/appimagetool/releases/download/$TOOL/appimagetool-x86_64.AppImag
 get runtime "$SITE/type2-runtime/releases/download/$RUNTIME/runtime-$name" "$sum"
 chmod +x "$dir/tool"
 
-install -m 755 "$program" "$dir/app/usr/bin/torrserver"
-cp web/public/icon.png "$dir/app/torrserver.png"
-ln -s usr/bin/torrserver "$dir/app/AppRun"
-cat > "$dir/app/torrserver.desktop" <<'DESKTOP'
+install -m 755 "$program" "$dir/app/usr/bin/rastorr"
+cp web/public/icon.png "$dir/app/rastorr.png"
+ln -s usr/bin/rastorr "$dir/app/AppRun"
+cat > "$dir/app/rastorr.desktop" <<'DESKTOP'
 [Desktop Entry]
 Name=Rastorr
 Comment=Torrent streaming server
-Exec=torrserver
-Icon=torrserver
+Exec=rastorr
+Icon=rastorr
 Type=Application
 Categories=Network;FileTransfer;
 Terminal=true

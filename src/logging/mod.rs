@@ -216,7 +216,7 @@ impl<S: Subscriber> Layer<S> for Output {
 fn part_of_server(target: &str) -> &str {
     let mut names = target.split("::");
     match (names.next().unwrap_or_default(), names.next()) {
-        ("torrserver", Some(part)) => part,
+        ("torrserver", part) => part.unwrap_or("server"),
         (name, _) => name.split_once('_').map_or(name, |(start, _)| start),
     }
 }
@@ -296,6 +296,6 @@ mod tests {
             assert_eq!(found, [own, library, peers], "{limit:?}");
         }
         assert_eq!([" Warning", "OFF", "debug", "loud", ""].map(Level::parse), [Some(Level::Warn), Some(Level::None), Some(Level::Debug), None, None]);
-        assert_eq!(["torrserver::engine::swarm", "torrserver", "mtorrent_dht::kademlia", "rustls::conn"].map(part_of_server), ["engine", "torrserver", "mtorrent", "rustls"]);
+        assert_eq!(["torrserver::engine::swarm", "torrserver", "mtorrent_dht::kademlia", "rustls::conn"].map(part_of_server), ["engine", "server", "mtorrent", "rustls"]);
     }
 }

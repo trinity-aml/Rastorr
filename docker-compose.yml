@@ -2,9 +2,9 @@
 # The page is at http://<address of this computer>:8090 then.
 
 services:
-  torrserver:
+  rastorr:
     image: ghcr.io/trinity-aml/rastorr:latest
-    container_name: torrserver
+    container_name: rastorr
     restart: unless-stopped
     ports:
       - "8090:8090"
@@ -16,10 +16,10 @@ services:
     volumes:
       # Settings, torrents, accounts and the log. Films are kept in memory, not here, unless the
       # settings say otherwise.
-      - ./torrserver:/opt/ts
+      - ./rastorr:/opt/ts
     environment:
       TS_PORT: 8090
-      # Asks for a password; the names and passwords are in torrserver/config/accs.db, for example
+      # Asks for a password; the names and passwords are in rastorr/config/accs.db, for example
       # {"user": "password"}
       TS_HTTPAUTH: 0
       # Nobody can stop the server from the page

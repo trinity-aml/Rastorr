@@ -239,8 +239,8 @@ pub async fn play_file(app: &Arc<App>, request: &Parts, entry: &Arc<Entry>, inde
     let mut headers = HeaderMap::new();
     let mut set = |name: &'static str, value: HeaderValue| headers.insert(HeaderName::from_static(name), value);
     set("connection", HeaderValue::from_static("close"));
-    // Kodi wants to see this
-    set("server", HeaderValue::from_static("TorrServer (Portable SDK for UPnP devices)"));
+    // Kodi looks for what is in the brackets
+    set("server", HeaderValue::from_static("Rastorr (Portable SDK for UPnP devices)"));
     if sets.torrent_disconnect_timeout > 0 {
         set("x-stream-timeout", sets.torrent_disconnect_timeout.into());
     }

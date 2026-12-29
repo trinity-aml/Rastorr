@@ -266,7 +266,7 @@ pub unsafe fn configure(of_user: &str) {
 /// that another user has put there must not be used. A file of our own is made at once, and then
 /// nobody else can.
 fn registry() -> Option<PathBuf> {
-    let path = std::env::temp_dir().join("torrserver-gstreamer-registry.bin");
+    let path = std::env::temp_dir().join("rastorr-gstreamer-registry.bin");
     let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(&path);
     is_own_file(&path).then_some(path)
 }

@@ -12,9 +12,9 @@ import { FileButton } from '~/ui/parts'
 import { toast } from '~/ui/toast'
 
 const FORMATS: { label: string; name: string; type: string; write: (torrents: Torrent[]) => string }[] = [
-  { label: 'ExportJson', name: 'torrserver-library.json', type: 'application/json', write: libraryAsJson },
-  { label: 'ExportMagnets', name: 'torrserver-magnets.txt', type: 'text/plain', write: libraryAsMagnets },
-  { label: 'ExportTorrs', name: 'torrserver-torrs.txt', type: 'text/plain', write: libraryAsTorrs },
+  { label: 'ExportJson', name: 'rastorr-library.json', type: 'application/json', write: libraryAsJson },
+  { label: 'ExportMagnets', name: 'rastorr-magnets.txt', type: 'text/plain', write: libraryAsMagnets },
+  { label: 'ExportTorrs', name: 'rastorr-torrs.txt', type: 'text/plain', write: libraryAsTorrs },
 ]
 
 const Export = ({ torrents }: { torrents: Torrent[] }) => {

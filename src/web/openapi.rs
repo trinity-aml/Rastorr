@@ -14,7 +14,7 @@ use utoipa_swagger_ui::Config;
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "Swagger Torrserver API", description = "Torrent streaming server.", version = crate::VERSION,
+    info(title = "Rastorr API", description = "Torrent streaming server.", version = crate::VERSION,
         license(name = "GPL 3.0")),
     external_docs(url = "https://swagger.io/resources/open-api/", description = "OpenAPI"),
     paths(

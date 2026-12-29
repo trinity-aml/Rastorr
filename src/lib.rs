@@ -38,8 +38,8 @@ pub mod webdav;
 #[cfg_attr(not(all(feature = "dlna", feature = "webdav")), allow(dead_code))] // each needs a part of it
 mod xml;
 
-/// What people see. Clients, scripts and saved data know the server as `TorrServer`: that stays in
-/// mDNS, the certificate, the user agent and the name of the program.
+/// The name of the server. Scripts, clients and saved data rely on some places with the name of the original, so it
+/// stays there: the program, `_torrserver._tcp` in mDNS, the files of a torrent in the database, the library for iOS.
 pub const NAME: &str = "Rastorr";
 
 /// Shown by `/echo`, `--version` and mDNS. Set `TS_VERSION` at build time to change it.

@@ -368,7 +368,7 @@ enum Items {
 }
 
 fn server() -> Value {
-    json!({"name": "torrserver", "title": crate::NAME, "version": crate::VERSION})
+    json!({"name": "rastorr", "title": crate::NAME, "version": crate::VERSION})
 }
 
 fn capabilities() -> Value {

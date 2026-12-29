@@ -61,7 +61,7 @@ fn is_tls(request: &Parts) -> bool {
     request.extensions.get::<Peer>().is_some_and(|peer| peer.tls)
 }
 
-/// Scheme and host for links that go to media players. They refuse the certificate TorrServer
+/// Scheme and host for links that go to media players. They refuse the certificate the server
 /// makes for itself, so if the HTTP port serves media, the links point there.
 fn media_origin(app: &App, request: &Parts) -> String {
     if is_tls(request) && app.serves_media_over_http() && app.tls.as_ref().is_some_and(|tls| tls.is_self_signed()) {
@@ -78,7 +78,7 @@ pub struct MediaBase {
 /// Base URL for external players
 ///
 /// Scheme and host that links handed to external players (VLC, copied links) should use. It differs from
-/// the web UI origin when the UI is served over TorrServer's self-signed HTTPS certificate, which players
+/// the web UI origin when the UI is served over the server's self-signed HTTPS certificate, which players
 /// reject, and the plain HTTP port serves media. In-page playback should keep using the UI origin.
 #[utoipa::path(get, path = "/mediabase", tag = "API", security(("BasicAuth" = [])),
     responses((status = 200, description = "The base URL", body = MediaBase)))]

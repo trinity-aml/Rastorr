@@ -48,7 +48,7 @@ fn search_url(host: &str, key: &str, query: &str) -> Result<String, JacRedError>
 }
 
 async fn ask(host: &str, key: &str, query: &str) -> Result<Vec<Value>, JacRedError> {
-    let agent = format!("TorrServer-JacRed/{}", crate::VERSION);
+    let agent = format!("Rastorr-JacRed/{}", crate::VERSION);
     let answer = http_client::fetch(&search_url(host, key, query)?, &agent, TIMEOUT, MAX_ANSWER).await?;
     serde_json::from_slice(&answer).map_err(|_| JacRedError::NotJacRed)
 }
