@@ -128,7 +128,9 @@ mod tests {
     #[test]
     fn the_web_ui_is_embedded() {
         assert_eq!(PAGES["/index.html"].mime, "text/html; charset=utf-8");
-        assert!(PAGES.keys().any(|path| path.starts_with("/static/js/main.")));
+        // the new page and that of the original have other names
+        let is_script = |path: &String| path.starts_with("/static/") && path.ends_with(".js");
+        assert!(PAGES.keys().any(is_script));
         assert!(PAGES.values().all(|page| page.mime != "application/octet-stream"));
     }
 

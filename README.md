@@ -28,10 +28,10 @@ folder before that.
 
 ## Build
 
-Rust 1.91 or newer and Node.js with yarn are needed. The web interface comes first; without it the
+Rust 1.91 or newer and Node.js 22.12 or newer are needed. The web interface comes first; without it the
 pages of the original are used, which do not know the additions below.
 
-    (cd web && yarn install --frozen-lockfile && yarn build)
+    (cd web && npm ci && npm run build)
     cargo build --release
 
 The result is `target/release/torrserver`.
@@ -75,7 +75,7 @@ ffprobe are not available there. An app that contains the library falls under GP
 ## Posters
 
 To find posters the web interface needs a key of [TMDB](https://www.themoviedb.org/settings/api):
-**Settings → Application → TMDB**. It is saved in the settings of the server, so it has to be entered only once.
+**Settings → Players and posters**. It is saved in the settings of the server, so it has to be entered only once.
 The addresses of TMDB can be changed there as well.
 
 ## Builds on GitHub
@@ -111,7 +111,7 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 - `--disable-shutdown` (`TS_DISABLE_SHUTDOWN`): nobody can stop the server over HTTP
 - changes of `accs.db` count without a restart
 - the page as an app, see below
-- *Continue watching* in the header and on the posters: what was not watched to the end goes on from
+- *Continue watching* above the torrents and on the posters: what was not watched to the end goes on from
   there. This too needs *Track playback timecode*
 - the sound can be changed while a film plays (with GStreamer); the player shows speed, peers and cache
 - single files can be marked as viewed, the list of files can be searched, and *Info* shows what is in a
@@ -140,7 +140,7 @@ know most of them.
 
     cargo test
     cargo test --features gst
-    (cd web && CI=true yarn test --watchAll=false)
+    (cd web && npm test)
 
 They need no network. `tests/compat.rs` and `tests/telegram.rs` compare the answers with recordings of
 the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these with a program built

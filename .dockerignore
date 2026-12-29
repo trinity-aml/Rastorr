@@ -9,5 +9,5 @@
 !web
 web/node_modules
 web/build
-web/dist
-web/.env_example
+web/.env
+web/design

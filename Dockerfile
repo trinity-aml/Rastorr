@@ -1,24 +1,14 @@
 ### FRONT BUILD START ###
-FROM --platform=$BUILDPLATFORM docker.io/library/node:20-alpine AS front
+FROM --platform=$BUILDPLATFORM docker.io/library/node:24-alpine AS front
 
 WORKDIR /app
 
-ARG REACT_APP_SERVER_HOST='.'
-ARG REACT_APP_TMDB_API_KEY=''
-ARG PUBLIC_URL=''
-
-ENV REACT_APP_SERVER_HOST=$REACT_APP_SERVER_HOST
-ENV REACT_APP_TMDB_API_KEY=$REACT_APP_TMDB_API_KEY
-ENV PUBLIC_URL=$PUBLIC_URL
-ENV NODE_OPTIONS=--openssl-legacy-provider
-
-COPY ./web/package.json ./web/yarn.lock ./
-RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
-    yarn install --frozen-lockfile --network-timeout 600000
+COPY ./web/package.json ./web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 
 # Build front once upon multiarch build
 COPY ./web .
-RUN yarn run build
+RUN npm run build
 ### FRONT BUILD END ###
 
 

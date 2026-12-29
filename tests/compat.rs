@@ -248,17 +248,27 @@ fn sorted_list(body: &[u8]) -> String {
 /// The web interface is another one than that of the Go server if it has been built. Returns the
 /// path of a file in it, and the content of both.
 fn web_file(path: &str) -> Option<(String, Vec<u8>, Vec<u8>)> {
-    const OF_GO: &str = "main.5d558189.";
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let built = root.join("web/build");
     let page = if path == "/" { "/index.html" } else { path };
     let go = std::fs::read(root.join("original-pages").join(&page[1..])).ok()?;
     let mut ours = path.to_owned();
-    if path.contains(OF_GO) {
-        let mut names = std::fs::read_dir(root.join("web/build/static/js")).ok()?.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-        ours = path.replace(OF_GO, names.find(|name| name.ends_with(".js"))?.strip_suffix("js")?);
+    if is_script_of_go(path) {
+        let mut names = std::fs::read_dir(built.join("static")).ok()?.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        ours = format!("/static/{}", names.find(|name| name.starts_with("index-") && name.ends_with(".js"))?);
     }
-    let file = std::fs::read(root.join("web/build").join(if path == "/" { &page[1..] } else { &ours[1..] })).ok()?;
+    let file = std::fs::read(built.join(if path == "/" { &page[1..] } else { &ours[1..] })).ok()?;
     Some((ours, file, go))
+}
+
+fn is_script_of_go(path: &str) -> bool {
+    path.starts_with("/static/js/main.") && path.ends_with(".js")
+}
+
+/// Files that the page of Go needs and a page that was built here does not have.
+fn is_only_of_go(path: &str) -> bool {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    root.join("web/build").exists() && !path.contains("..") && path.len() > 1 && root.join("original-pages").join(&path[1..]).is_file()
 }
 
 /// Takes away what this server has in addition to the recorded one: JacRed, limits of Torznab
@@ -348,8 +358,7 @@ fn replay(scenario: &Scenario) -> String {
         };
         std::thread::sleep(Duration::from_secs_f64(exchange.sleep));
         let web_file = web_file(&exchange.path);
-        if web_file.is_none() && exchange.path.ends_with(".js.map") && Path::new(env!("CARGO_MANIFEST_DIR")).join("web/build").exists() {
-            // only the page of Go has one
+        if web_file.is_none() && is_only_of_go(&exchange.path) {
             continue;
         }
         let path = web_file.as_ref().map_or_else(|| with_places(&exchange.path), |(path, ..)| path.clone());

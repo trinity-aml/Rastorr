@@ -1,4 +1,4 @@
-//! Picks the web UI to embed: a fresh `web/build` (made by `yarn build` in `./web`) if there
+//! Picks the web UI to embed: a fresh `web/build` (made by `npm run build` in `./web`) if there
 //! is one, otherwise the pages of the original, TorrServer MatriX.153.
 //!
 //! `cfg(has_fuse)` is set where the feature `fuse` can work.
@@ -23,7 +23,7 @@ fn main() {
         .map(|dir| Path::new(&root).join(dir))
         .find(|dir| dir.join("index.html").is_file())
     else {
-        panic!("no web UI found: run `yarn install && yarn build` in ./web, or keep {}", CANDIDATES[1]);
+        panic!("no web UI found: run `npm ci && npm run build` in ./web, or keep {}", CANDIDATES[1]);
     };
     println!("cargo:rustc-env=TS_WEB_UI_DIR={}", dir.display());
     println!("cargo:rerun-if-env-changed=TS_VERSION");
