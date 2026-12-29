@@ -290,7 +290,8 @@ test('Play can copy the link, also of files that the browser cannot play', async
   render({ hash: 'hash-a', title: 'Film', file_stats: [{ id: 1, path: 'Film.avi', length: 5 }] })
   click('Play')
   expect(document.execCommand).toHaveBeenCalledWith('copy')
-  expect(copied).toBe('http://host/stream/Film.avi?link=hash-a&index=1&play')
+  // the host depends on what the page is built for
+  expect(copied).toMatch(/^http:\/\/[^/]+\/stream\/Film\.avi\?link=hash-a&index=1&play$/)
   expect(document.body.textContent).toContain('Copied')
   expect(container.querySelector('[data-player]')).toBeNull()
 
