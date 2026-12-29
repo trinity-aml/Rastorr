@@ -79,7 +79,8 @@ From the fork [TorrServer-LT](https://github.com/trinity-aml/TorrServer-LT):
 - `--streamwa` (`TS_STREAM_WA_ENABLE`): streams without a password when `--httpauth` is on
 - preloading before a film is played for the first time
 - playlists through GStreamer, and the preferred language of the sound
-- export and import of the library, a speed test, and a player window that can be moved
+- export and import of the library, a speed test between the device and the server with a dial, and a
+  player window that can be moved
 
 After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen/TorrServer):
 

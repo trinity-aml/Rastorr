@@ -8,11 +8,11 @@ import { useTranslation } from 'react-i18next'
 import { useMediaQuery } from '@material-ui/core'
 import { echoHost } from 'utils/Hosts'
 import { StyledDialog, StyledMenuButtonWrapper } from 'style/CustomMaterialUiStyles'
+import SpeedTest from 'components/SpeedTest'
 import { isStandaloneApp } from 'utils/Utils'
 import useOnStandaloneAppOutsideClick from 'utils/useOnStandaloneAppOutsideClick'
 
 import LinkComponent from './LinkComponent'
-import SpeedTest from './SpeedTest'
 import { DialogWrapper, HeaderSection, ThanksSection, Section, FooterSection } from './style'
 
 export default function AboutDialog() {
@@ -81,7 +81,8 @@ export default function AboutDialog() {
               </div>
             </Section>
 
-            <SpeedTest />
+            {/* the app has no menu at the side */}
+            {isStandaloneApp && <SpeedTest />}
 
             <Section>
               <span>{t('SpecialThanks')}</span>

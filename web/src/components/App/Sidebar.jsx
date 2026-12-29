@@ -8,6 +8,7 @@ import AboutDialog from 'components/About'
 import CloseServer from 'components/CloseServer'
 import SearchDialogButton from 'components/Search'
 import ServerStatus from 'components/ServerStatus'
+import SpeedTest from 'components/SpeedTest'
 import Logs from 'components/Logs'
 import ExportLibrary from 'components/ExportLibrary'
 import ImportLibrary from 'components/ImportLibrary'
@@ -68,6 +69,8 @@ const Sidebar = ({ isDrawerOpen, isOffline, isLoading, category: chosen, setGlob
       <Divider />
 
       <List>
+        <SpeedTest isOffline={isOffline} isLoading={isLoading} />
+
         <ServerStatus isOffline={isOffline} isLoading={isLoading} />
 
         <Logs isOffline={isOffline} isLoading={isLoading} />

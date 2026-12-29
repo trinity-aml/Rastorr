@@ -549,5 +549,13 @@
   "BitRate": "影片码率",
   "SecondsAgo": "{{number}} 秒前",
   "MinutesAgo": "−{{number}} 分钟",
-  "Now": "现在"
+  "Now": "现在",
+  "SpeedTester": {
+    "Ping": "延迟",
+    "Jitter": "抖动",
+    "Loaded": "已下载",
+    "Ms": "毫秒",
+    "Again": "再测一次",
+    "Hint": "这是此设备与服务器之间的速度，而不是互联网速度"
+  }
 }

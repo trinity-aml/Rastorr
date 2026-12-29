@@ -29,6 +29,8 @@ export const mediaInfoHost = (hash, fileId) => `${torrserverHost}/ffp/${hash}/${
 export const mediaInfoStatusHost = () => `${torrserverHost}/ffp/status`
 export const runtimeStatusHost = () => `${torrserverHost}/runtime/status`
 
+// So many megabytes of zeros
+export const downloadHost = size => `${torrserverHost}/download/${size}`
 export const getTorrServerHost = () => torrserverHost
 export const setTorrServerHost = host => {
   torrserverHost = host

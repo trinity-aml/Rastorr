@@ -543,5 +543,13 @@
   "BitRate": "Bit rate of the film",
   "SecondsAgo": "{{number}} s ago",
   "MinutesAgo": "−{{number}} min",
-  "Now": "now"
+  "Now": "now",
+  "SpeedTester": {
+    "Ping": "Ping",
+    "Jitter": "Jitter",
+    "Loaded": "Loaded",
+    "Ms": "ms",
+    "Again": "Again",
+    "Hint": "The speed between this device and the server, not that of the internet"
+  }
 }

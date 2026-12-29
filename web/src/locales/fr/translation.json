@@ -543,5 +543,13 @@
   "BitRate": "Débit binaire du film",
   "SecondsAgo": "il y a {{number}} s",
   "MinutesAgo": "−{{number}} min",
-  "Now": "maintenant"
+  "Now": "maintenant",
+  "SpeedTester": {
+    "Ping": "Ping",
+    "Jitter": "Gigue",
+    "Loaded": "Chargé",
+    "Ms": "ms",
+    "Again": "Recommencer",
+    "Hint": "C’est le débit entre cet appareil et le serveur, pas celui d’internet"
+  }
 }

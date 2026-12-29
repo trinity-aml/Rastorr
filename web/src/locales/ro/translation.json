@@ -549,5 +549,13 @@
   "BitRate": "Rata de biți a filmului",
   "SecondsAgo": "acum {{number}} s",
   "MinutesAgo": "−{{number}} min",
-  "Now": "acum"
+  "Now": "acum",
+  "SpeedTester": {
+    "Ping": "Ping",
+    "Jitter": "Jitter",
+    "Loaded": "Încărcat",
+    "Ms": "ms",
+    "Again": "Din nou",
+    "Hint": "Aceasta este viteza dintre acest dispozitiv și server, nu cea a internetului"
+  }
 }
