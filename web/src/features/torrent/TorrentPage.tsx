@@ -24,6 +24,7 @@ import { address, replace } from '~/ui/router'
 import { copyAndTell } from '~/ui/toast'
 import { AllFiles } from './AllFiles'
 import { Files } from './Files'
+import { Backdrop, FilmHead, FilmMore, useFilm } from './Film'
 import { Loading } from './Loading'
 import './torrent.css'
 
@@ -54,6 +55,8 @@ const Page = ({ torrent, tab }: { torrent: Torrent; tab: Tab }) => {
   const files = filesOf(torrent)
   const playable = useMemo(() => files.filter(isPlayable), [files])
   useWakeForFiles(hash, !files.length)
+  const film = useFilm(torrent)
+  const cover = poster || film?.poster
 
   const { text, year, resolution } = describeTitle(torrent)
   // the name of the release says more than the title
@@ -76,7 +79,8 @@ const Page = ({ torrent, tab }: { torrent: Torrent; tab: Tab }) => {
         : []
 
   const about = [
-    year,
+    // the film says it better
+    !film?.years && year,
     resolution,
     torrent.torrent_size && formatSize(torrent.torrent_size),
     category && categoryName(category, t),
@@ -86,17 +90,19 @@ const Page = ({ torrent, tab }: { torrent: Torrent; tab: Tab }) => {
 
   return (
     <>
-      <header className='hero'>
-        {poster && <img className='hero-back' src={poster} alt='' />}
+      <header className={`hero ${film ? 'hero-film' : ''}`}>
+        {cover && <img className='hero-back' src={cover} alt='' />}
+        {film?.backdrop && <Backdrop key={film.backdrop} src={film.backdrop} />}
         <a className='round hero-return' href={address()} aria-label={t('BackToLibrary')} title={t('BackToLibrary')}>
           <Icon name='back' />
         </a>
         <div className='hero-in'>
           <div className='hero-poster'>
-            <Poster src={poster} title={text || hash} />
+            <Poster src={cover} title={text || hash} />
           </div>
           <div className='hero-text'>
-            <h1>{text || hash}</h1>
+            {/* of the names in several languages one is enough */}
+            <h1>{(film && text.includes(' / ') && film.title) || text || hash}</h1>
             {original && <p className='hero-name'>{original}</p>}
             <p>{about.join(' · ')}</p>
             {latestCode && (
@@ -105,6 +111,7 @@ const Page = ({ torrent, tab }: { torrent: Torrent; tab: Tab }) => {
               </p>
             )}
           </div>
+          {film && <FilmHead key={film.id} film={film} />}
           <div className='row hero-buttons'>
             {isPlayShown &&
               (resume ? (
@@ -202,6 +209,7 @@ const Page = ({ torrent, tab }: { torrent: Torrent; tab: Tab }) => {
       ) : (
         <p className='soft'>{t('NoPlayableFiles')}</p>
       )}
+      {tab === 'files' && film && <FilmMore film={film} />}
     </>
   )
 }

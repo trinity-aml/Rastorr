@@ -20,6 +20,57 @@
   margin-right: 14px;
 }
 
+.server-now {
+  display: flex;
+  flex-direction: column;
+}
+
+.server-name {
+  display: flex;
+  align-items: center;
+}
+
+.server-name > div {
+  margin-left: 14px;
+}
+
+.server-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 22px;
+  margin: 16px 0;
+}
+
+.server-now .server-link {
+  flex: 1 0 auto;
+  padding: 12px 0;
+}
+
+.server-facts dt {
+  color: var(--soft);
+}
+
+.server-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -14px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.server-facts dd > span {
+  margin-right: 14px;
+  overflow-wrap: anywhere;
+}
+
+.server-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
 .server-link {
   width: 100%;
   border-top: 1px solid var(--line);
@@ -43,6 +94,7 @@
 
 .dial-box {
   position: relative;
+  width: 100%;
   max-width: 400px;
   margin: 14px auto 0;
 }
@@ -103,6 +155,28 @@
   height: 54px;
   margin: 8px 0;
   border-bottom: 1px solid var(--line);
+}
+
+/* The curve is stretched to its place, the width of the line is not. */
+.dial-curve path {
+  vector-effect: non-scaling-stroke;
+}
+
+/* As high as the box beside it: the dial and the curve take the room */
+@media (min-width: 1001px) {
+  .speed-box {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .speed-box .dial-box {
+    max-width: 480px;
+  }
+
+  .speed-box .dial-curve {
+    flex: 1 1 54px;
+    min-height: 54px;
+  }
 }
 
 .dial-foot {

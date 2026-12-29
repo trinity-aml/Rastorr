@@ -1,53 +1,21 @@
-import { get, urls } from './api'
 import { parseTitle } from './titles'
+import { askTmdb, pictureHost, tmdbSettings } from './tmdb'
 
-export interface TmdbSettings {
-  APIKey?: string
-  APIURL?: string
-  ImageURL?: string
-  ImageURLRu?: string
-}
-
-let known: Promise<TmdbSettings> | undefined
-
-// To be called when the settings change
-export const forgetTmdb = () => {
-  known = undefined
-}
-
-const load = () => {
-  known ||= get<TmdbSettings>(urls.tmdb()).catch(() => {
-    known = undefined
-    return {}
-  })
-  return known
-}
-
-const address = (url: string | undefined, usual: string) => {
-  const text = (url || usual).trim().replace(/\/$/, '')
-  return /^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/\//, '')}`
-}
-
-const searchAddress = (url?: string) => {
-  const base = address(url, 'https://api.themoviedb.org')
-  if (base.includes('/3/search/multi')) return base
-  return `${base.replace(/\/3.*$/, '').replace(/\/search.*$/, '')}/3/search/multi`
-}
-
-export const hasPosters = async () => Boolean((await load()).APIKey)
+export const hasPosters = async () => Boolean((await tmdbSettings()).APIKey)
 
 // Posters for a title from TMDB, none without a key for it
 export const findPosters = async (title: string, language = 'en', signal?: AbortSignal) => {
-  const { APIKey: key, APIURL: api, ImageURL: images, ImageURLRu: russian } = await load()
-  if (!key || !title) return []
-  const host = language === 'ru' ? address(russian, 'https://imagetmdb.com') : address(images, 'https://image.tmdb.org')
+  if (!title) return []
   try {
-    const { results } = await get<{ results: { poster_path?: string }[] }>(
-      searchAddress(api),
-      { api_key: key, language, include_image_language: `${language},null,en`, query: title },
+    const answer = await askTmdb<{ results: { poster_path?: string }[] }>(
+      'search/multi',
+      { language, include_image_language: `${language},null,en`, query: title },
       signal,
     )
-    return results.filter(({ poster_path: path }) => path).map(({ poster_path: path }) => `${host}/t/p/w300${path}`)
+    const host = await pictureHost(language)
+    return (answer?.results || [])
+      .filter(({ poster_path: path }) => path)
+      .map(({ poster_path: path }) => `${host}/t/p/w300${path}`)
   } catch {
     return []
   }

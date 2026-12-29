@@ -33,6 +33,22 @@ export const formatDate = (value: string | number | Date) => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(numbers())
 }
 
+// Browsers of older TVs show the codes.
+const nameOf = (type: 'region' | 'language', code: string) => {
+  try {
+    return new Intl.DisplayNames([numbers()], { type }).of(code) || code
+  } catch {
+    return code
+  }
+}
+
+export const countryName = (code: string) => nameOf('region', code)
+export const languageName = (code: string) => nameOf('language', code)
+
+// 7,5
+export const formatRating = (value: number) =>
+  value.toLocaleString(numbers(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
 // Bytes of a text like "1.5 GiB", "500 MB" or "1.5 GCiB", as trackers and the server write it
 export const parseSize = (text?: string) => {
   const [, number, letter, suffix] = /^([\d.]+)\s*([KMGT]?)(i?B|CiB)$/i.exec((text || '').trim()) || []

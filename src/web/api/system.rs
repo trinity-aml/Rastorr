@@ -8,6 +8,7 @@ use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use std::net::IpAddr;
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -51,7 +52,37 @@ pub struct RuntimeStatus {
     fuse_enabled: bool,
     /// Whether `/shutdown` works
     shutdown_enabled: bool,
+    network: Network,
     bt: ClientStatus,
+}
+
+/// Where the server can be reached
+#[derive(Serialize, ToSchema)]
+pub struct Network {
+    /// 0 with `--https-only`
+    http_port: u16,
+    /// 0 without `--ssl`
+    https_port: u16,
+    /// The port that is open for peers, also if the settings leave it to chance; 0 without a torrent client
+    peers_port: u16,
+    #[schema(value_type = Vec<String>)]
+    local_ips: Vec<IpAddr>,
+    /// Empty until they are found
+    #[schema(value_type = Vec<String>)]
+    public_ips: Vec<IpAddr>,
+}
+
+impl Network {
+    fn of(app: &App) -> Self {
+        let args = &app.args;
+        Self {
+            http_port: if args.ssl && args.https_only { 0 } else { app.ports.http },
+            https_port: if args.ssl { app.ports.https } else { 0 },
+            peers_port: app.library.engine_port(),
+            local_ips: crate::net::local_ips(),
+            public_ips: app.library.public_ips(),
+        }
+    }
 }
 
 /// Sums of all torrents
@@ -153,6 +184,7 @@ pub async fn runtime(State(app): State<Arc<App>>) -> Response {
         fuse_enabled: !fuse_path.is_empty(),
         fuse_path,
         shutdown_enabled: !app.args.disable_shutdown,
+        network: Network::of(&app),
         bt,
     })
 }

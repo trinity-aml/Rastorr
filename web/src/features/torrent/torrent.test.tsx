@@ -5,6 +5,7 @@ import { vi } from 'vitest'
 import { adding, deleting } from '~/features/library/actions'
 import { request } from '~/features/play/play'
 import { SPAN } from '~/lib/speedHistory'
+import { forgetTmdb } from '~/lib/tmdb'
 import { actions, FILM, pretendToBe, pretendToCopy, pretendToPlay, SERIES, show, t, usualServer } from '~/test/tools'
 import { verdictOf } from './Loading'
 import { SpeedChart } from './SpeedChart'
@@ -214,6 +215,77 @@ test('the letters of the pieces are explained, and the whole cache opens in a wi
   expect(localStorage.getItem('isWholeCacheShown')).not.toBe('true')
   await userEvent.click(window.getByRole('button', { name: t('Close') }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+const TMDB = {
+  '/tmdb/settings': {
+    APIKey: 'key',
+    APIURL: 'https://proxy.example/3/search/multi',
+    ImageURL: 'https://pictures.example',
+  },
+  '/3/search/multi': {
+    results: [
+      { id: 19, media_type: 'movie', title: 'Metropolis', original_title: 'Metropolis', release_date: '1927-02-06' },
+    ],
+  },
+  '/3/movie/19': {
+    id: 19,
+    title: 'Metropolis',
+    overview: 'A city of the future.',
+    vote_average: 8.14,
+    vote_count: 2900,
+    genres: [{ name: 'Drama' }],
+    release_date: '1927-02-06',
+    runtime: 153,
+    backdrop_path: '/b.jpg',
+    imdb_id: 'tt0017136',
+    production_countries: [{ iso_3166_1: 'DE' }],
+    credits: {
+      cast: [{ name: 'Brigitte Helm', character: 'Maria', profile_path: '/p.jpg' }],
+      crew: [{ name: 'Fritz Lang', job: 'Director' }],
+    },
+  },
+}
+
+test('what TMDB knows about the film is told on its page', async () => {
+  forgetTmdb()
+  const both = { ...FILM, title: 'Метрополис / Metropolis (1927) 1080p' }
+  const requests = usualServer({ ...TMDB, '/torrents': [both] })
+  show(<TorrentPage hash={FILM.hash} />)
+  expect(await screen.findByText('A city of the future.')).toBeTruthy()
+  const head = within(screen.getByRole('banner'))
+  expect(head.getByRole('heading', { level: 1 }).textContent).toBe('Metropolis')
+  expect(head.getByText(/8[.,]1/)).toBeTruthy()
+  expect(head.getByText(/Drama · 1927/).textContent).toContain(t('HoursLong', { hours: 2 }))
+  expect(head.getByText('Fritz Lang')).toBeTruthy()
+  // a picture that is not there leaves no hole
+  const picture = document.querySelector('.film-back img')!
+  expect(picture.getAttribute('src')).toBe('https://pictures.example/t/p/w1280/b.jpg')
+  fireEvent.error(picture)
+  expect(document.querySelector('.film-back')).toBeNull()
+
+  expect(within(screen.getByRole('region', { name: t('Actors') })).getByText('Maria')).toBeTruthy()
+  const about = within(screen.getByRole('region', { name: t('AboutFilm') }))
+  expect(about.getByRole('link', { name: 'IMDb' }).getAttribute('href')).toBe('https://www.imdb.com/title/tt0017136/')
+  expect(about.getByText(t('TmdbNotice'))).toBeTruthy()
+  expect(requests.find(({ path }) => path === '/3/search/multi')?.query).toMatchObject({
+    api_key: 'key',
+    query: 'Метрополис',
+  })
+  // the files are still the first thing below
+  expect(files()).toHaveLength(1)
+  forgetTmdb()
+})
+
+test('nobody is asked about films without a key', async () => {
+  forgetTmdb()
+  const requests = usualServer({ ...TMDB, '/tmdb/settings': {} })
+  show(<TorrentPage hash={FILM.hash} />)
+  await screen.findByRole('heading', { level: 1 })
+  await waitFor(() => expect(requests.some(({ path }) => path === '/tmdb/settings')).toBe(true))
+  expect(requests.some(({ path }) => path.startsWith('/3/'))).toBe(false)
+  expect(screen.queryByRole('region', { name: t('AboutFilm') })).toBeNull()
+  forgetTmdb()
 })
 
 test('the tab of the cache does not start a torrent that nobody watches', async () => {

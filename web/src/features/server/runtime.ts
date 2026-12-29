@@ -11,6 +11,14 @@ export interface Runtime {
   fuse_enabled?: boolean
   friendly_name?: string
   shutdown_enabled?: boolean
+  // the ports are 0 if they are not open
+  network?: {
+    http_port?: number
+    https_port?: number
+    peers_port?: number
+    local_ips?: string[] | null
+    public_ips?: string[] | null
+  }
   bt?: {
     torrents?: (Torrent & { stat_string?: string; loaded_size?: number })[]
     torrent_count?: number

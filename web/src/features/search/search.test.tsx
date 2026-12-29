@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
-import { forgetTmdb } from '~/lib/posters'
+import { forgetTmdb } from '~/lib/tmdb'
 import { actions, FILM, show, t, usualServer } from '~/test/tools'
 import { Search } from './Search'
 

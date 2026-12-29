@@ -203,6 +203,7 @@ pub struct Engine {
     cache: CacheSettings,
     /// The port peers connect to
     pub port: u16,
+    known_ips: public_ip::Receiver,
     stop: CancellationToken,
     thread: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
@@ -213,20 +214,26 @@ impl Engine {
         let (commands, receiver) = mpsc::unbounded_channel();
         let (ready, is_ready) = std::sync::mpsc::channel();
         let (cache, stop) = (config.cache.clone(), CancellationToken::new());
+        let (ip_sender, known_ips) = public_ip::channel(&config);
         let thread = std::thread::Builder::new().name("torrents".to_owned()).stack_size(4 << 20).spawn({
-            let stop = stop.clone();
+            let (stop, ips) = (stop.clone(), (ip_sender, known_ips.clone()));
             move || {
                 let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
                     Ok(runtime) => runtime,
                     Err(err) => return drop(ready.send(Err(err))),
                 };
-                LocalSet::new().block_on(&runtime, run(config, receiver, stop, ready));
+                LocalSet::new().block_on(&runtime, run(config, receiver, ips, stop, ready));
                 // name lookups may still be going on
                 runtime.shutdown_timeout(Duration::from_millis(100));
             }
         })?;
         let port = is_ready.recv().map_err(|_| io::Error::other("the network thread has ended"))??;
-        Ok(Self { commands, cache, port, stop, thread: Mutex::new(Some(thread)) })
+        Ok(Self { commands, cache, port, known_ips, stop, thread: Mutex::new(Some(thread)) })
+    }
+
+    /// Own addresses on the Internet, as far as they are known
+    pub fn public_ips(&self) -> PublicIps {
+        self.known_ips.borrow().unwrap_or_default()
     }
 
     /// Starts looking for peers. The torrent ends with [`Torrent::close`].
@@ -331,6 +338,7 @@ type Swarms = Rc<RefCell<BTreeMap<InfoHash, Weak<Swarm>>>>;
 async fn run(
     config: Config,
     mut commands: mpsc::UnboundedReceiver<Command>,
+    (ip_sender, known_ips): (public_ip::Sender, public_ip::Receiver),
     stop: CancellationToken,
     ready: std::sync::mpsc::Sender<io::Result<u16>>,
 ) {
@@ -359,7 +367,6 @@ async fn run(
         utp_listeners.push((endpoint, listener));
     }
 
-    let (ip_sender, known_ips) = public_ip::channel(&config);
     if config.finds_public_ip {
         let given = PublicIps { v4: config.public_ipv4, v6: config.public_ipv6 };
         tasks.spawn_local(public_ip::watch(ip_sender, given, config.ipv6));

@@ -169,10 +169,17 @@ fn strangers_stream_unknown_torrents_if_allowed() {
 #[test]
 fn the_state_of_the_server_is_told() {
     let dir = tempfile::tempdir().unwrap();
-    let server = start_with_show(dir.path(), &["--webdav"], &[("FriendlyName", json!("My TV")), ("PeersListenPort", json!(0))]);
+    let args = ["--webdav", "--pubipv4", "8.8.4.4"];
+    let server = start_with_show(dir.path(), &args, &[("FriendlyName", json!("My TV")), ("PeersListenPort", json!(0))]);
     let status = server.get("/runtime/status").json();
     let services = json!([status["dlna_enabled"], status["friendly_name"], status["webdav_enabled"], status["webdav_path"], status["fuse_enabled"], status["fuse_path"]]);
     assert_eq!(services, json!([false, "My TV", true, "/dav", false, ""]));
+    let network = &status["network"];
+    assert_eq!((&network["http_port"], &network["https_port"]), (&json!(server.app.ports.http), &json!(0)));
+    // the settings leave the port for peers to chance
+    assert!(network["peers_port"].as_u64().unwrap() > 0, "{network}");
+    assert_eq!(network["public_ips"], json!(["8.8.4.4"]));
+    assert!(network["local_ips"].is_array(), "{network}");
     let bt = &status["bt"];
     assert_eq!((&bt["torrent_count"], &bt["total_size"], &bt["listen_port"]), (&json!(1), &json!(458752), &json!(0)));
     // servers of other tests in this process count too

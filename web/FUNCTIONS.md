@@ -33,6 +33,7 @@ covers it. What is new comes in here as well.
 - [x] Poster, title, original name; speeds, peers, size, state, category
 - [x] Chart of the speed of 3 minutes next to the bit rate; loaded ahead in seconds
 - [x] Cache: how full, map of the pieces, large view with number and length of pieces, priorities (`isSnakeDebugMode`)
+- [x] What TMDB knows about the film, with a key for it: picture, description, rating, actors and more
 - [x] The whole cache in a window of its own; what the letters of the priorities mean
 - [x] Playlists: full, from the latest file; name of the latest file
 - [x] Remove marks "viewed", reset the torrent, copy the magnet link

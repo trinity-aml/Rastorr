@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 
 import { libraryAsJson, libraryAsMagnets, libraryAsTorrs, parseLibrary } from './library'
-import { findPosters, forgetTmdb, shortTitle } from './posters'
+import { findPosters, shortTitle } from './posters'
+import { forgetTmdb } from './tmdb'
 import { describeTitle, episodeLabel, tidyTitle } from './titles'
 import { hashOfSource, isTorrentSource, nameOfSource, readTorrent, sha1, titleOf } from './torrentSource'
 import { mockServer } from '~/test/tools'

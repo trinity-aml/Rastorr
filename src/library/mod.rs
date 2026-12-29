@@ -16,6 +16,7 @@ use entry::Entry;
 use poster::Poster;
 use status::{SavedFiles, TorrentStatus};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 use tokio::runtime::Handle;
@@ -234,6 +235,12 @@ impl Library {
     /// The port for peers, 0 if the engine does not run.
     pub fn engine_port(&self) -> u16 {
         self.engine().map_or(0, |engine| engine.port)
+    }
+
+    /// The addresses at which the Internet sees this computer, as far as they are known.
+    pub fn public_ips(&self) -> Vec<IpAddr> {
+        let ips = self.engine().map(|engine| engine.public_ips()).unwrap_or_default();
+        ips.v4.map(IpAddr::from).into_iter().chain(ips.v6.map(IpAddr::from)).collect()
     }
 
     /// Describes all connections for people.

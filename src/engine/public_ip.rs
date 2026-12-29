@@ -32,6 +32,7 @@ impl PublicIps {
 
 /// Known addresses; `None` until the first lookup has ended.
 pub type Receiver = watch::Receiver<Option<PublicIps>>;
+pub type Sender = watch::Sender<Option<PublicIps>>;
 
 #[derive(Debug, thiserror::Error)]
 enum LookupError {
@@ -62,13 +63,13 @@ pub fn is_public(ip: IpAddr) -> bool {
 }
 
 /// What is known without asking anybody. The receiver is ready if nothing has to be asked.
-pub fn channel(config: &Config) -> (watch::Sender<Option<PublicIps>>, Receiver) {
+pub fn channel(config: &Config) -> (Sender, Receiver) {
     let known = PublicIps { v4: config.public_ipv4, v6: config.public_ipv6 };
     watch::channel((!config.finds_public_ip).then_some(known))
 }
 
 /// Keeps the addresses up to date. Those from the command line are not looked up.
-pub async fn watch(sender: watch::Sender<Option<PublicIps>>, fixed: PublicIps, ipv6: bool) {
+pub async fn watch(sender: Sender, fixed: PublicIps, ipv6: bool) {
     let (mut found, mut is_first) = (fixed, true);
     loop {
         let (v4, v6) = tokio::join!(

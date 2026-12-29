@@ -112,7 +112,7 @@ export const SpeedTest = () => {
     time === undefined ? '—' : `${time.toFixed(time < 10 ? 1 : 0)} ${t('SpeedTester.Ms')}`
 
   return (
-    <section className='box' aria-label={t('SpeedTest')}>
+    <section className='box speed-box' aria-label={t('SpeedTest')}>
       <h2>{t('SpeedTest')}</h2>
       <small>{t('SpeedTester.Hint')}</small>
       <div className='dial-box'>

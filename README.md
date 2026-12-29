@@ -73,11 +73,16 @@ The app needs `NSAllowsLocalNetworking` in `NSAppTransportSecurity` and a text i
 `NSLocalNetworkUsageDescription`. Settings, torrents and logs are kept in `folder`. FUSE, GStreamer and
 ffprobe are not available there. An app that contains the library falls under GPL-3.0.
 
-## Posters
+## Posters and information about films
 
-To find posters the web interface needs a key of [TMDB](https://www.themoviedb.org/settings/api):
+To find posters, and to tell what a film is about, the web interface needs a key of
+[TMDB](https://www.themoviedb.org/settings/api):
 **Settings → Players and posters**. It is saved in the settings of the server, so it has to be entered only once.
 The addresses of TMDB can be changed there as well.
+
+With a key the page of a torrent shows a picture, the description, the rating and the actors. The browser asks TMDB
+for the name in the title of the torrent when the page is opened. If TMDB has no film with this name and year, nothing
+is shown; another title for the torrent (**Edit**) makes it look again.
 
 ## Builds on GitHub
 

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 
 import { adding, type Adding } from '~/features/library/actions'
-import { forgetTmdb } from '~/lib/posters'
+import { forgetTmdb } from '~/lib/tmdb'
 import { readTorrentFile } from '~/lib/torrentSource'
 import { actions, FILM, show, t, usualServer } from '~/test/tools'
 import { Toasts } from '~/ui/toast'

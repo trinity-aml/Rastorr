@@ -87,6 +87,27 @@ test('the server is turned off after a question and some seconds', async () => {
   expect(requests.some(({ path }) => path === '/shutdown')).toBe(true)
 })
 
+test('the server says what it is and where it can be reached', async () => {
+  const network = {
+    http_port: 8090,
+    https_port: 8091,
+    peers_port: 43727,
+    local_ips: ['2001:db8::5', '192.168.1.5', '10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'],
+    public_ips: [],
+  }
+  usualServer({ '/runtime/status': { ...RUNTIME, network } })
+  show(<Server />)
+  const box = within(screen.getByRole('region', { name: brand.name }))
+  expect(await box.findByText('8090 (HTTP), 8091 (HTTPS)')).toBeTruthy()
+  expect(await box.findByText('MatriX.1')).toBeTruthy()
+  expect(box.getByText('43727')).toBeTruthy()
+  expect(box.getByText(t('NotKnown'))).toBeTruthy()
+  // those that are easy to type come first
+  expect(box.queryByText('2001:db8::5')).toBeNull()
+  await userEvent.click(box.getByRole('button', { name: t('MoreCount', { number: 2 }) }))
+  expect(box.getByText('2001:db8::5')).toBeTruthy()
+})
+
 test('there is no button to turn it off where the server does not allow that', async () => {
   usualServer({ '/runtime/status': { ...RUNTIME, shutdown_enabled: false } })
   show(<Server />)
