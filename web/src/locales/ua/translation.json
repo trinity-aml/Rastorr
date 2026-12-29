@@ -532,5 +532,11 @@
   "ContinueWatching": "Продовжити перегляд",
   "ContinueFrom": "Продовжити з {{time}}",
   "RemoveFromList": "Прибрати зі списку",
-  "Copied": "Скопійовано"
+  "Copied": "Скопійовано",
+  "Language": "Мова",
+  "LibraryPlaylist": "Плейлист показаних торрентів",
+  "SelectTorrents": "Вибрати торренти",
+  "SelectedCount": "Вибрано: {{number}}",
+  "SelectAll": "Вибрати всі",
+  "DeleteSelected?": "Видалити вибрані торренти ({{number}})?"
 }

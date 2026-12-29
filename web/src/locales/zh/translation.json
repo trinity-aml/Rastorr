@@ -532,5 +532,11 @@
   "ContinueWatching": "继续观看",
   "ContinueFrom": "从 {{time}} 继续",
   "RemoveFromList": "从列表中移除",
-  "Copied": "已复制"
+  "Copied": "已复制",
+  "Language": "语言",
+  "LibraryPlaylist": "所示种子的播放列表",
+  "SelectTorrents": "选择种子",
+  "SelectedCount": "已选择：{{number}}",
+  "SelectAll": "全选",
+  "DeleteSelected?": "删除所选种子（{{number}}）？"
 }

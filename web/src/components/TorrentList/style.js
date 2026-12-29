@@ -1,9 +1,18 @@
 import styled, { css } from 'styled-components'
 
-export const SearchFieldWrapper = styled.div`
-  position: relative;
+export const ListToolbar = styled.div`
   grid-column: 1 / -1;
   margin-top: 3px;
+  min-height: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+`
+
+export const SearchFieldWrapper = styled.div`
+  position: relative;
+  flex: 1 1 180px;
 
   > .MuiSvgIcon-root {
     position: absolute;

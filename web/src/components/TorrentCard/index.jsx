@@ -6,6 +6,8 @@ import {
   Close as CloseIcon,
   Delete as DeleteIcon,
   Check as CheckIcon,
+  CheckBox as CheckBoxIcon,
+  CheckBoxOutlineBlank as CheckBoxOutlineBlankIcon,
   ErrorOutline as ErrorOutlineIcon,
 } from '@material-ui/icons'
 import { getPeerString, humanizeSize, humanizeSpeed, removeRedundantCharacters } from 'utils/Utils'
@@ -48,6 +50,7 @@ import { vlcLink } from 'utils/Vlc'
 
 import {
   ResumeButton,
+  SelectButton,
   StatusIndicators,
   StyledButton,
   TorrentCard,
@@ -82,8 +85,9 @@ const sameFileList = (left, right) => {
   )
 }
 
-// `resume` is what was not watched to the end: `{ file, position }`
-const Torrent = ({ torrent, resume }) => {
+// `resume` is what was not watched to the end: `{ file, position }`. With `onSelect` the card can only be
+// selected.
+const Torrent = ({ torrent, resume, onSelect, isSelected }) => {
   const { t } = useTranslation()
   const [isDetailedInfoOpened, setIsDetailedInfoOpened] = useState(false)
   const [isDeleteTorrentOpened, setIsDeleteTorrentOpened] = useState(false)
@@ -351,6 +355,18 @@ const Torrent = ({ torrent, resume }) => {
   return (
     <>
       <TorrentCard>
+        {onSelect && (
+          <SelectButton
+            type='button'
+            role='checkbox'
+            aria-checked={isSelected}
+            aria-label={title || name}
+            isSelected={isSelected}
+            onClick={() => onSelect(hash)}
+          >
+            {isSelected ? <CheckBoxIcon /> : <CheckBoxOutlineBlankIcon />}
+          </SelectButton>
+        )}
         <TorrentCardPoster isPoster={poster} onClick={handleClickOpenEditDialog}>
           {poster ? <img src={poster} alt='poster' loading='lazy' decoding='async' /> : <NoImageIcon />}
           {resume && (
@@ -660,6 +676,8 @@ export default memo(Torrent, (prev, next) => {
     p.torrent_size === n.torrent_size &&
     p.download_speed === n.download_speed &&
     p.data === n.data &&
+    prev.isSelected === next.isSelected &&
+    prev.onSelect === next.onSelect &&
     prev.resume?.file.id === next.resume?.file.id &&
     prev.resume?.position === next.resume?.position &&
     sameFileList(p.file_stats, n.file_stats)

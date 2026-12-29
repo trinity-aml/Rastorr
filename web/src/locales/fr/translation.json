@@ -526,5 +526,11 @@
   "ContinueWatching": "Reprendre la lecture",
   "ContinueFrom": "Reprendre à {{time}}",
   "RemoveFromList": "Retirer de la liste",
-  "Copied": "Copié"
+  "Copied": "Copié",
+  "Language": "Langue",
+  "LibraryPlaylist": "Playlist des torrents affichés",
+  "SelectTorrents": "Sélectionner des torrents",
+  "SelectedCount": "Sélection : {{number}}",
+  "SelectAll": "Tout sélectionner",
+  "DeleteSelected?": "Supprimer les torrents sélectionnés ({{number}}) ?"
 }

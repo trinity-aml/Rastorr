@@ -3,7 +3,7 @@ import ListItemIcon from '@material-ui/core/ListItemIcon'
 import ListItemText from '@material-ui/core/ListItemText'
 import { useTranslation } from 'react-i18next'
 
-export default function FilterByCategory({ categoryKey, categoryName, setGlobalFilterCategory, icon }) {
+export default function FilterByCategory({ categoryKey, categoryName, setGlobalFilterCategory, icon, isChosen }) {
   const onClick = () => {
     setGlobalFilterCategory(categoryKey)
   }
@@ -11,7 +11,7 @@ export default function FilterByCategory({ categoryKey, categoryName, setGlobalF
 
   return (
     <>
-      <ListItem button key={categoryKey} onClick={onClick}>
+      <ListItem button key={categoryKey} selected={isChosen} onClick={onClick}>
         <ListItemIcon>{icon}</ListItemIcon>
         <ListItemText primary={t(categoryName)} />
       </ListItem>

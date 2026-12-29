@@ -10,6 +10,7 @@ export const settingsHost = () => `${torrserverHost}/settings`
 export const streamHost = () => `${torrserverHost}/stream`
 export const shutdownHost = () => `${torrserverHost}/shutdown`
 export const echoHost = () => `${torrserverHost}/echo`
+export const playlistAllHost = () => `${torrserverHost}/playlistall/all.m3u`
 export const playlistTorrHost = () => `${torrserverHost}/stream`
 export const torznabSearchHost = () => `${torrserverHost}/torznab/search`
 export const searchHost = () => `${torrserverHost}/search`

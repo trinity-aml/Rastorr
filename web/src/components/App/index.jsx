@@ -15,7 +15,7 @@ import { echoHost } from 'utils/Hosts'
 import Div100vh from 'react-div-100vh'
 import axios from 'axios'
 import TorrentList from 'components/TorrentList'
-import useChangeLanguage from 'utils/useChangeLanguage'
+import LanguageMenu from 'components/LanguageMenu'
 import { ThemeProvider as MuiThemeProvider } from '@material-ui/core/styles'
 import { ThemeProvider as StyledComponentsThemeProvider } from 'styled-components'
 import { useQuery } from 'react-query'
@@ -27,6 +27,7 @@ import SearchDialog from 'components/Search/SearchDialog'
 import AddDialog from 'components/Add/AddDialog'
 import useContinueWatching from 'utils/continueWatching'
 import useLaunch from 'utils/useLaunch'
+import useStoredState from 'utils/useStoredState'
 import ContinueWatching from 'components/ContinueWatching'
 
 import { AppWrapper, AppHeader, HeaderToggle, StyledIconButton, SidebarOverlay } from './style'
@@ -42,9 +43,8 @@ export default function App() {
   const [torrServerVersion, setTorrServerVersion] = useState('')
 
   const [isDarkMode, currentThemeMode, updateThemeMode, muiTheme] = useMaterialUITheme()
-  const [currentLang, changeLang] = useChangeLanguage()
   const [isOffline, setIsOffline] = useState(false)
-  const [globalCategoryFilter, setGlobalFilterCategory] = useState('all')
+  const [globalCategoryFilter, setGlobalFilterCategory] = useStoredState('category', 'all')
   const { data: torrents, isLoading } = useQuery('torrents', getTorrents, {
     retry: 1,
     refetchInterval: 1000,
@@ -52,10 +52,8 @@ export default function App() {
     onSuccess: () => setIsOffline(false),
   })
   const unfinished = useContinueWatching(torrents)
-  const [sortABC, setSortABC] = useState(false)
+  const [sortABC, setSortABC] = useStoredState('isSortedByName', false)
   const [launch, forgetLaunch] = useLaunch()
-  const handleClickSortABC = () => setSortABC(true)
-  const handleClickSortDate = () => setSortABC(false)
 
   useEffect(() => {
     axios.get(echoHost()).then(({ data }) => setTorrServerVersion(data))
@@ -100,8 +98,8 @@ export default function App() {
                       </HeaderToggle>
                     )}
 
-                    <HeaderToggle onClick={() => (sortABC === true ? handleClickSortDate() : handleClickSortABC())}>
-                      {sortABC === true ? <SortByAlphaIcon /> : <SortIcon />}
+                    <HeaderToggle onClick={() => setSortABC(!sortABC)}>
+                      {sortABC ? <SortByAlphaIcon /> : <SortIcon />}
                     </HeaderToggle>
 
                     <HeaderToggle
@@ -120,25 +118,7 @@ export default function App() {
                       )}
                     </HeaderToggle>
 
-                    <HeaderToggle
-                      onClick={() =>
-                        currentLang === 'en'
-                          ? changeLang('ru')
-                          : currentLang === 'ru'
-                          ? changeLang('ua')
-                          : currentLang === 'ua'
-                          ? changeLang('zh')
-                          : currentLang === 'zh'
-                          ? changeLang('bg')
-                          : currentLang === 'bg'
-                          ? changeLang('fr')
-                          : currentLang === 'fr'
-                          ? changeLang('ro')
-                          : changeLang('en')
-                      }
-                    >
-                      {currentLang.toUpperCase()}
-                    </HeaderToggle>
+                    <LanguageMenu />
                   </div>
                 </AppHeader>
 
@@ -148,6 +128,7 @@ export default function App() {
                   isOffline={isOffline}
                   isLoading={isLoading}
                   isDrawerOpen={isDrawerOpen}
+                  category={globalCategoryFilter}
                   setGlobalFilterCategory={setGlobalFilterCategory}
                 />
 
@@ -157,6 +138,7 @@ export default function App() {
                   isLoading={isLoading}
                   sortABC={sortABC}
                   sortCategory={globalCategoryFilter}
+                  onShowAll={() => setGlobalFilterCategory('all')}
                   unfinished={unfinished}
                 />
 

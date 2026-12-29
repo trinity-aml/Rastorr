@@ -473,6 +473,19 @@ fn webdav_lists_torrents_without_peers() {
     assert!(started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
 }
 
+#[test]
+fn the_common_playlist_is_searched_like_the_list_of_the_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = TestServer::start(dir.path(), &[]);
+    let magnet = format!(r#"{{"action":"add","link":"magnet:?xt=urn:btih:{}&dn=Nobody","title":"Никто","save_to_db":true}}"#, "c".repeat(40));
+    assert_eq!(server.post("/torrents", &magnet).status, 200);
+    let searches = [("", 1), ("?search=nobody", 1), ("?search=%D0%BD%D0%B8%D0%BA", 1), ("?search=other", 0), ("?category=tv&search=nobody", 0)];
+    for (query, count) in searches {
+        let list = server.get(&format!("/playlistall/all.m3u{query}"));
+        assert_eq!(list.text().matches("#EXTINF").count(), count, "{query}");
+    }
+}
+
 /// The table of the Go test `TestGetLinkFollowsHTTPSMode`.
 #[test]
 #[cfg(feature = "dlna")]

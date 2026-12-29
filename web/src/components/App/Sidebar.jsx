@@ -19,7 +19,7 @@ import FilterByCategory from 'components/FilterByCategory'
 
 import { AppSidebarStyle } from './style'
 
-const Sidebar = ({ isDrawerOpen, isOffline, isLoading, setGlobalFilterCategory }) => {
+const Sidebar = ({ isDrawerOpen, isOffline, isLoading, category: chosen, setGlobalFilterCategory }) => {
   const { t } = useTranslation()
 
   return (
@@ -40,6 +40,7 @@ const Sidebar = ({ isDrawerOpen, isOffline, isLoading, setGlobalFilterCategory }
         <FilterByCategory
           key='all'
           categoryKey='all'
+          isChosen={chosen === 'all'}
           categoryName={t('All')}
           icon={<ViewListIcon />}
           setGlobalFilterCategory={setGlobalFilterCategory}
@@ -48,6 +49,7 @@ const Sidebar = ({ isDrawerOpen, isOffline, isLoading, setGlobalFilterCategory }
           <FilterByCategory
             key={category.key}
             categoryKey={category.key}
+            isChosen={chosen === category.key}
             categoryName={t(category.name)}
             icon={category.icon}
             setGlobalFilterCategory={setGlobalFilterCategory}
@@ -56,6 +58,7 @@ const Sidebar = ({ isDrawerOpen, isOffline, isLoading, setGlobalFilterCategory }
         <FilterByCategory
           key='uncategorized'
           categoryKey=''
+          isChosen={chosen === ''}
           categoryName={t('Uncategorized')}
           icon={<LabelOffIcon />}
           setGlobalFilterCategory={setGlobalFilterCategory}

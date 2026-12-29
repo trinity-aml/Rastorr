@@ -57,6 +57,12 @@ export const playersOfSystem = () => PLAYERS.filter(({ isFor }) => isFor())
 export const externalPlayers = () =>
   playersOfSystem().filter(({ setting }) => JSON.parse(localStorage.getItem(setting)))
 
+// Links that open a playlist of the server, for the players that take one.
+export const linkPlayers = (link, base) =>
+  externalPlayers()
+    .filter(({ playlist }) => playlist && playlist !== infusePlaylist)
+    .map(({ name, playlist }) => ({ name, href: playlist({ link, base }) }))
+
 // Links that open `files` one after another, for the players that can do it.
 export const playlistPlayers = ({ hash, name, files, base }) => {
   const link = playlistLink(hash, name, files[0].id)

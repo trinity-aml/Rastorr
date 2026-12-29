@@ -526,5 +526,11 @@
   "ContinueWatching": "Продолжить просмотр",
   "ContinueFrom": "Продолжить с {{time}}",
   "RemoveFromList": "Убрать из списка",
-  "Copied": "Скопировано"
+  "Copied": "Скопировано",
+  "Language": "Язык",
+  "LibraryPlaylist": "Плейлист показанных торрентов",
+  "SelectTorrents": "Выбрать торренты",
+  "SelectedCount": "Выбрано: {{number}}",
+  "SelectAll": "Выбрать все",
+  "DeleteSelected?": "Удалить выбранные торренты ({{number}})?"
 }

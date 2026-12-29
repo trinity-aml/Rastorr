@@ -6,6 +6,7 @@ export const TorrentCard = styled.div`
       torrentCard: { cardPrimaryColor },
     },
   }) => css`
+    position: relative;
     border-radius: 5px;
     content-visibility: auto;
     contain-intrinsic-height: auto 180px;
@@ -115,6 +116,29 @@ export const ResumeButton = styled.button`
       height: 12px;
     }
   }
+`
+
+// Covers the card while torrents are being selected
+export const SelectButton = styled.button`
+  ${({ isSelected, theme: { primary } }) => css`
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 10px;
+    border: 3px solid ${isSelected ? primary : 'transparent'};
+    border-radius: 5px;
+    background: rgba(0, 0, 0, ${isSelected ? 0.35 : 0.15});
+    color: #fff;
+    cursor: pointer;
+
+    svg {
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.6);
+    }
+  `}
 `
 
 export const TorrentCardButtons = styled.div`

@@ -532,5 +532,11 @@
   "ContinueWatching": "Continuă vizionarea",
   "ContinueFrom": "Continuă de la {{time}}",
   "RemoveFromList": "Elimină din listă",
-  "Copied": "Copiat"
+  "Copied": "Copiat",
+  "Language": "Limba",
+  "LibraryPlaylist": "Playlistul torrentelor afișate",
+  "SelectTorrents": "Selectează torrente",
+  "SelectedCount": "Selectate: {{number}}",
+  "SelectAll": "Selectează tot",
+  "DeleteSelected?": "Ștergi torrentele selectate ({{number}})?"
 }

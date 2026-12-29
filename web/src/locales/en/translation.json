@@ -526,5 +526,11 @@
   "ContinueWatching": "Continue watching",
   "ContinueFrom": "Continue from {{time}}",
   "RemoveFromList": "Remove from the list",
-  "Copied": "Copied"
+  "Copied": "Copied",
+  "Language": "Language",
+  "LibraryPlaylist": "Playlist of the torrents shown",
+  "SelectTorrents": "Select torrents",
+  "SelectedCount": "Selected: {{number}}",
+  "SelectAll": "Select all",
+  "DeleteSelected?": "Delete the selected torrents ({{number}})?"
 }

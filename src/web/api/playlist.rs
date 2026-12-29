@@ -99,20 +99,22 @@ pub async fn media_base(State(app): State<Arc<App>>, request: Parts) -> Response
 pub async fn all(State(app): State<Arc<App>>, request: Parts) -> Response {
     let query = Query::new(request.uri.query());
     let (category, search) = (query.get("category"), query.get("search").to_lowercase());
-    let is_listed = |details: &Details| {
+    let is_listed = |found: &Found, details: &Details| {
         let fits = match category {
             "" => true,
             "uncategorized" => details.category.is_empty(),
             category => details.category == category,
         };
-        fits && details.title.to_lowercase().contains(&search)
+        // like the list of the page
+        let has = |text: &str| text.to_lowercase().contains(&search);
+        fits && (has(&details.title) || has(&found.status().name))
     };
     let host = media_origin(&app, &request);
     let (merge, proxied) = (app.store.sets().merge_all_m3u, proxied(&app));
     let (mut list, mut hashes) = ("#EXTM3U\n".to_owned(), String::new());
     for found in app.library.list().await {
         let details = found.details();
-        if !is_listed(&details) {
+        if !is_listed(&found, &details) {
             continue;
         }
         let files = match &found {
