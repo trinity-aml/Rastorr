@@ -27,8 +27,7 @@ export type Item = Base &
         min: number
         max: number
         step?: number
-        // what can be typed in
-        least?: number
+        // the highest number that can be typed in
         most?: number
         read?: (value: unknown) => number
         write?: (value: number) => number
@@ -172,7 +171,7 @@ export const Setting = ({ item, form, isPro }: { item: Item; form: Form; isPro: 
       )
     }
     case 'range': {
-      const { min, max, step = 1, least = min, most = max, read = Number, write = Number, describe } = item
+      const { min, max, step = 1, most = max, read = Number, write = Number, describe } = item
       const number = read(value ?? 0)
       const set = (next: number) => change(write(next))
       return (
@@ -196,7 +195,7 @@ export const Setting = ({ item, form, isPro }: { item: Item; form: Form; isPro: 
               <NumberInput
                 label={label}
                 value={number}
-                min={least}
+                min={min}
                 max={most}
                 onChange={next => set(Math.round(next / step) * step)}
               />

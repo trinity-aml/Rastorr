@@ -107,6 +107,18 @@ test('the cache: sizes in megabytes and shares, on the disk only if that is chos
   expect(saved(requests)[0]).toMatchObject({ CacheSize: 4096 * 1024 ** 2, UseDisk: true, TorrentsSavePath: '/cache' })
 })
 
+test('all of the cache may lie ahead of the picture', async () => {
+  const { requests } = open('cache')
+  const box = within(await region(t('Cache')))
+  const ahead = box.getByRole<HTMLInputElement>('slider', { name: t('SettingsDialog.ReaderReadAHead') })
+  expect([ahead.min, ahead.max]).toEqual(['5', '100'])
+  fireEvent.change(ahead, { target: { value: '100' } })
+  expect(box.getByText(`0% · 0 ${t('MB')}`)).toBeTruthy()
+  await save()
+  await waitFor(() => expect(saved(requests)).toHaveLength(1))
+  expect(saved(requests)[0]).toMatchObject({ ReaderReadAHead: 100 })
+})
+
 test('what the server keeps the other way round is shown as it is meant', async () => {
   const { requests } = open('network')
   const dht = await screen.findByRole('switch', { name: named(t('SettingsDialog.DHT')) })

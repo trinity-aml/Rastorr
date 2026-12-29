@@ -92,10 +92,8 @@ export const SECTIONS: Section[] = [
         kind: 'range',
         name: 'ReaderReadAHead',
         label: 'SettingsDialog.ReaderReadAHead',
-        min: 40,
-        max: 95,
-        least: 5,
-        most: 100,
+        min: 5,
+        max: 100,
         describe: (value, values, t) => `${value}% (${share(value, values)} ${t('MB')})`,
       },
       {

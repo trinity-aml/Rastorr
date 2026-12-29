@@ -1378,6 +1378,22 @@ mod tests {
     }
 
     #[test]
+    fn a_film_plays_to_the_end_whatever_part_of_the_cache_is_ahead() {
+        for ahead in [50, 95, 100] {
+            let mut test = Test::new(&[400], 8, false);
+            test.cache.limits.ahead = ahead;
+            let reader = test.reader(0, false, 0);
+            let mut pos = 0;
+            while pos < test.data.len() {
+                test.download();
+                let read = test.read_all(reader, pos);
+                assert!(read > 0, "with {ahead}% it stops at {pos}");
+                pos += read;
+            }
+        }
+    }
+
+    #[test]
     fn idle_readers_give_up_their_window() {
         let mut test = Test::new(&[4000], 100, false);
         test.reader(0, true, u64::from(300 * PIECE));
