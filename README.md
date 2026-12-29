@@ -152,10 +152,9 @@ Windows.
 
 ## Not tried yet
 
-Real TVs and players, a real Telegram bot, live JacRed and Torznab servers, the page as an installed app,
-hardware encoders, iOS outside of a simulator, and FUSE inside a container and on macOS. The programs for
-FreeBSD on ARM and for Android on ARM have only been built; those for x86_64 were started, on FreeBSD 14.5
-and Android 5.0. Those for Linux on MIPS, RISC-V and 32-bit ARM ran only in an emulator.
+A real Telegram bot, and FUSE inside a container and on macOS. The programs for FreeBSD on ARM and for
+Android on ARM have only been built; those for x86_64 were started, on FreeBSD 14.5 and Android 5.0. Those
+for Linux on MIPS, RISC-V and 32-bit ARM ran only in an emulator.
 
 ## License
 
