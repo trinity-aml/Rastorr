@@ -65,7 +65,8 @@ covers it. What is new comes in here as well.
 
 ## Search
 
-- [x] Torznab, RuTor and JacRed at once or one of them; same torrents joined; who did not answer
+- [x] Torznab, RuTor and JacRed at once or one of them; same torrents joined; who did not answer;
+      whether the list of RuTor is loading or missing
 - [x] Categories of the tracker, more results, order (`searchSort`) and its direction
 - [x] Add from the list with a poster; marks of what is there already
 
@@ -83,7 +84,7 @@ covers it. What is new comes in here as well.
 - [x] Main: size of the cache, read ahead, preload, RAM or disk, folder, remove the cache on drop
 - [x] Additional: IPv6, TCP, uTP, PEX, encryption, LPD, timeout, connections, DHT, limits, upload, port, UPnP, log,
       responsive mode, one M3U, timecode, retrackers, lists of trackers, DLNA, mDNS, name, file system, HTTPS, storage
-- [x] Search: RuTor, Torznab servers with test, JacRed with test
+- [x] Search: RuTor with the address and the state of its list, Torznab servers with test, JacRed with test
 - [x] Application: TMDB, action of Play, players by system
 - [x] Access lists with their own button and warnings
 - [x] GStreamer: only in builds with it, own button

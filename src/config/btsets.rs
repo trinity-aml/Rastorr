@@ -105,6 +105,9 @@ pub struct BtSets {
     pub friendly_name: String,
 
     pub enable_rutor_search: bool,
+    /// Address of the RuTor list, empty for the standard one
+    #[serde(rename = "RutorListURL")]
+    pub rutor_list_url: String,
 
     pub enable_torznab_search: bool,
     pub torznab_urls: Option<Vec<TorznabConfig>>,
@@ -170,7 +173,7 @@ impl GoFields for BtSets {
     const FIELDS: &'static [&'static str] = &[
         "CacheSize", "ReaderReadAHead", "PreloadCache", "UseDisk", "TorrentsSavePath", "RemoveCacheOnDrop",
         "ForceEncrypt", "RetrackersMode", "TrackersListURL", "DefaultTrackers", "TorrentDisconnectTimeout",
-        "EnableDebug", "EnableDLNA", "EnableBonjour", "FriendlyName", "EnableRutorSearch", "EnableTorznabSearch",
+        "EnableDebug", "EnableDLNA", "EnableBonjour", "FriendlyName", "EnableRutorSearch", "RutorListURL", "EnableTorznabSearch",
         "TorznabUrls", "EnableJacRedSearch", "JacRedUrl", "JacRedKey", "TMDBSettings", "EnableIPv6", "DisableTCP", "DisableUTP", "DisableUPNP", "DisableDHT",
         "DisablePEX", "DisableUpload", "DownloadRateLimit", "UploadRateLimit", "ConnectionsLimit", "PeersListenPort",
         "EnableLPD", "LPDIPv6", "SslPort", "SslCert", "SslKey", "ResponsiveMode", "ShowFSActiveTorr",

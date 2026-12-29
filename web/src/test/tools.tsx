@@ -101,6 +101,7 @@ export const usualServer = (answers: Answers = {}) =>
     '/echo': 'MatriX.1',
     '/tmdb/settings': {},
     '/runtime/status': {},
+    '/rutor/status': { enabled: true, loading: false, torrents: 5, complete: true, updated: null, error: '' },
     ...answers,
   })
 

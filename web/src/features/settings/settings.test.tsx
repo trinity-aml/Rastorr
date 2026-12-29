@@ -213,6 +213,28 @@ test('trackers for the search: add, test, remove', async () => {
   })
 })
 
+test('the list of RuTor has an address, and it is told how it gets on', async () => {
+  let status: object = { enabled: true, loading: true, torrents: 0, complete: false, updated: null, error: '' }
+  let sets: object = KNOWN
+  const { requests } = open('search', false, {
+    '/settings': (body: { action: string; sets: object }) => (body.action === 'set' ? void (sets = body.sets) : sets),
+    '/rutor/status': () => status,
+  })
+  await toggle(t('SettingsDialog.EnableRutorSearch'))
+  // nothing is known of what is not saved
+  expect(requests.some(({ path }) => path === '/rutor/status')).toBe(false)
+  fireEvent.change(screen.getByLabelText(new RegExp(t('RutorListURL'))), { target: { value: 'host/rutor.ls/' } })
+  await save()
+  await waitFor(() =>
+    expect(saved(requests)[0]).toMatchObject({ EnableRutorSearch: true, RutorListURL: 'host/rutor.ls/' }),
+  )
+  expect(await screen.findByText(t('RutorLoading'))).toBeTruthy()
+  status = { ...status, loading: false, torrents: 5, updated: '2026-12-29T10:00:00Z', error: '404 Not Found' }
+  expect(await screen.findByText(/2026|26/, {}, { timeout: 4000 })).toBeTruthy()
+  expect(screen.getByText(t('RutorDamaged'))).toBeTruthy()
+  expect(screen.getByText(t('RutorNotUpdated', { error: '404 Not Found' }))).toBeTruthy()
+})
+
 test('JacRed has an address and a test of its own', async () => {
   const { requests } = open('search', true, { '/jacred/test': { success: true } })
   await toggle(t('JacRed.EnableJacRedSearch'))

@@ -33,6 +33,11 @@ export const formatDate = (value: string | number | Date) => {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(numbers())
 }
 
+export const formatMoment = (value: string | number | Date) =>
+  new Date(value).toLocaleString(numbers(), { dateStyle: 'short', timeStyle: 'short' })
+
+export const formatNumber = (value: number) => value.toLocaleString(numbers())
+
 // Browsers of older TVs show the codes.
 const nameOf = (type: 'region' | 'language', code: string) => {
   try {

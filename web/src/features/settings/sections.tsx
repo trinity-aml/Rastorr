@@ -7,7 +7,7 @@ import { Look, Players } from './Browser'
 import { toBytes, toMegabytes, type Form, type Values } from './form'
 import { GST_TEXTS, GStreamer } from './GStreamer'
 import { Https } from './Https'
-import { JacRed, Torznab } from './SearchSources'
+import { JacRed, Rutor, Torznab } from './SearchSources'
 import type { Item } from './Setting'
 import { Storage } from './Storage'
 
@@ -214,7 +214,17 @@ export const SECTIONS: Section[] = [
     id: 'search',
     name: 'Search',
     items: [
-      own('EnableRutorSearch'),
+      {
+        kind: 'part',
+        name: 'Rutor',
+        texts: () => [
+          'SettingsDialog.EnableRutorSearch',
+          'SettingsDialog.EnableRutorSearchHint',
+          'RutorListURL',
+          'RutorListURLHint',
+        ],
+        view: form => <Rutor form={form} />,
+      },
       {
         kind: 'part',
         name: 'Torznab',

@@ -4,6 +4,7 @@ use super::{ErrorBody, error, json};
 use crate::app::App;
 use crate::gojson::{self, GoFields};
 use crate::search::torznab::{Capabilities, Options};
+use crate::search::rutor::RutorStatus;
 use crate::search::{TorrentDetails, jacred, torznab};
 use crate::web::query::Query;
 use axum::body::Bytes;
@@ -26,6 +27,15 @@ pub async fn rutor(State(app): State<Arc<App>>, uri: Uri) -> Response {
         return switched_off();
     }
     json(StatusCode::OK, &app.rutor.search(&Query::new(uri.query()).get_unescaped("query")).await)
+}
+
+/// Tells the state of the RuTor list
+///
+/// The search finds nothing until it is loaded. Works without an account if the server runs with `--searchwa`.
+#[utoipa::path(get, path = "/rutor/status", tag = "API", security(("BasicAuth" = [])),
+    responses((status = 200, description = "Whether it can be searched", body = RutorStatus)))]
+pub async fn rutor_status(State(app): State<Arc<App>>) -> Response {
+    json(StatusCode::OK, &app.rutor.status())
 }
 
 /// Makes a torznab search

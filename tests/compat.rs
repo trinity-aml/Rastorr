@@ -282,7 +282,7 @@ fn is_only_of_go(path: &str) -> bool {
 fn without_additions(text: &str, go: &str) -> String {
     let jacred = r#""EnableJacRedSearch":false,"JacRedUrl":"","JacRedKey":"","#;
     // the name that people see is another one
-    let mut text = text.replace(torrserver::NAME, "TorrServer").replace(jacred, "").replace(r#""jacred_search":false,"#, "").replace(r#"\"jacred_search\":false,"#, "");
+    let mut text = text.replace(torrserver::NAME, "TorrServer").replace(jacred, "").replace(r#""RutorListURL":"","#, "").replace(r#""jacred_search":false,"#, "").replace(r#"\"jacred_search\":false,"#, "");
     text = text.replace("(RuTor/Torznab/JacRed)", "(RuTor/Torznab)").replace("rutor, torznab, or jacred", "rutor, or torznab");
     text = Regex::new(r"limit=(50|100)\\{1,2}u0026").unwrap().replace_all(&text, "").into_owned();
     text = text.replace("Search RuTor, Torznab indexers and/or JacRed (whichever are enabled in settings).", "Search RuTor and/or Torznab indexers (if enabled in settings).");
@@ -480,7 +480,7 @@ fn replay(scenario: &Scenario) -> String {
         let limit = |json: &Option<Value>| json.as_ref().and_then(|json| json["BitTorr"]["ConnectionsLimit"].as_i64());
         let has_new_default = (limit(&json), limit(&want_json)) == (Some(50), Some(25));
         if let Some(sets) = json.as_mut().and_then(|json| json.get_mut("BitTorr")?.as_object_mut()) {
-            ["EnableJacRedSearch", "JacRedUrl", "JacRedKey"].iter().for_each(|name| drop(sets.remove(*name)));
+            ["EnableJacRedSearch", "JacRedUrl", "JacRedKey", "RutorListURL"].iter().for_each(|name| drop(sets.remove(*name)));
             if has_new_default {
                 sets["ConnectionsLimit"] = 25.into();
             }

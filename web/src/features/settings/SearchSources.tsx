@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { post, urls } from '~/lib/api'
+import { formatMoment, formatNumber } from '~/lib/format'
+import { RUTOR_LIST, useRutor } from '~/lib/rutor'
 import { useStored } from '~/lib/stored'
+import { useSettings } from '~/lib/torrents'
 import type { TorznabServer } from '~/lib/types'
 import { Round, Toggle } from '~/ui/parts'
 import type { Form } from './form'
@@ -146,6 +149,61 @@ export const Torznab = ({ form: { values, change } }: { form: Form }) => {
               isPossible={isReady}
             />
           </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+// How the server gets on with the list, so that a wrong address is noticed
+const RutorState = () => {
+  const { t } = useTranslation()
+  const { rutor } = useRutor(true)
+  if (!rutor?.enabled) return null
+  const { loading, torrents, complete, updated, error } = rutor
+  if (!torrents) {
+    return (
+      <p role='status' className={loading ? '' : 'bad'}>
+        {loading ? t('RutorLoading') : t('RutorUnavailable', { error })}
+      </p>
+    )
+  }
+  return (
+    <div role='status'>
+      <p>{t('RutorCount', { number: formatNumber(torrents), date: updated ? formatMoment(updated) : '–' })}</p>
+      {!complete && <p className='bad'>{t('RutorDamaged')}</p>}
+      {loading ? <p>{t('RutorUpdating')}</p> : error && <p className='bad'>{t('RutorNotUpdated', { error })}</p>}
+    </div>
+  )
+}
+
+export const Rutor = ({ form: { values, change } }: { form: Form }) => {
+  const { t } = useTranslation()
+  const isSaved = Boolean(useSettings()?.EnableRutorSearch)
+  const isOn = Boolean(values.EnableRutorSearch)
+  return (
+    <>
+      <Toggle
+        label={t('SettingsDialog.EnableRutorSearch')}
+        hint={t('SettingsDialog.EnableRutorSearchHint')}
+        isOn={isOn}
+        onChange={isNowOn => change({ EnableRutorSearch: isNowOn })}
+      />
+      {isOn && (
+        <div className='inset'>
+          <Row label={t('RutorListURL')} hint={t('RutorListURLHint')} isBelow>
+            <input
+              className='input'
+              inputMode='url'
+              autoCapitalize='off'
+              autoComplete='off'
+              spellCheck={false}
+              placeholder={RUTOR_LIST}
+              value={String(values.RutorListURL || '')}
+              onChange={event => change({ RutorListURL: event.target.value })}
+            />
+          </Row>
+          {isSaved && <RutorState />}
         </div>
       )}
     </>

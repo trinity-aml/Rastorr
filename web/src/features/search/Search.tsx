@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { get, post, urls } from '~/lib/api'
 import { formatDate, formatSize, parseSize } from '~/lib/format'
 import { findPosters, shortTitle } from '~/lib/posters'
+import { useRutor } from '~/lib/rutor'
 import { useStored } from '~/lib/stored'
 import { useSettings, useTorrents } from '~/lib/torrents'
 import {
@@ -18,6 +19,7 @@ import {
   type Enabled,
   type Found,
   type Order,
+  type Results,
   type Source,
 } from '~/lib/torrentSearch'
 import { Icon } from '~/ui/Icon'
@@ -159,6 +161,12 @@ export const Search = ({ query = '' }: { query?: string }) => {
   const source = sources.some(({ id }) => id === wantedSource) ? wantedSource : 'all'
   const isTracker = typeof source === 'number'
 
+  const hasRutor = enabled.rutor && (source === 'all' || source === 'rutor')
+  const { rutor, isAsking: isAskingRutor } = useRutor(hasRutor)
+  // the server does not have its list yet
+  const isRutorMissing = Boolean(rutor && !rutor.torrents)
+  const hasOthers = source !== 'rutor' && (enabled.torznab || enabled.jacred)
+
   const { data: capabilities, isLoading: isAsking } = useQuery({
     queryKey: ['capabilities', isTracker ? trackers[source] : ''],
     queryFn: ({ signal }) => get<Capabilities>(urls.torznabCaps(), { index: source }, signal),
@@ -175,8 +183,12 @@ export const Search = ({ query = '' }: { query?: string }) => {
   const hasCategories = isTracker || (source === 'all' && enabled.torznab)
 
   const limit = Math.min(capabilities?.limits?.max || PAGE, PAGE)
+  const search = ['search', query, source, hasCategories ? category : AS_SET, trackers, enabled, limit]
   const { data, isFetching, isError, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = useInfiniteQuery({
-    queryKey: ['search', query, source, hasCategories ? category : AS_SET, trackers, enabled, limit],
+    // it is searched again once the list of RuTor is there, and what the others have found stays until then
+    queryKey: [...search, isRutorMissing],
+    placeholderData: (known: InfiniteData<Results, number> | undefined, last?: { queryKey: readonly unknown[] }) =>
+      JSON.stringify(last?.queryKey.slice(0, -1)) === JSON.stringify(search) ? known : undefined,
     queryFn: ({ pageParam: offset, signal }) =>
       searchTorrents({
         query,
@@ -189,7 +201,7 @@ export const Search = ({ query = '' }: { query?: string }) => {
       }),
     initialPageParam: 0,
     getNextPageParam: (last, _, offset) => (last.hasMore ? offset + limit : undefined),
-    enabled: Boolean(query && settings && hasSources && !isAsking),
+    enabled: Boolean(query && settings && hasSources && !isAsking && !isAskingRutor),
     // going back to the list shows it as it was
     staleTime: 10 * 60_000,
     gcTime: 10 * 60_000,
@@ -201,7 +213,7 @@ export const Search = ({ query = '' }: { query?: string }) => {
   const failed = [...new Set((data?.pages || []).flatMap(page => page.failed))]
   const hashes = useMemo(() => new Set((torrents || []).map(({ hash }) => hash)), [torrents])
 
-  const search = () => {
+  const start = () => {
     const wanted = text.trim()
     if (!wanted) return
     if (wanted === query) void refetch()
@@ -216,7 +228,7 @@ export const Search = ({ query = '' }: { query?: string }) => {
         role='search'
         onSubmit={event => {
           event.preventDefault()
-          search()
+          start()
         }}
       >
         <Find
@@ -303,6 +315,11 @@ export const Search = ({ query = '' }: { query?: string }) => {
         </div>
       )}
 
+      {rutor && isRutorMissing && (
+        <p className={`note ${rutor.loading ? '' : 'note-bad'}`} role='status'>
+          {rutor.loading ? t('RutorLoading') : t('RutorUnavailable', { error: rutor.error })}
+        </p>
+      )}
       {failed.length > 0 && (
         <p className='note note-bad' role='status'>
           {t('Torznab.NoAnswer', { names: failed.join(', ') })}
@@ -322,7 +339,7 @@ export const Search = ({ query = '' }: { query?: string }) => {
           })}
         </ul>
       )}
-      {data && !found.length && !isFetching && (
+      {data && !found.length && !isFetching && !(isRutorMissing && (rutor?.loading || !hasOthers)) && (
         <div className='empty'>
           <p>{t('Torznab.NoResultsFound')}</p>
         </div>

@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { RUTOR } from '~/lib/rutor'
 import { forgetTmdb } from '~/lib/tmdb'
-import { actions, FILM, show, t, usualServer } from '~/test/tools'
+import { actions, FILM, newClient, show, t, usualServer } from '~/test/tools'
 import { Search } from './Search'
 
 const result = (title: string, hash: string, others = {}) => ({
@@ -110,4 +111,59 @@ test('without a tracker it leads to the settings', async () => {
   expect(screen.getByRole('link', { name: t('SettingsDialog.Settings') }).getAttribute('href')).toBe(
     '#/settings/search',
   )
+})
+
+const rutorIs = (status: object) => ({
+  enabled: true,
+  loading: false,
+  torrents: 0,
+  complete: false,
+  updated: null,
+  error: '',
+  ...status,
+})
+
+test('it says that the list of RuTor is loading, and searches again when it is there', async () => {
+  let isReady = false
+  const requests = usualServer({
+    '/settings': { EnableRutorSearch: true, EnableJacRedSearch: true },
+    '/rutor/status': () => rutorIs(isReady ? { torrents: 5, complete: true } : { loading: true }),
+    '/search': () => (isReady ? [result('Metropolis A', 'a')] : []),
+    '/jacred/search': [result('Metropolis B', 'b')],
+  })
+  const client = newClient()
+  show(<Search query='metropolis' />, client)
+  expect(await screen.findByText(t('RutorLoading'))).toBeTruthy()
+  await waitFor(() => expect(titles()).toEqual(['Metropolis B']))
+  isReady = true
+  await act(() => client.invalidateQueries({ queryKey: RUTOR }))
+  // what is there does not vanish meanwhile
+  expect(titles()).toContain('Metropolis B')
+  await waitFor(() => expect(titles()).toHaveLength(2))
+  expect(screen.queryByText(t('RutorLoading'))).toBeNull()
+  expect(requests.filter(({ path }) => path === '/search')).toHaveLength(2)
+})
+
+test('it says why RuTor cannot be searched instead of that nothing was found', async () => {
+  const status = rutorIs({ error: '404 Not Found' })
+  const server = { '/rutor/status': status, '/search': [], '/jacred/search': [] }
+  usualServer({ ...server, '/settings': { EnableRutorSearch: true } })
+  const { unmount } = show(<Search query='metropolis' />)
+  expect(await screen.findByText(t('RutorUnavailable', { error: '404 Not Found' }))).toBeTruthy()
+  await waitFor(() => expect(document.querySelector('.spinner')).toBeNull())
+  expect(screen.queryByText(t('Torznab.NoResultsFound'))).toBeNull()
+  unmount()
+
+  // others were asked too, and have nothing
+  usualServer({ ...server, '/settings': { EnableRutorSearch: true, EnableJacRedSearch: true } })
+  show(<Search query='metropolis' />)
+  expect(await screen.findByText(t('Torznab.NoResultsFound'))).toBeTruthy()
+  expect(screen.getByText(t('RutorUnavailable', { error: '404 Not Found' }))).toBeTruthy()
+})
+
+test('nobody asks for the list of RuTor if it is switched off', async () => {
+  const requests = usualServer({ '/settings': { EnableJacRedSearch: true }, '/jacred/search': [] })
+  show(<Search query='metropolis' />)
+  expect(await screen.findByText(t('Torznab.NoResultsFound'))).toBeTruthy()
+  expect(requests.some(({ path }) => path === '/rutor/status')).toBe(false)
 })

@@ -21,7 +21,7 @@ use utoipa_swagger_ui::Config;
         system::echo, system::shutdown, system::runtime, logs::logs, logs::set_level, logs::download,
         torrents::torrents, torrents::upload, torrents::cache, torrents::status,
         stream::stream, stream::play, stream::download, subs::subtitles,
-        search::rutor, search::torznab, search::capabilities, search::test_torznab, search::jacred, search::test_jacred,
+        search::rutor, search::rutor_status, search::torznab, search::capabilities, search::test_torznab, search::jacred, search::test_jacred,
         playlist::playlist, playlist::all, playlist::media_base, media::status, media::probe,
         settings::settings, settings::storage, settings::update_storage, settings::tmdb,
         waf::lists, waf::update, viewed::viewed,

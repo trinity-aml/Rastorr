@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { post, urls } from '~/lib/api'
+import { RUTOR } from '~/lib/rutor'
 import { forgetTmdb } from '~/lib/tmdb'
 import { loadSettings, SETTINGS, useSettings } from '~/lib/torrents'
 import type { Settings } from '~/lib/types'
@@ -46,6 +47,7 @@ wss://tracker.openwebtorrent.com`,
   EnableBonjour: true,
   FriendlyName: '',
   EnableRutorSearch: false,
+  RutorListURL: '',
   EnableJacRedSearch: false,
   JacRedUrl: '',
   JacRedKey: '',
@@ -117,6 +119,7 @@ export const useForm = () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: SETTINGS }),
         client.invalidateQueries({ queryKey: POSTERS }),
+        client.invalidateQueries({ queryKey: RUTOR }),
       ])
       toast(t('Saved'))
     } catch (error) {

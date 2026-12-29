@@ -84,6 +84,14 @@ With a key the page of a torrent shows a picture, the description, the rating an
 for the name in the title of the torrent when the page is opened. If TMDB has no film with this name and year, nothing
 is shown; another title for the torrent (**Edit**) makes it look again.
 
+## Search in RuTor
+
+The server does not ask RuTor itself. It downloads a ready-made list, `http://releases.yourok.ru/torr/rutor.ls` (about
+50 MB), into its settings folder and searches that, which takes about 400 MB of RAM. Every 3 hours it looks for a newer
+one. **Settings → Search** has a field for another address; `http://` can be left out. A new list replaces the old one
+only after it could be read. `/rutor/status` tells how many torrents there are, whether the list is loading, and what
+went wrong.
+
 ## Builds on GitHub
 
 A new tag builds everything and publishes a release and a Docker image. The version is the tag, so it

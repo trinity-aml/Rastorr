@@ -72,7 +72,8 @@ impl App {
 
     /// Starts and stops what the settings switch on and off, except for the engine.
     pub async fn apply_settings(self: &Arc<Self>) {
-        self.rutor.enable(self.store.sets().enable_rutor_search, &self.stop);
+        let sets = self.store.sets();
+        self.rutor.enable(sets.enable_rutor_search, &sets.rutor_list_url, &self.stop);
         self.mdns.apply(self).await;
         #[cfg(feature = "dlna")]
         self.dlna.apply(self).await;

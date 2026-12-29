@@ -100,6 +100,35 @@ fn jacred_is_searched() {
 }
 
 #[test]
+fn the_state_of_the_rutor_list_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    write_settings(dir.path(), json!({"EnableRutorSearch": true, "RutorListURL": "127.0.0.1:1//list/"}));
+    std::fs::write(dir.path().join("accs.db"), r#"{"u":"p"}"#).unwrap();
+    let server = TestServer::start(dir.path(), &["--httpauth", "--searchwa"]);
+    let start = Instant::now();
+    let status = loop {
+        let status = server.get("/rutor/status").json();
+        if status["loading"] == json!(false) {
+            break status;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "{status}");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let known = json!([status["enabled"], status["torrents"], status["complete"], status["updated"]]);
+    assert_eq!(known, json!([true, 0, false, null]));
+    assert_ne!(status["error"], json!(""));
+    let sets = |action: Value| request(server.http(), "POST", "/settings", &[("Authorization", "Basic dTpw")], action.to_string().as_bytes());
+    // it stays as it was typed
+    assert_eq!(sets(json!({"action": "get"})).json()["RutorListURL"], json!("127.0.0.1:1//list/"));
+    assert_eq!(sets(json!({"action": "set", "sets": {"EnableRutorSearch": false}})).status, 200);
+    let status = server.get("/rutor/status").json();
+    assert_eq!(status, json!({"enabled": false, "loading": false, "torrents": 0, "complete": false, "updated": null, "error": ""}));
+    server.stop();
+    let server = TestServer::start(dir.path(), &["--httpauth"]);
+    assert_eq!(server.get("/rutor/status").status, 401);
+}
+
+#[test]
 fn torznab_indexers_tell_what_they_can() {
     let caps = r#"<caps><limits max="100" default="50"/><categories><category id="2000" name="Movies"><subcat id="2040" name="HD"/></category></categories></caps>"#;
     let pages = vec![("/a/api?t=caps", caps), ("/a/api?apikey=k&t=caps", caps), ("/a/api", "<rss><channel><item><title>T</title></item></channel></rss>")];

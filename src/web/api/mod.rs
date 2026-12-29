@@ -54,6 +54,7 @@ pub fn add_routes(routes: Routes) -> Routes {
         .get("/subs/{hash}/{id}", Open, subs::subtitles)
         .get("/search/", search, search::rutor)
         .get("/search/{*query}", search, search::rutor)
+        .get("/rutor/status", search, search::rutor_status)
         .get("/torznab/search/", search, search::torznab)
         .get("/torznab/search/{*query}", search, search::torznab)
         .get("/torznab/caps", search, search::capabilities)

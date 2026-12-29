@@ -1,11 +1,12 @@
 //! HTTP requests of the server itself: torrent files, tracker lists, trackers, posters, search.
 
 use crate::security::crypto_provider;
-use reqwest::header::{HeaderMap, LOCATION, USER_AGENT};
+use reqwest::header::{ETAG, HeaderMap, HeaderName, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION, USER_AGENT};
 use reqwest::{Client, ClientBuilder, Response, StatusCode, Url};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+use serde::{Deserialize, Serialize};
 use std::error::Error as _;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -101,20 +102,53 @@ pub fn following_redirects() -> &'static Client {
 
 /// Gets a document of limited size.
 pub async fn fetch(url: &str, user_agent: &str, timeout: Duration, limit: usize) -> Result<Vec<u8>, FetchError> {
-    let request = async { read_body(open(url, user_agent).await?, limit).await };
+    let request = async { read_body(open(url, user_agent, HeaderMap::new()).await?, limit).await };
     tokio::time::timeout(timeout, request).await.unwrap_or_else(|_| Err(timed_out()))
 }
 
-/// Saves a document of any size to a file.
-pub async fn download(url: &str, path: &Path) -> Result<(), FetchError> {
+/// What a server says about the version of a document. It is sent back to learn whether there is another one.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Version {
+    etag: String,
+    last_modified: String,
+}
+
+impl Version {
+    fn of(headers: &HeaderMap) -> Self {
+        let text = |name: HeaderName| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default().to_owned();
+        Self { etag: text(ETAG), last_modified: text(LAST_MODIFIED) }
+    }
+
+    fn conditions(&self) -> HeaderMap {
+        [(IF_NONE_MATCH, &self.etag), (IF_MODIFIED_SINCE, &self.last_modified)]
+            .into_iter()
+            .filter(|(_, value)| !value.is_empty())
+            .filter_map(|(name, value)| Some((name, HeaderValue::from_str(value).ok()?)))
+            .collect()
+    }
+}
+
+/// Saves a document of at most `limit` bytes to a file. Returns its version, or nothing if it is still the `known` one.
+pub async fn download(url: &str, path: &Path, limit: usize, known: Option<&Version>) -> Result<Option<Version>, FetchError> {
     let agent = format!("TorrServer/{}", crate::VERSION);
-    let mut response = tokio::time::timeout(STALLED, open(url, &agent)).await.map_err(|_| timed_out())??;
+    let conditions = known.map(Version::conditions).unwrap_or_default();
+    let is_asked = !conditions.is_empty();
+    let mut response = match tokio::time::timeout(STALLED, open(url, &agent, conditions)).await.map_err(|_| timed_out())? {
+        Err(FetchError::Status(StatusCode::NOT_MODIFIED)) if is_asked => return Ok(None),
+        answer => answer?,
+    };
+    let mut size = 0;
     let mut file = tokio::fs::File::create(path).await?;
     while let Some(chunk) = tokio::time::timeout(STALLED, response.chunk()).await.map_err(|_| timed_out())?? {
+        size += chunk.len();
+        if size > limit {
+            return Err(FetchError::TooLarge(limit));
+        }
         file.write_all(&chunk).await?;
     }
     file.sync_all().await?;
-    Ok(())
+    Ok(Some(Version::of(response.headers())))
 }
 
 fn timed_out() -> FetchError {
@@ -122,10 +156,10 @@ fn timed_out() -> FetchError {
 }
 
 /// Requests a document and follows redirects.
-async fn open(url: &str, user_agent: &str) -> Result<Response, FetchError> {
+async fn open(url: &str, user_agent: &str, headers: HeaderMap) -> Result<Response, FetchError> {
     let mut url = Url::parse(url).map_err(|err| FetchError::Request(err.to_string()))?;
     for _ in 0..=MAX_REDIRECTS {
-        let response = shared().get(url.clone()).header(USER_AGENT, user_agent).send().await?;
+        let response = shared().get(url.clone()).headers(headers.clone()).header(USER_AGENT, user_agent).send().await?;
         let status = response.status();
         if !status.is_redirection() {
             return if status == StatusCode::OK { Ok(response) } else { Err(FetchError::Status(status)) };

@@ -20,6 +20,7 @@ export const urls = {
   torznabCaps: () => at('torznab/caps'),
   torznabTest: () => at('torznab/test'),
   rutorSearch: () => at('search'),
+  rutorStatus: () => at('rutor/status'),
   jacredSearch: () => at('jacred/search'),
   jacredTest: () => at('jacred/test'),
   tmdb: () => at('tmdb/settings'),
