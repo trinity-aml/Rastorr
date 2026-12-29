@@ -143,8 +143,9 @@ know most of them.
     (cd web && CI=true yarn test --watchAll=false)
 
 They need no network. `tests/compat.rs` and `tests/telegram.rs` compare the answers with recordings of
-the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these. `server/` holds the
-Go sources for reference.
+the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these with a program built
+from [its sources](https://github.com/YouROK/TorrServer/tree/MatriX.153). `original-pages/` holds the web
+interface of the original.
 
 GitHub runs them after every push to `master`, those of the server on Linux (x86_64 and ARM), macOS and
 Windows.

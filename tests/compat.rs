@@ -251,7 +251,7 @@ fn web_file(path: &str) -> Option<(String, Vec<u8>, Vec<u8>)> {
     const OF_GO: &str = "main.5d558189.";
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let page = if path == "/" { "/index.html" } else { path };
-    let go = std::fs::read(root.join("server/web/pages/template/pages").join(&page[1..])).ok()?;
+    let go = std::fs::read(root.join("original-pages").join(&page[1..])).ok()?;
     let mut ours = path.to_owned();
     if path.contains(OF_GO) {
         let mut names = std::fs::read_dir(root.join("web/build/static/js")).ok()?.map(|entry| entry.unwrap().file_name().into_string().unwrap());

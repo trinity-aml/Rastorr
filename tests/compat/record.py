@@ -30,7 +30,7 @@ import zlib
 from torrents import FILM_NAMES, TORRENTS, Film, Show
 
 HERE = pathlib.Path(__file__).resolve().parent
-UI = HERE.parent.parent / "server/web/pages/template/pages"
+UI = HERE.parent.parent / "original-pages"
 HOST = "ts.local:8090"
 HASH = "18b51b5fb4c93a24861820fefc1d6b274fa849b9"
 AUTH = {"Authorization": "Basic dTpw"}  # u:p

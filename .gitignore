@@ -2,6 +2,4 @@
 /target
 /web/build
 /web/node_modules
-# Windows libraries of the Go sources: this server uses the GStreamer that is installed
-/server/gstreamer/gst-libs
 __pycache__/

@@ -7,7 +7,7 @@ license = "GPL-3.0-only"
 description = "TorrServer-RS: a torrent streaming server, the Rust port of TorrServer"
 build = "build.rs"
 # The Go sources and the React project are reference material, not part of the crate
-exclude = ["server/", "web/", "tests/compat/"]
+exclude = ["original-pages/", "web/", "tests/compat/"]
 
 [lib]
 name = "torrserver"

@@ -1,12 +1,12 @@
 //! Picks the web UI to embed: a fresh `web/build` (made by `yarn build` in `./web`) if there
-//! is one, otherwise the prebuilt copy that ships with the Go sources.
+//! is one, otherwise the pages of the original, TorrServer MatriX.153.
 //!
 //! `cfg(has_fuse)` is set where the feature `fuse` can work.
 
 use std::path::Path;
 
 const WITH_FUSE: [&str; 4] = ["linux", "android", "freebsd", "macos"];
-const CANDIDATES: [&str; 2] = ["web/build", "server/web/pages/template/pages"];
+const CANDIDATES: [&str; 2] = ["web/build", "original-pages"];
 
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(has_fuse)");
