@@ -6,11 +6,19 @@ import usePlaybackPosition, { isNearEnd } from './usePlaybackPosition'
 let container
 let start
 let time
+let duration
 let isKept
 let viewed
 
 const Player = ({ isOpen = true, isPlaying = false, fileId = 2 }) => {
-  start = usePlaybackPosition({ hash: 'ab', fileId, isOpen, isPlaying, getTime: () => time })
+  start = usePlaybackPosition({
+    hash: 'ab',
+    fileId,
+    isOpen,
+    isPlaying,
+    getTime: () => time,
+    getDuration: () => duration,
+  })
   return null
 }
 const show = element =>
@@ -26,6 +34,7 @@ const saves = timecode => ({ action: 'set', hash: 'ab', file_index: 2, timecode,
 beforeEach(() => {
   jest.useFakeTimers()
   time = NaN
+  duration = 7000
   isKept = true
   viewed = [
     { hash: 'ab', file_index: 1, timecode: 700 },
@@ -68,6 +77,13 @@ test('a film goes on where it was left, and the position is remembered', async (
   await show(<Player />)
   await show(<Player isOpen={false} />)
   expect(saved()).toEqual([saves(1216), saves(1230)])
+})
+
+test('a film that was watched to the end has no position', async () => {
+  await show(<Player isPlaying />)
+  time = 6800
+  await show(<Player isOpen={false} />)
+  expect(saved()).toEqual([saves(0)])
 })
 
 test('closing the page saves the position', async () => {

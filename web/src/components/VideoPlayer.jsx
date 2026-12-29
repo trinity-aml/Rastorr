@@ -1,9 +1,11 @@
 import {
   Box,
+  Button,
   CircularProgress,
   DialogContent,
   DialogTitle,
   IconButton,
+  ListItemText,
   Menu,
   MenuItem,
   Paper,
@@ -13,6 +15,7 @@ import {
   useMediaQuery,
 } from '@material-ui/core'
 import { makeStyles, withStyles } from '@material-ui/core/styles'
+import AudiotrackIcon from '@material-ui/icons/Audiotrack'
 import CloseIcon from '@material-ui/icons/Close'
 import CastIcon from '@material-ui/icons/Cast'
 import CastConnectedIcon from '@material-ui/icons/CastConnected'
@@ -29,15 +32,22 @@ import SubtitlesIcon from '@material-ui/icons/Subtitles'
 import VolumeOffIcon from '@material-ui/icons/VolumeOff'
 import VolumeUpIcon from '@material-ui/icons/VolumeUp'
 import Hls from 'hls.js'
-import { forwardRef, useCallback, useEffect, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyledDialog } from 'style/CustomMaterialUiStyles'
 import { useTranslation } from 'react-i18next'
+import { audioTrackLabel, audioTrackNumber } from 'utils/audioTracks'
 import { canBrowserPlay } from 'utils/GoogleCast'
+import { gstreamerMasterUrl } from 'utils/GStreamer'
 import { useExternalMediaBase } from 'utils/MediaBase'
+import { formatTime } from 'utils/time'
+import { getPeerString, humanizeSize, humanizeSpeed } from 'utils/Utils'
+import useAudioTracks from 'utils/useAudioTracks'
 import useExternalSubtitles from 'utils/useExternalSubtitles'
 import useGoogleCast from 'utils/useGoogleCast'
 import usePlaybackPosition, { isNearEnd } from 'utils/usePlaybackPosition'
 import useRelease from 'utils/useRelease'
+import useSwarm from 'utils/useSwarm'
+import { noteWatched, readWatchHistory } from 'utils/watchHistory'
 
 import { StyledButton } from './TorrentCard/style'
 
@@ -112,7 +122,7 @@ const useStyles = makeStyles(theme => ({
     width: '100%',
     backgroundColor: '#000',
     overflow: 'hidden',
-    '&:hover $controls, &:hover $centralControl, &:hover $skipButton': {
+    '&:hover $controls, &:hover $centralControl, &:hover $skipButton, &:hover $swarm': {
       opacity: 1,
     },
   },
@@ -137,6 +147,31 @@ const useStyles = makeStyles(theme => ({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.6)',
     zIndex: 4,
+  },
+  swarm: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    padding: theme.spacing(1, 2, 3, 2),
+    background: 'linear-gradient(to bottom, rgba(0,0,0,0.8), transparent)',
+    color: '#fff',
+    textShadow: '0 0 3px #000, 0 0 3px #000',
+    transition: 'opacity 200ms',
+    opacity: 0,
+    zIndex: 5,
+    pointerEvents: 'none',
+    [theme.breakpoints.down('sm')]: {
+      opacity: 1,
+    },
+  },
+  waiting: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    transform: 'translate(-50%, -50%)',
+    zIndex: 4,
+    pointerEvents: 'none',
   },
   centralControl: {
     position: 'absolute',
@@ -227,18 +262,6 @@ const useStyles = makeStyles(theme => ({
   },
 }))
 
-// Helper function to format seconds to HH:MM:SS
-const formatTime = seconds => {
-  if (!isFinite(seconds)) return '00:00:00'
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = Math.floor(seconds % 60)
-  const hh = h.toString().padStart(2, '0')
-  const mm = m.toString().padStart(2, '0')
-  const ss = s.toString().padStart(2, '0')
-  return `${hh}:${mm}:${ss}`
-}
-
 // The user does not want to see subtitle files until they are switched on again
 const SUBTITLES_OFF = 'isSubtitlesOff'
 
@@ -246,6 +269,18 @@ const showTrack = element => {
   const track = element?.track
   if (track) track.mode = 'showing'
 }
+
+// The number of the sound track in the address of a playlist
+const audioInAddress = address => Number(address?.match(/[?&]audio=(\d+)/)?.[1] ?? -1)
+
+const swarmText = ({ torrent, filled, capacity }, t) =>
+  [
+    `↓ ${humanizeSpeed(torrent.download_speed) || `0 ${t('bps')}`}`,
+    `${t('Peers')}: ${getPeerString(torrent) || 0}`,
+    capacity > 0 && `${t('Cache')}: ${humanizeSize(filled) || `0 ${t('B')}`} / ${humanizeSize(capacity)}`,
+  ]
+    .filter(Boolean)
+    .join('  ·  ')
 
 const subtitleLabel = track => {
   const name = track.name || track.lang || 'Subtitle'
@@ -330,6 +365,8 @@ const VideoPlayer = ({
   title,
   onNotSupported,
   hls = false,
+  // the sound track that was chosen for this file, -1 if there was no choice
+  audio,
   heartbeatSrc = '',
   releaseSrc = '',
   showTrigger = true,
@@ -348,6 +385,8 @@ const VideoPlayer = ({
   const [open, setOpen] = useState(initiallyOpen)
   const [videoElement, setVideoElement] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [isWaiting, setIsWaiting] = useState(false)
+  const [isFailed, setIsFailed] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -359,8 +398,23 @@ const VideoPlayer = ({
   const [subtitleAnchorEl, setSubtitleAnchorEl] = useState(null)
   const [subtitleTracks, setSubtitleTracks] = useState([])
   const [subtitleTrack, setSubtitleTrack] = useState(-1)
+  const [audioAnchorEl, setAudioAnchorEl] = useState(null)
+  // The sound that was chosen while the film was playing, and where: `{ audio, time }`
+  const [switched, setSwitched] = useState(null)
+  const keptSubtitleTrackRef = useRef(-1)
+  const usualAudio = useMemo(
+    () => (hls && open && audio === undefined ? readWatchHistory()[hash]?.audio : audio) ?? -1,
+    [audio, hash, hls, open],
+  )
+  const wantedAudio = switched?.audio ?? usualAudio
+  const source = hls && hash && wantedAudio >= 0 ? gstreamerMasterUrl(hash, fileId, wantedAudio) : videoSrc
+  const audioTracks = useAudioTracks(hash, fileId, open && hls && !loading)
+  // the server says which one it has taken itself
+  const [servedAudio, setServedAudio] = useState(-1)
+  const presentAudio = wantedAudio >= 0 ? wantedAudio : servedAudio
+  const swarm = useSwarm(hash, open)
   const mediaBase = useExternalMediaBase()
-  const cast = useGoogleCast({ active: open, source: videoSrc, base: mediaBase, hls, title, video: videoElement })
+  const cast = useGoogleCast({ active: open, source, base: mediaBase, hls, title, video: videoElement })
   const displayTime = cast.connected ? cast.currentTime : currentTime
   const displayDuration = cast.connected ? cast.duration : duration
   const displayPlaying = cast.connected ? !cast.paused : playing
@@ -378,7 +432,17 @@ const VideoPlayer = ({
     isOpen: open,
     isPlaying: displayPlaying,
     getTime: () => (hasStartedRef.current ? displayTime : NaN),
+    getDuration: () => displayDuration,
   })
+
+  // With another sound the film goes on from where it is
+  const begin = switched && start !== undefined ? switched.time : start
+
+  useEffect(() => {
+    if (!open || !hash || fileId === undefined) return undefined
+    noteWatched(hash, fileId, audio >= 0 ? audio : undefined)
+    return () => setSwitched(null)
+  }, [open, hash, fileId, audio])
 
   // With GStreamer they are in the playlist
   const externalSubtitles = useExternalSubtitles(hash, fileId, open && !hls)
@@ -411,16 +475,18 @@ const VideoPlayer = ({
 
   const goToStart = useCallback(() => {
     const video = videoRef.current
-    if (hasStartedRef.current || start === undefined || !(video?.readyState >= HTMLMediaElement.HAVE_METADATA)) return
+    if (hasStartedRef.current || begin === undefined || !(video?.readyState >= HTMLMediaElement.HAVE_METADATA)) return
     hasStartedRef.current = true
-    if (!start) return
-    video.currentTime = isNearEnd(start, video.duration) ? 0 : start
+    if (!begin) return
+    video.currentTime = isNearEnd(begin, video.duration) ? 0 : begin
     setCurrentTime(video.currentTime)
-  }, [start])
+  }, [begin])
 
   useEffect(() => {
     hasStartedRef.current = false
-  }, [open, hash, fileId])
+    setIsFailed(false)
+    setIsWaiting(false)
+  }, [open, hash, fileId, source])
 
   // After casting the film goes on here from where it was on the TV
   const castTimeRef = useRef(0)
@@ -446,7 +512,7 @@ const VideoPlayer = ({
   }, [externalSubtitles, language])
 
   useEffect(() => {
-    if (!open || !hls || !videoElement || start === undefined) return undefined
+    if (!open || !hls || !videoElement || begin === undefined) return undefined
 
     const video = videoElement
 
@@ -459,7 +525,7 @@ const VideoPlayer = ({
     if (Hls.isSupported()) {
       hlsPlayer = new Hls({
         // -1 is the beginning; the film is converted from there on
-        startPosition: start || -1,
+        startPosition: begin || -1,
         // A GStreamer seek must flush the pipeline, refetch torrent data at the
         // new offset and transcode before the first byte of the segment is
         // ready — on a cold or slow swarm that easily exceeds hls.js's default
@@ -489,10 +555,17 @@ const VideoPlayer = ({
         manifestRetries = 0
         setSubtitleTracks(data.subtitleTracks || [])
         setSubtitleTrack(hlsPlayer.subtitleTrack)
+        setServedAudio(audioInAddress(data.levels?.[0]?.url?.[0]))
         video.play().catch(() => {})
       })
       hlsPlayer.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
         setSubtitleTracks(data.subtitleTracks || [])
+        // they stay as they were with the other sound
+        const kept = keptSubtitleTrackRef.current
+        if (kept < 0 || kept >= (data.subtitleTracks || []).length) return
+        keptSubtitleTrackRef.current = -1
+        hlsPlayer.subtitleDisplay = true
+        hlsPlayer.subtitleTrack = kept
       })
       hlsPlayer.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_, data) => {
         setSubtitleTrack(data.id)
@@ -507,11 +580,12 @@ const VideoPlayer = ({
             if (manifestRetries < maxManifestRetries) {
               manifestRetries += 1
               window.setTimeout(() => {
-                if (hlsRef.current === hlsPlayer) hlsPlayer.loadSource(videoSrc)
+                if (hlsRef.current === hlsPlayer) hlsPlayer.loadSource(source)
               }, 2000)
             } else {
               hlsPlayer.stopLoad()
               setLoading(false)
+              setIsFailed(true)
             }
           } else {
             hlsPlayer.startLoad()
@@ -521,13 +595,14 @@ const VideoPlayer = ({
         } else {
           hlsPlayer.stopLoad()
           setLoading(false)
+          setIsFailed(true)
         }
       })
-      hlsPlayer.loadSource(videoSrc)
+      hlsPlayer.loadSource(source)
       hlsPlayer.attachMedia(video)
     } else if (canPlayNativeHls(video)) {
       nativeHls = true
-      video.src = videoSrc
+      video.src = source
       video.load()
       video.play().catch(() => {})
     } else {
@@ -538,6 +613,7 @@ const VideoPlayer = ({
       if (hlsRef.current === hlsPlayer) hlsRef.current = null
       if (hlsPlayer) hlsPlayer.destroy()
       setSubtitleAnchorEl(null)
+      setAudioAnchorEl(null)
       setSubtitleTracks([])
       setSubtitleTrack(-1)
       if (nativeHls) {
@@ -546,7 +622,7 @@ const VideoPlayer = ({
         video.load()
       }
     }
-  }, [hls, open, start, videoElement, videoSrc])
+  }, [hls, open, begin, videoElement, source])
 
   useEffect(() => {
     if (!open || !heartbeatSrc) return undefined
@@ -573,6 +649,8 @@ const VideoPlayer = ({
   const handleTimeUpdate = () => setCurrentTime(videoRef.current.currentTime)
   const handleLoaded = () => {
     setDuration(videoRef.current.duration)
+    // another source sets it back
+    videoRef.current.playbackRate = speed
     setLoading(false)
     goToStart()
   }
@@ -640,6 +718,13 @@ const VideoPlayer = ({
     }
     setSubtitleTrack(index)
     closeSubtitleMenu()
+  }
+  const changeAudio = number => {
+    setAudioAnchorEl(null)
+    if (number === presentAudio) return
+    keptSubtitleTrackRef.current = subtitleTrack
+    noteWatched(hash, fileId, number)
+    setSwitched({ audio: number, time: videoRef.current.currentTime })
   }
   const downloadVideo = () => {
     const a = document.createElement('a')
@@ -746,11 +831,20 @@ const VideoPlayer = ({
             <video
               autoPlay
               ref={setVideoNode}
-              src={hls ? undefined : videoSrc}
+              src={hls ? undefined : source}
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={handleLoaded}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
+              onWaiting={() => setIsWaiting(true)}
+              onPlaying={() => setIsWaiting(false)}
+              onCanPlay={() => setIsWaiting(false)}
+              onError={() => {
+                // hls.js deals with its own errors
+                if (hlsRef.current) return
+                setLoading(false)
+                setIsFailed(true)
+              }}
               className={classes.video}
             >
               {/* only this one: browsers may show another in their own language as well */}
@@ -766,6 +860,31 @@ const VideoPlayer = ({
                 />
               )}
             </video>
+            {swarm && !cast.connected && (
+              <Typography
+                variant='body2'
+                noWrap
+                className={classes.swarm}
+                style={loading || isWaiting || isFailed ? { opacity: 1 } : undefined}
+              >
+                {swarmText(swarm, t)}
+              </Typography>
+            )}
+            {isFailed && !cast.connected && (
+              <Box className={classes.loadingOverlay} role='alert' onClick={event => event.stopPropagation()}>
+                <Box textAlign='center' color='#fff'>
+                  <Typography gutterBottom>{t('PlaybackFailed')}</Typography>
+                  <Button href={downloadSrc} target='_blank' rel='noreferrer' variant='outlined' color='inherit'>
+                    {t('OpenLink')}
+                  </Button>
+                </Box>
+              </Box>
+            )}
+            {isWaiting && !loading && !isFailed && !cast.connected && (
+              <Box className={classes.waiting}>
+                <CircularProgress />
+              </Box>
+            )}
             {loading && !cast.connected && (
               <Box className={classes.loadingOverlay}>
                 <CircularProgress fontSize='medium' />
@@ -775,7 +894,7 @@ const VideoPlayer = ({
               size='medium'
               className={classes.centralControl}
               style={{
-                opacity: displayPlaying ? 0 : 1,
+                opacity: displayPlaying || isWaiting || isFailed ? 0 : 1,
               }}
             >
               <PlayArrowIcon fontSize='medium' />
@@ -874,6 +993,35 @@ const VideoPlayer = ({
                     </IconButton>
                   </span>
                 </Tooltip>
+                {audioTracks.length > 1 && (
+                  <>
+                    <Tooltip title={t('GStreamer.AudioTrack')}>
+                      <span>
+                        <IconButton
+                          size='medium'
+                          onClick={event => setAudioAnchorEl(event.currentTarget)}
+                          disabled={cast.connected}
+                          className={classes.iconButton}
+                          aria-label={t('GStreamer.AudioTrack')}
+                          aria-haspopup='menu'
+                        >
+                          <AudiotrackIcon fontSize='medium' />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Menu anchorEl={audioAnchorEl} open={Boolean(audioAnchorEl)} onClose={() => setAudioAnchorEl(null)}>
+                      {audioTracks.map((track, ordinal) => {
+                        const number = audioTrackNumber(track, ordinal)
+                        const label = audioTrackLabel(track, ordinal, t)
+                        return (
+                          <MenuItem key={number} selected={number === presentAudio} onClick={() => changeAudio(number)}>
+                            <ListItemText primary={label.primary} secondary={label.secondary} />
+                          </MenuItem>
+                        )
+                      })}
+                    </Menu>
+                  </>
+                )}
                 {subtitles.length > 0 && (
                   <>
                     <Tooltip title={t('GStreamer.Subtitles')}>

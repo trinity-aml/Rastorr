@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { settingsHost, viewedHost } from './Hosts'
+import { notifyViewedChanged, setViewed } from './viewed'
 
 // Seconds
 const SAVE_EVERY = 15
@@ -12,7 +13,7 @@ const END = 0.95
 // The film does not wait any longer to learn where to start
 const LONGEST_WAIT = 3
 
-const post = (url, body, options) => fetch(url, { method: 'POST', body: JSON.stringify(body), ...options })
+const post = (url, body) => fetch(url, { method: 'POST', body: JSON.stringify(body) })
 
 const load = async (hash, fileId) => {
   const answers = await Promise.all([
@@ -28,28 +29,24 @@ export const isNearEnd = (position, duration) => duration > 0 && position >= dur
 
 // Remembers how far a film was watched, if the setting `TrackTimecode` is on. Returns where to start:
 // `undefined` until it is known, 0 for the beginning. `getTime` returns the present position.
-const usePlaybackPosition = ({ hash, fileId, isOpen, isPlaying, getTime }) => {
+// A film that is over has the position 0: there is nothing to go on with.
+const usePlaybackPosition = ({ hash, fileId, isOpen, isPlaying, getTime, getDuration }) => {
   const [start, setStart] = useState()
   const isKept = useRef(false)
   const saved = useRef(0)
-  const latest = useRef(getTime)
+  const latest = useRef({ getTime, getDuration })
 
   useEffect(() => {
-    latest.current = getTime
+    latest.current = { getTime, getDuration }
   })
 
   const save = useCallback(
     smallestChange => {
-      const time = latest.current()
+      const time = latest.current.getTime()
       // without a time nothing is playing yet
       if (!isKept.current || !time || !(Math.abs(time - saved.current) >= smallestChange)) return
       saved.current = time
-      // it has to go on when the page is closed
-      post(
-        viewedHost(),
-        { action: 'set', hash, file_index: fileId, timecode: Math.floor(time) },
-        { keepalive: true },
-      ).catch(() => {})
+      setViewed(hash, fileId, isNearEnd(time, latest.current.getDuration?.()) ? 0 : time)
     },
     [hash, fileId],
   )
@@ -85,6 +82,8 @@ const usePlaybackPosition = ({ hash, fileId, isOpen, isPlaying, getTime }) => {
       window.clearTimeout(timer)
       window.removeEventListener('pagehide', onPageHide)
       save(SMALLEST_CHANGE)
+      // the server has marked it by itself when the film began
+      notifyViewedChanged()
       isKept.current = false
       setStart(undefined)
     }

@@ -45,6 +45,7 @@ import {
   shouldUseGStreamerPlayer,
   useGStreamerRuntime,
 } from 'utils/GStreamer'
+import { audioTrackLabel, audioTrackNumber, audioTracksOf } from 'utils/audioTracks'
 import { canBrowserPlay } from 'utils/GoogleCast'
 import { useExternalMediaBase } from 'utils/MediaBase'
 import { vlcLink } from 'utils/Vlc'
@@ -93,49 +94,6 @@ const episodeLabel = (path, index) => {
   }`
   const title = parsed.title || name.replace(/\.[^/.]+$/, '')
   return code ? `${code} - ${title}` : `${index + 1}. ${title}`
-}
-
-const probeTrackValue = (track, name) => track?.[name] ?? track?.[`${name[0].toLowerCase()}${name.slice(1)}`]
-
-const probeAudioTracks = probe =>
-  (probe?.Tracks || probe?.tracks || []).filter(
-    track => String(probeTrackValue(track, 'Type')).toLowerCase() === 'audio',
-  )
-
-const audioCodecName = track => {
-  const codec = String(probeTrackValue(track, 'Codec') || '')
-  const caps = String(probeTrackValue(track, 'CapsName') || '')
-  const value = `${caps} ${codec}`.toLowerCase()
-
-  switch (true) {
-    case value.includes('eac3') || value.includes('e-ac3') || value.includes('e-ac-3'):
-      return 'E-AC3'
-    case value.includes('truehd') || value.includes('true-hd') || value.includes('mlp'):
-      return 'TrueHD'
-    case value.includes('ac3') || value.includes('ac-3') || value.includes('a/52'):
-      return 'AC3'
-    case value.includes('dts'):
-      return 'DTS'
-    case value.includes('aac') || value.includes('mpegversion=(int)4') || value.includes('mpegversion=4'):
-      return 'AAC'
-    case value.includes('opus'):
-      return 'Opus'
-    case value.includes('vorbis'):
-      return 'Vorbis'
-    case value.includes('flac'):
-      return 'FLAC'
-    case value.includes('mp3') || value.includes('layer=(int)3'):
-      return 'MP3'
-    case value.includes('pcm') || value.includes('audio/x-raw'):
-      return 'PCM'
-    default: {
-      const shortName = (caps || codec).split(',')[0].trim()
-      return shortName
-        .replace(/^audio\/(?:x-)?/i, '')
-        .replace(/[_-]+/g, ' ')
-        .toUpperCase()
-    }
-  }
 }
 
 const sameFileList = (left, right) => {
@@ -297,14 +255,14 @@ const Torrent = ({ torrent }) => {
     ...player,
     key: `${player.key}:audio:${audio}`,
     videoSrc: gstreamerMasterUrl(hash, player.id, audio),
+    audio,
     playerTitle: title || player.label,
   })
 
   // Play a file with the default audio: the single track's own index when there
   // is exactly one, or -1 (let the server pick per AudioLang) when there is none.
   const playWithDefaultAudio = (player, tracks) => {
-    const index = tracks.length === 1 ? Number(probeTrackValue(tracks[0], 'Index')) : -1
-    setSelectedPlayer(playerWithAudio(player, Number.isInteger(index) && index >= 0 ? index : -1))
+    setSelectedPlayer(playerWithAudio(player, tracks.length === 1 ? audioTrackNumber(tracks[0], -1) : -1))
   }
 
   const showAudioTracks = (player, tracks, anchor) => {
@@ -338,7 +296,7 @@ const Torrent = ({ torrent }) => {
       try {
         // eslint-disable-next-line no-await-in-loop
         const { data: probe } = await axios.get(gstreamerProbeUrl(hash, player.id))
-        return probeAudioTracks(probe)
+        return audioTracksOf(probe)
       } catch (error) {
         lastError = error
         if (attempt === attempts - 1) break
@@ -372,30 +330,10 @@ const Torrent = ({ torrent }) => {
     }
   }
 
-  const audioTrackLabel = (track, ordinal) => {
-    const trackTitle = String(probeTrackValue(track, 'Title') || '').trim()
-    const language = String(probeTrackValue(track, 'Language') || '').trim()
-    const codec = audioCodecName(track)
-    const channels = Number(probeTrackValue(track, 'Channels'))
-    const rate = Number(probeTrackValue(track, 'Rate'))
-    const details = [
-      trackTitle && language ? language.toUpperCase() : '',
-      codec,
-      channels > 0 ? `${channels} ch` : '',
-      rate > 0 ? `${Math.round(rate / 1000)} kHz` : '',
-    ].filter(Boolean)
-    return {
-      primary: trackTitle || language.toUpperCase() || `${t('GStreamer.AudioTrack')} ${ordinal + 1}`,
-      secondary: details.join(' / '),
-    }
-  }
-
   const selectAudioTrack = (track, ordinal) => {
     if (!audioMenuPlayer) return
-    const value = Number(probeTrackValue(track, 'Index'))
-    const audio = Number.isInteger(value) && value >= 0 ? value : ordinal
     setAudioMenuAnchor(null)
-    setSelectedPlayer(playerWithAudio(audioMenuPlayer, audio))
+    setSelectedPlayer(playerWithAudio(audioMenuPlayer, audioTrackNumber(track, ordinal)))
   }
 
   useEffect(() => {
@@ -569,10 +507,9 @@ const Torrent = ({ torrent }) => {
             PaperProps={{ style: { maxHeight: '65vh', width: 420, maxWidth: 'calc(100vw - 32px)' } }}
           >
             {audioMenuTracks.map((track, ordinal) => {
-              const label = audioTrackLabel(track, ordinal)
-              const index = probeTrackValue(track, 'Index') ?? ordinal
+              const label = audioTrackLabel(track, ordinal, t)
               return (
-                <MenuItem key={index} onClick={() => selectAudioTrack(track, ordinal)}>
+                <MenuItem key={audioTrackNumber(track, ordinal)} onClick={() => selectAudioTrack(track, ordinal)}>
                   <ListItemIcon style={{ minWidth: 34 }}>
                     <AudiotrackIcon fontSize='small' />
                   </ListItemIcon>
@@ -591,6 +528,7 @@ const Torrent = ({ torrent }) => {
               hash={hash}
               fileId={selectedPlayer.id}
               hls={selectedPlayer.hls}
+              audio={selectedPlayer.audio}
               heartbeatSrc={selectedPlayer.heartbeatSrc}
               releaseSrc={selectedPlayer.releaseSrc}
               initiallyOpen
