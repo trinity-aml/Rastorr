@@ -517,5 +517,13 @@
   "NotViewedYet": "Още негледани",
   "MarkViewed": "Отбележи като гледан",
   "MarkNotViewed": "Премахни отметката „гледан“",
-  "NothingFound": "Нищо не е намерено"
+  "NothingFound": "Нищо не е намерено",
+  "MediaInfo": {
+    "Video": "Видео",
+    "Audio": "Звук",
+    "Subtitles": "Субтитри",
+    "Default": "по подразбиране",
+    "Forced": "форсирани"
+  },
+  "PlaybackFailed": "Не може да се възпроизведе тук"
 }

@@ -23,6 +23,8 @@ export const wafHost = () => `${torrserverHost}/waf`
 export const sslHost = () => `${torrserverHost}/ssl`
 export const logsHost = () => `${torrserverHost}/logs`
 export const subsHost = (hash, fileId) => `${torrserverHost}/subs/${hash}/${fileId}`
+export const mediaInfoHost = (hash, fileId) => `${torrserverHost}/ffp/${hash}/${fileId}`
+export const mediaInfoStatusHost = () => `${torrserverHost}/ffp/status`
 export const runtimeStatusHost = () => `${torrserverHost}/runtime/status`
 
 export const getTorrServerHost = () => torrserverHost

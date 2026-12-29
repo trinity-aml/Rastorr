@@ -18,6 +18,7 @@ import { externalLink, useExternalMediaBase } from 'utils/MediaBase'
 import { externalPlayers, fileLink } from 'utils/ExternalPlayers'
 import { memo, useState } from 'react'
 
+import MediaInfo, { useHasMediaInfo } from '../../MediaInfo'
 import VideoPlayer from '../../VideoPlayer'
 import PlayFromHere from './PlayFromHere'
 import { TableStyle, ShortTableWrapper, ShortTable } from './style'
@@ -48,6 +49,8 @@ const Table = memo(
   }) => {
     const { t } = useTranslation()
     const [unsupportedPlayers, setUnsupportedPlayers] = useState({})
+    const [described, setDescribed] = useState(null)
+    const hasMediaInfo = useHasMediaInfo()
     const gstRuntime = useGStreamerRuntime()
     const mediaBase = useExternalMediaBase()
     const preloadBuffer = fileId => fetch(`${streamHost()}?link=${hash}&index=${fileId}&preload`)
@@ -88,6 +91,13 @@ const Table = memo(
         <PlayFromHere hash={hash} name={name} files={playableFileList.slice(index)} mediaBase={mediaBase} />
       )
 
+    const mediaInfoButton = (id, path) =>
+      hasMediaInfo && (
+        <Button onClick={() => setDescribed({ id, path })} variant='outlined' color='primary' size='small'>
+          {t('Info')}
+        </Button>
+      )
+
     const viewedMark = (id, isViewed) => {
       const label = t(isViewed ? 'MarkNotViewed' : 'MarkViewed')
       return (
@@ -124,6 +134,15 @@ const Table = memo(
       t('NothingFound')
     ) : (
       <>
+        {described && (
+          <MediaInfo
+            hash={hash}
+            fileId={described.id}
+            title={described.path.split('/').pop()}
+            onClose={() => setDescribed(null)}
+          />
+        )}
+
         <TableStyle>
           <thead>
             <tr>
@@ -187,6 +206,7 @@ const Table = memo(
                         </Button>
                       </CopyToClipboard>
                       {playFromHere(index)}
+                      {mediaInfoButton(id, path)}
                       {playerSupported && shouldShowOpenLink && (
                         <a style={{ textDecoration: 'none' }} href={link} target='_blank' rel='noreferrer'>
                           <Button style={{ width: '100%' }} variant='outlined' color='primary' size='small'>
@@ -276,6 +296,7 @@ const Table = memo(
                   </CopyToClipboard>
 
                   {playFromHere(index)}
+                  {mediaInfoButton(id, path)}
                 </div>
               </ShortTable>
             )

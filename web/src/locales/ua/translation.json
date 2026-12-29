@@ -517,5 +517,13 @@
   "NotViewedYet": "Ще не переглянуто",
   "MarkViewed": "Позначити переглянутим",
   "MarkNotViewed": "Зняти позначку «переглянуто»",
-  "NothingFound": "Нічого не знайдено"
+  "NothingFound": "Нічого не знайдено",
+  "MediaInfo": {
+    "Video": "Відео",
+    "Audio": "Звук",
+    "Subtitles": "Субтитри",
+    "Default": "за замовчуванням",
+    "Forced": "форсовані"
+  },
+  "PlaybackFailed": "Відтворити тут не вдалося"
 }

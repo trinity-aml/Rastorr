@@ -511,5 +511,13 @@
   "NotViewedYet": "Pas encore vus",
   "MarkViewed": "Marquer comme vu",
   "MarkNotViewed": "Retirer la marque « vu »",
-  "NothingFound": "Rien trouvé"
+  "NothingFound": "Rien trouvé",
+  "MediaInfo": {
+    "Video": "Vidéo",
+    "Audio": "Son",
+    "Subtitles": "Sous-titres",
+    "Default": "par défaut",
+    "Forced": "forcés"
+  },
+  "PlaybackFailed": "Lecture impossible ici"
 }

@@ -517,5 +517,13 @@
   "NotViewedYet": "Nevizionate încă",
   "MarkViewed": "Marchează ca vizionat",
   "MarkNotViewed": "Elimină marcajul „vizionat”",
-  "NothingFound": "Nimic găsit"
+  "NothingFound": "Nimic găsit",
+  "MediaInfo": {
+    "Video": "Video",
+    "Audio": "Sunet",
+    "Subtitles": "Subtitrări",
+    "Default": "implicit",
+    "Forced": "forțate"
+  },
+  "PlaybackFailed": "Nu se poate reda aici"
 }

@@ -511,5 +511,13 @@
   "NotViewedYet": "Ещё не просмотрено",
   "MarkViewed": "Отметить просмотренным",
   "MarkNotViewed": "Снять отметку «просмотрено»",
-  "NothingFound": "Ничего не найдено"
+  "NothingFound": "Ничего не найдено",
+  "MediaInfo": {
+    "Video": "Видео",
+    "Audio": "Звук",
+    "Subtitles": "Субтитры",
+    "Default": "по умолчанию",
+    "Forced": "форсированные"
+  },
+  "PlaybackFailed": "Воспроизвести здесь не получилось"
 }

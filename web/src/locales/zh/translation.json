@@ -517,5 +517,13 @@
   "NotViewedYet": "尚未观看",
   "MarkViewed": "标记为已观看",
   "MarkNotViewed": "取消“已观看”标记",
-  "NothingFound": "未找到任何内容"
+  "NothingFound": "未找到任何内容",
+  "MediaInfo": {
+    "Video": "视频",
+    "Audio": "音频",
+    "Subtitles": "字幕",
+    "Default": "默认",
+    "Forced": "强制"
+  },
+  "PlaybackFailed": "无法在此播放"
 }

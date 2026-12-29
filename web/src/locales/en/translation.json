@@ -511,5 +511,13 @@
   "NotViewedYet": "Not viewed yet",
   "MarkViewed": "Mark as viewed",
   "MarkNotViewed": "Remove the mark “viewed”",
-  "NothingFound": "Nothing found"
+  "NothingFound": "Nothing found",
+  "MediaInfo": {
+    "Video": "Video",
+    "Audio": "Sound",
+    "Subtitles": "Subtitles",
+    "Default": "default",
+    "Forced": "forced"
+  },
+  "PlaybackFailed": "This cannot be played here"
 }
