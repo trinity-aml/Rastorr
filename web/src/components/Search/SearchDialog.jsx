@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from 'react-query'
 import axios from 'axios'
 import {
   TextField,
@@ -19,14 +20,40 @@ import {
   FormControl,
   InputLabel,
 } from '@material-ui/core'
-import { CloudDownload as DownloadIcon, ArrowUpward, ArrowDownward } from '@material-ui/icons'
-import { torznabSearchHost, torrentsHost, settingsHost, searchHost, jacredSearchHost } from 'utils/Hosts'
+import { Check as CheckIcon, CloudDownload as DownloadIcon, ArrowUpward, ArrowDownward } from '@material-ui/icons'
+import { torrentsHost, settingsHost, torznabCapsHost } from 'utils/Hosts'
+import { EVERYWHERE, hashOf, mergeResults, MOVIES, PAGE, searchTorrents, SERIES } from 'utils/torrentSearch'
 import useOnStandaloneAppOutsideClick from 'utils/useOnStandaloneAppOutsideClick'
 import { StyledDialog, StyledHeader } from 'style/CustomMaterialUiStyles'
-import { parseSizeToBytes, formatSizeToClassicUnits } from 'utils/Utils'
+import useStoredState from 'utils/useStoredState'
+import { parseSizeToBytes, formatSizeToClassicUnits, getTorrents } from 'utils/Utils'
 import { getMoviePosters, shortenTitleForPosterSearch } from 'components/Add/helpers'
 
 import { Content } from './style'
+
+// The category that is set for a tracker, and all of them
+const AS_SET = 'default'
+const ALL = 'all'
+// For trackers that do not say what they have
+const USUAL_CATEGORIES = [
+  { id: MOVIES, name: 'Movies' },
+  { id: SERIES, name: 'Series' },
+  { id: '3000', name: 'Music' },
+  { id: '8000', name: 'Other' },
+]
+
+const categoryOf = chosen => {
+  if (chosen === AS_SET) return undefined
+  return chosen === ALL ? '' : chosen
+}
+
+const hashesOf = torrents => (torrents || []).map(({ hash }) => hash)
+
+const dateOf = ({ CreateDate }) => {
+  const date = new Date(CreateDate)
+  // the server writes the year 1 if it does not know
+  return date.getFullYear() > 1990 ? date.toLocaleDateString() : ''
+}
 
 export default function SearchDialog({ handleClose }) {
   const { t } = useTranslation()
@@ -38,10 +65,18 @@ export default function SearchDialog({ handleClose }) {
   const [successMsg, setSuccessMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [trackers, setTrackers] = useState([])
-  const [enableRutor, setEnableRutor] = useState(false)
-  const [enableJacred, setEnableJacred] = useState(false)
-  const [selectedTracker, setSelectedTracker] = useState(-1)
-  const [sortField, setSortField] = useState('') // '', 'size', 'seeds', 'peers'
+  // null until the settings are there
+  const [enabled, setEnabled] = useState(null)
+  const [selectedTracker, setSelectedTracker] = useState(EVERYWHERE)
+  const [category, setCategory] = useState(AS_SET)
+  // what the chosen tracker can do
+  const [capabilities, setCapabilities] = useState(null)
+  const [failed, setFailed] = useState([])
+  const [hasMore, setHasMore] = useState(false)
+  const requestRef = useRef(null)
+  const offsetRef = useRef(0)
+  const { data: addedHashes } = useQuery('torrents', getTorrents, { select: hashesOf, notifyOnChangeProps: ['data'] })
+  const [sortField, setSortField] = useStoredState('searchSort', 'seeds') // '', 'size', 'seeds', 'peers'
   const [sortDirection, setSortDirection] = useState('desc') // 'asc' or 'desc'
   const fullScreen = useMediaQuery('@media (max-width:930px)')
   const isMobile = useMediaQuery('(max-width:600px)')
@@ -52,39 +87,79 @@ export default function SearchDialog({ handleClose }) {
       .post(settingsHost(), { action: 'get' })
       .then(({ data }) => {
         if (data) {
-          if (data.TorznabUrls) {
-            setTrackers(data.TorznabUrls)
-          }
-          setEnableRutor(!!data.EnableRutorSearch)
-          setEnableJacred(!!data.EnableJacRedSearch)
+          const urls = data.EnableTorznabSearch ? data.TorznabUrls || [] : []
+          setTrackers(urls)
+          setEnabled({
+            torznab: urls.length > 0,
+            rutor: Boolean(data.EnableRutorSearch),
+            jacred: Boolean(data.EnableJacRedSearch),
+          })
         }
       })
       .catch(() => {})
   }, [])
 
-  const handleSearch = async () => {
-    if (!query) return
+  useEffect(() => () => requestRef.current?.abort(), [])
+
+  const isTracker = typeof selectedTracker === 'number' && selectedTracker !== EVERYWHERE
+
+  useEffect(() => {
+    setCategory(AS_SET)
+    setHasMore(false)
+    setCapabilities(null)
+    if (!isTracker) return undefined
+    const request = new AbortController()
+    axios
+      .get(torznabCapsHost(), { params: { index: selectedTracker }, signal: request.signal })
+      .then(({ data }) => setCapabilities(data))
+      // then it has the usual ones
+      .catch(() => {})
+    return () => request.abort()
+  }, [selectedTracker, isTracker])
+
+  const categories = capabilities?.categories
+    ? capabilities.categories.flatMap(({ subcategories, ...main }) => [
+        main,
+        ...(subcategories || []).map(sub => ({ ...sub, isSub: true })),
+      ])
+    : USUAL_CATEGORIES.map(({ id, name }) => ({ id, name: t(name) }))
+  const hasCategories = isTracker || (selectedTracker === EVERYWHERE && enabled?.torznab)
+  const hasSources = enabled && Object.values(enabled).some(Boolean)
+
+  const handleSearch = async ({ isNextPage = false, category: chosen = category } = {}) => {
+    if (!query.trim() || !hasSources) return
+    // what is asked now is not wanted any more
+    requestRef.current?.abort()
+    const request = new AbortController()
+    requestRef.current = request
+    const limit = Math.min(capabilities?.limits?.max || PAGE, PAGE)
+    const offset = isNextPage ? offsetRef.current + limit : 0
     setLoading(true)
     setSearched(true)
-    setResults([])
+    setFailed([])
+    if (!isNextPage) {
+      setResults([])
+      setHasMore(false)
+    }
     try {
-      let url = torznabSearchHost()
-      const params = { query }
-
-      if (selectedTracker === 'rutor') {
-        url = searchHost()
-      } else if (selectedTracker === 'jacred') {
-        url = jacredSearchHost()
-      } else if (selectedTracker !== -1) {
-        params.index = selectedTracker
-      }
-
-      const { data } = await axios.get(url, { params })
-      setResults(data || [])
+      const found = await searchTorrents({
+        query: query.trim(),
+        source: selectedTracker,
+        enabled,
+        category: categoryOf(chosen),
+        offset,
+        limit,
+        signal: request.signal,
+      })
+      if (request.signal.aborted) return
+      offsetRef.current = offset
+      setResults(known => (isNextPage ? mergeResults([known, found.results]) : found.results))
+      setFailed(found.failed)
+      setHasMore(Boolean(found.hasMore))
     } catch (error) {
-      setErrorMsg(t('Torznab.SearchFailed'))
+      if (!request.signal.aborted) setErrorMsg(t('Torznab.SearchFailed'))
     } finally {
-      setLoading(false)
+      if (!request.signal.aborted) setLoading(false)
     }
   }
 
@@ -193,9 +268,9 @@ export default function SearchDialog({ handleClose }) {
             >
               <InputLabel>{t('Tracker')}</InputLabel>
               <Select value={selectedTracker} onChange={e => setSelectedTracker(e.target.value)} label={t('Tracker')}>
-                <MenuItem value={-1}>{t('AllTrackers')}</MenuItem>
-                {enableRutor && <MenuItem value='rutor'>{t('Rutor')}</MenuItem>}
-                {enableJacred && <MenuItem value='jacred'>JacRed</MenuItem>}
+                <MenuItem value={EVERYWHERE}>{t('AllTrackers')}</MenuItem>
+                {enabled?.rutor && <MenuItem value='rutor'>{t('Rutor')}</MenuItem>}
+                {enabled?.jacred && <MenuItem value='jacred'>JacRed</MenuItem>}
                 {trackers.map((tracker, index) => (
                   <MenuItem key={`${tracker.Host}-${tracker.Key}`} value={index}>
                     {tracker.Name || tracker.Host}
@@ -203,8 +278,36 @@ export default function SearchDialog({ handleClose }) {
                 ))}
               </Select>
             </FormControl>
+            {hasCategories && (
+              <FormControl
+                variant='outlined'
+                size='small'
+                style={{
+                  minWidth: 150,
+                  flex: fullScreen ? '1 1 100%' : '0 0 auto',
+                }}
+              >
+                <InputLabel>{t('Category')}</InputLabel>
+                <Select
+                  value={category}
+                  onChange={event => {
+                    setCategory(event.target.value)
+                    if (searched) handleSearch({ category: event.target.value })
+                  }}
+                  label={t('Category')}
+                >
+                  <MenuItem value={AS_SET}>{t('Torznab.LabelDefault')}</MenuItem>
+                  <MenuItem value={ALL}>{t('Torznab.LabelAll')}</MenuItem>
+                  {categories.map(({ id, name, isSub }) => (
+                    <MenuItem key={id} value={id} style={isSub ? { paddingLeft: 32 } : undefined}>
+                      {name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
             <TextField
-              label={t('Torznab.SearchTorznab')}
+              label={t('Search')}
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -217,8 +320,8 @@ export default function SearchDialog({ handleClose }) {
             <Button
               variant='contained'
               color='primary'
-              onClick={handleSearch}
-              disabled={loading}
+              onClick={() => handleSearch()}
+              disabled={loading || !hasSources}
               style={{
                 minWidth: fullScreen ? '80px' : '100px',
                 height: '40px',
@@ -227,6 +330,18 @@ export default function SearchDialog({ handleClose }) {
               {loading ? <CircularProgress size={24} color='inherit' /> : t('Search')}
             </Button>
           </div>
+
+          {enabled && !hasSources && (
+            <Typography align='center' color='textSecondary'>
+              {t('Torznab.NoSources')}
+            </Typography>
+          )}
+
+          {failed.length > 0 && (
+            <Typography role='status' variant='body2' color='error' gutterBottom>
+              {t('Torznab.NoAnswer', { names: failed.join(', ') })}
+            </Typography>
+          )}
 
           {searched && results.length > 0 && (
             <div
@@ -286,9 +401,10 @@ export default function SearchDialog({ handleClose }) {
               {sortedResults.map((item, index) => {
                 const sizeBytes = parseSizeToBytes(item.Size || '0')
                 const formattedSize = formatSizeToClassicUnits(sizeBytes)
+                const isAdded = Boolean(addedHashes?.includes(hashOf(item)))
                 return (
                   <div key={item.Hash || item.Link || index}>
-                    <ListItem button onClick={() => handleAdd(item)}>
+                    <ListItem button disabled={adding} onClick={() => !isAdded && handleAdd(item)}>
                       <ListItemText
                         primary={item.Title}
                         secondary={
@@ -296,7 +412,9 @@ export default function SearchDialog({ handleClose }) {
                             <Typography component='span' variant='body2' color='textPrimary'>
                               {formattedSize}
                             </Typography>
-                            {` • S: ${item.Seed || 0} P: ${item.Peer || 0}`}
+                            {[`S: ${item.Seed || 0} P: ${item.Peer || 0}`, item.trackers?.join(', '), dateOf(item)]
+                              .filter(Boolean)
+                              .map(text => ` • ${text}`)}
                           </>
                         }
                         primaryTypographyProps={{
@@ -314,12 +432,12 @@ export default function SearchDialog({ handleClose }) {
                       <ListItemSecondaryAction>
                         <IconButton
                           edge='end'
-                          aria-label='add'
+                          aria-label={t(isAdded ? 'TorrentAdded' : 'Add')}
                           onClick={() => handleAdd(item)}
-                          disabled={adding}
+                          disabled={adding || isAdded}
                           size={isMobile ? 'small' : 'medium'}
                         >
-                          <DownloadIcon color='secondary' />
+                          {isAdded ? <CheckIcon /> : <DownloadIcon color='secondary' />}
                         </IconButton>
                       </ListItemSecondaryAction>
                     </ListItem>
@@ -328,6 +446,17 @@ export default function SearchDialog({ handleClose }) {
                 )
               })}
             </List>
+
+            {hasMore && (
+              <Button
+                onClick={() => handleSearch({ isNextPage: true })}
+                disabled={loading}
+                variant='outlined'
+                fullWidth
+              >
+                {t('Torznab.LoadMore')}
+              </Button>
+            )}
           </div>
         </div>
       </Content>

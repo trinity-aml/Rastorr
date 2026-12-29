@@ -32,7 +32,9 @@
     "TitleBlankHelperText": "Заготовка за ориг. заглавие на торент",
     "TorrentSourceLink": "Източник на торент",
     "TorrentSourceOptions": "магнит / хеш / .torrent файл линк",
-    "WrongTorrentSource": "Грешен източник на торент"
+    "WrongTorrentSource": "Грешен източник на торент",
+    "SaveToLibrary": "Запази в библиотеката",
+    "SaveToLibraryHint": "Торентът ще изчезне от списъка скоро след като никой не го гледа"
   },
   "AddFromLink": "Добавете торент",
   "AddNewTorrent": "Добавете нов торент",
@@ -422,7 +424,10 @@
     "Test": "Тест",
     "TorrentAddedSuccessfully": "Торентът е добавен успешно",
     "TorznabHostURL": "URL адрес на Torznab сървъра",
-    "TorznabHostURLHint": "Базов Torznab URL. Крайното /api е по избор — TorrServer го добавя, ако липсва."
+    "TorznabHostURLHint": "Базов Torznab URL. Крайното /api е по избор — TorrServer го добавя, ако липсва.",
+    "NoSources": "Всички източници са изключени. Изберете къде да се търси в настройките, в раздел „Търсене“",
+    "NoAnswer": "Не отговориха: {{names}}",
+    "LoadMore": "Покажи още"
   },
   "Tracker": "Тракер",
   "TurnOff": "Изключване",

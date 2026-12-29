@@ -32,7 +32,9 @@
     "TitleBlankHelperText": "Порожнє - ориг. назва торенту",
     "TorrentSourceLink": "Посилання на джерело терента",
     "TorrentSourceOptions": "magnet-посилання / хеш / посилання на .torrent файл",
-    "WrongTorrentSource": "Хибне torrent-джерело"
+    "WrongTorrentSource": "Хибне torrent-джерело",
+    "SaveToLibrary": "Зберегти в бібліотеку",
+    "SaveToLibraryHint": "Торрент зникне зі списку невдовзі після того, як його перестануть дивитися"
   },
   "AddFromLink": "Додати торент",
   "AddNewTorrent": "Додати новий торент",
@@ -422,7 +424,10 @@
     "Test": "Тест",
     "TorrentAddedSuccessfully": "Торрент успішно додано",
     "TorznabHostURL": "URL хосту Torznab",
-    "TorznabHostURLHint": "Базовий URL Torznab. Завершальний /api необов'язковий — TorrServer додасть його сам, якщо його немає."
+    "TorznabHostURLHint": "Базовий URL Torznab. Завершальний /api необов'язковий — TorrServer додасть його сам, якщо його немає.",
+    "NoSources": "Усі джерела вимкнено. Виберіть, де шукати, у налаштуваннях на вкладці «Пошук»",
+    "NoAnswer": "Не відповіли: {{names}}",
+    "LoadMore": "Показати ще"
   },
   "Tracker": "Трекер",
   "TurnOff": "Виключити",

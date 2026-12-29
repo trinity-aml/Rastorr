@@ -32,7 +32,9 @@
     "TitleBlankHelperText": "Blank for orig. torrent title",
     "TorrentSourceLink": "Torrent source",
     "TorrentSourceOptions": "magnet / hash / .torrent file link",
-    "WrongTorrentSource": "Wrong torrent source"
+    "WrongTorrentSource": "Wrong torrent source",
+    "SaveToLibrary": "Save to the library",
+    "SaveToLibraryHint": "The torrent disappears from the list soon after nobody watches it"
   },
   "AddFromLink": "Add Torrent",
   "AddNewTorrent": "Add new torrent",
@@ -416,7 +418,10 @@
     "Test": "Test",
     "TorrentAddedSuccessfully": "Torrent added successfully",
     "TorznabHostURL": "Torznab Host URL",
-    "TorznabHostURLHint": "Torznab base URL. A trailing /api is optional — TorrServer adds it if missing."
+    "TorznabHostURLHint": "Torznab base URL. A trailing /api is optional — TorrServer adds it if missing.",
+    "NoSources": "All sources are switched off. Choose where to search in the settings, on the tab “Search”",
+    "NoAnswer": "No answer from: {{names}}",
+    "LoadMore": "Show more"
   },
   "Tracker": "Tracker",
   "TurnOff": "Turn Off",

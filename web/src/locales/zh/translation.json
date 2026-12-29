@@ -32,7 +32,9 @@
     "TitleBlankHelperText": "留空则使用种子原始标题",
     "TorrentSourceLink": "种子地址",
     "TorrentSourceOptions": "magnet / hash / .torrent文件链接",
-    "WrongTorrentSource": "错误的种子来源"
+    "WrongTorrentSource": "错误的种子来源",
+    "SaveToLibrary": "保存到媒体库",
+    "SaveToLibraryHint": "无人观看后不久，该种子会从列表中消失"
   },
   "AddFromLink": "添加种子",
   "AddNewTorrent": "添加新种子",
@@ -422,7 +424,10 @@
     "Test": "测试",
     "TorrentAddedSuccessfully": "种子添加成功",
     "TorznabHostURL": "Torznab主机URL",
-    "TorznabHostURLHint": "Torznab 基础 URL。末尾的 /api 可选 — 若缺失，TorrServer 会自动添加。"
+    "TorznabHostURLHint": "Torznab 基础 URL。末尾的 /api 可选 — 若缺失，TorrServer 会自动添加。",
+    "NoSources": "所有来源均已关闭。请在设置的“搜索”选项卡中选择搜索来源",
+    "NoAnswer": "无响应：{{names}}",
+    "LoadMore": "显示更多"
   },
   "Tracker": "Tracker",
   "TurnOff": "关闭",

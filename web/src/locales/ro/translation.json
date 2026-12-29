@@ -32,7 +32,9 @@
     "TitleBlankHelperText": "Spațiu liber pentru titlul original al torrentului",
     "TorrentSourceLink": "Sursă torrent",
     "TorrentSourceOptions": "magnet / hash / link către fișierul .torrent",
-    "WrongTorrentSource": "Sursă torrent incorectă"
+    "WrongTorrentSource": "Sursă torrent incorectă",
+    "SaveToLibrary": "Salvează în bibliotecă",
+    "SaveToLibraryHint": "Torrentul dispare din listă la scurt timp după ce nu îl mai urmărește nimeni"
   },
   "AddFromLink": "Adăugați Torrent",
   "AddNewTorrent": "Adăugați un torrent nou",
@@ -422,7 +424,10 @@
     "Test": "Test",
     "TorrentAddedSuccessfully": "Torrent adăugat cu succes",
     "TorznabHostURL": "URL-ul serverului Torznab",
-    "TorznabHostURLHint": "URL de bază Torznab. /api la final este opțional — TorrServer îl adaugă dacă lipsește."
+    "TorznabHostURLHint": "URL de bază Torznab. /api la final este opțional — TorrServer îl adaugă dacă lipsește.",
+    "NoSources": "Toate sursele sunt dezactivate. Alege unde se caută în setări, în fila „Căutare”",
+    "NoAnswer": "Nu au răspuns: {{names}}",
+    "LoadMore": "Arată mai multe"
   },
   "Tracker": "Tracker",
   "TurnOff": "Oprire",

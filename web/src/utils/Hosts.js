@@ -14,6 +14,7 @@ export const playlistAllHost = () => `${torrserverHost}/playlistall/all.m3u`
 export const playlistTorrHost = () => `${torrserverHost}/stream`
 export const torznabSearchHost = () => `${torrserverHost}/torznab/search`
 export const searchHost = () => `${torrserverHost}/search`
+export const torznabCapsHost = () => `${torrserverHost}/torznab/caps`
 export const torznabTestHost = () => `${torrserverHost}/torznab/test`
 export const jacredSearchHost = () => `${torrserverHost}/jacred/search`
 export const jacredTestHost = () => `${torrserverHost}/jacred/test`
