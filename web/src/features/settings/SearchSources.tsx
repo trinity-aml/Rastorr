@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import { post, urls } from '~/lib/api'
 import { formatMoment, formatNumber } from '~/lib/format'
-import { RUTOR_LIST, useRutor } from '~/lib/rutor'
+import { useRutor } from '~/lib/rutor'
 import { useStored } from '~/lib/stored'
 import { useSettings } from '~/lib/torrents'
 import type { TorznabServer } from '~/lib/types'
@@ -198,7 +198,7 @@ export const Rutor = ({ form: { values, change } }: { form: Form }) => {
               autoCapitalize='off'
               autoComplete='off'
               spellCheck={false}
-              placeholder={RUTOR_LIST}
+              placeholder='http://yourrutorbase.com/rutor.ls'
               value={String(values.RutorListURL || '')}
               onChange={event => change({ RutorListURL: event.target.value })}
             />

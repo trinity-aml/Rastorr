@@ -15,7 +15,6 @@ export interface RutorStatus {
 }
 
 export const RUTOR = ['rutor']
-export const RUTOR_LIST = 'http://releases.yourok.ru/torr/rutor.ls'
 
 export const useRutor = (isWanted: boolean) => {
   const { data, isLoading } = useQuery({

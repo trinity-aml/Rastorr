@@ -223,7 +223,10 @@ test('the list of RuTor has an address, and it is told how it gets on', async ()
   await toggle(t('SettingsDialog.EnableRutorSearch'))
   // nothing is known of what is not saved
   expect(requests.some(({ path }) => path === '/rutor/status')).toBe(false)
-  fireEvent.change(screen.getByLabelText(new RegExp(t('RutorListURL'))), { target: { value: 'host/rutor.ls/' } })
+  // the field shows an example, not where the list really comes from
+  const address = screen.getByLabelText<HTMLInputElement>(new RegExp(t('RutorListURL')))
+  expect(address.placeholder).toBe('http://yourrutorbase.com/rutor.ls')
+  fireEvent.change(address, { target: { value: 'host/rutor.ls/' } })
   await save()
   await waitFor(() =>
     expect(saved(requests)[0]).toMatchObject({ EnableRutorSearch: true, RutorListURL: 'host/rutor.ls/' }),
