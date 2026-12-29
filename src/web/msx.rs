@@ -95,7 +95,7 @@ async fn start(State(app): State<Arc<App>>, request: Parts) -> Response {
     let image = format!("{}://{}/logo.png", request_scheme(&request), request_host(&request.uri, &request.headers));
     let page = json!({
         "launcher": {"image": image, "type": "start"},
-        "name": "TorrServer",
+        "name": crate::NAME,
         "parameter": parameter,
         "version": crate::VERSION,
     });

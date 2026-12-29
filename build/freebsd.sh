@@ -3,7 +3,7 @@
 #
 # Needs clang and zstd, for arm7 also the source of the standard library (rustup component add
 # rust-src). The linker comes with Rust, the libraries of FreeBSD are downloaded once. The result is
-# dist/TorrServer-RS-freebsd-*.
+# dist/Rastorr-freebsd-*.
 #
 # TS_VERSION   the version to show, that of build.rs by default
 # FEATURES     more cargo features, for example "gst"
@@ -95,8 +95,8 @@ build() {
         cargo build --release --locked --target "$target" --features "${FEATURES:-}" "${options[@]}"
     check "target/$target/release/torrserver"
     mkdir -p dist
-    cp "target/$target/release/torrserver" "dist/TorrServer-RS-freebsd-$arch"
-    ls -l "dist/TorrServer-RS-freebsd-$arch"
+    cp "target/$target/release/torrserver" "dist/Rastorr-freebsd-$arch"
+    ls -l "dist/Rastorr-freebsd-$arch"
 }
 
 [[ $# -gt 0 ]] || set -- amd64 arm64 arm7

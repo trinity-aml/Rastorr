@@ -194,7 +194,7 @@ jobs:
             # that of Ubuntu 26.04 hangs on big-endian MIPS when a program looks for network interfaces
             docker run --rm -v "$PWD:/src:ro" docker.io/library/alpine:3.25 sh -c "
               apk add -q bash coreutils curl $emulator &&
-              bash /src/build/smoke.sh /src/dist/TorrServer-RS-$NAME '$TS_VERSION' $emulator"
+              bash /src/build/smoke.sh /src/dist/Rastorr-$NAME '$TS_VERSION' $emulator"
             exit
           fi
           if [[ $NAME == ios ]]; then
@@ -205,7 +205,7 @@ jobs:
             /usr/bin/pgrep -q oahd || sudo softwareupdate --install-rosetta --agree-to-license
           fi
           for platform in $PLATFORMS; do
-            file=dist/TorrServer-RS-$platform
+            file=dist/Rastorr-$platform
             [[ $platform != *windows* ]] || file+=.exe
             build/smoke.sh "$file" "$TS_VERSION"
           done
@@ -214,7 +214,7 @@ jobs:
         run: build/appimage.sh "${NAME#linux-}"
       - uses: actions/upload-artifact@v7
         with:
-          name: TorrServer-RS-${{ matrix.name }}
+          name: Rastorr-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
 
@@ -267,7 +267,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: TorrServer-RS-*
+          pattern: Rastorr-*
           path: dist
           merge-multiple: true
       - env:

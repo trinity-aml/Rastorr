@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs a finished program for Linux as an AppImage: build/appimage.sh amd64|arm64|arm7
-# Runs on x86_64. The result is dist/TorrServer-RS-linux-<arch>.AppImage.
+# Runs on x86_64. The result is dist/Rastorr-linux-<arch>.AppImage.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,7 +12,7 @@ case ${1:-} in
     arm7) name=armhf sum=e9060d37577b8a29914ec12d8740add24e19ff29012fb1fa0f60daf62db0688d ;;
     *) echo "amd64, arm64 or arm7?" >&2; exit 1 ;;
 esac
-program=dist/TorrServer-RS-linux-$1
+program=dist/Rastorr-linux-$1
 dir=target/appimage/$1
 rm -rf "$dir"
 mkdir -p "$dir/app/usr/bin"

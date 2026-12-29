@@ -2684,7 +2684,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "torrserver-rs"
+name = "rastorr"
 version = "0.153.0"
 dependencies = [
  "anyhow",

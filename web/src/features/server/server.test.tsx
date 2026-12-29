@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 
+import { brand } from '~/brand'
 import { saveText } from '~/lib/library'
 import { measureDownload, measurePing } from '~/lib/speedTest'
 import { actions, FILM, SERIES, show, t, usualServer } from '~/test/tools'
@@ -166,7 +167,7 @@ test('about the program: version, links and thanks', async () => {
   usualServer()
   show(<Server part='about' />)
   expect(await screen.findByText('MatriX.1')).toBeTruthy()
-  expect(screen.getByRole('link', { name: t('ProjectSource') }).getAttribute('href')).toContain('TorrServer-RS')
+  expect(screen.getByRole('link', { name: t('ProjectSource') }).getAttribute('href')).toBe(brand.source)
   expect(screen.getByRole('link', { name: '@Kigba' })).toBeTruthy()
   expect(screen.getByRole('link', { name: '@wpresident' })).toBeTruthy()
 })

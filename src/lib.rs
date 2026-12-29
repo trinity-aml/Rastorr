@@ -39,7 +39,7 @@ pub mod webdav;
 mod xml;
 
 /// What people see. Clients, scripts and saved data know the server as `TorrServer`: that stays in
-/// the names on the network, the certificate, the user agent and the name of the program.
+/// mDNS, the certificate, the user agent and the name of the program.
 pub const NAME: &str = "Rastorr";
 
 /// Shown by `/echo`, `--version` and mDNS. Set `TS_VERSION` at build time to change it.

@@ -1,5 +1,5 @@
 [package]
-name = "torrserver-rs"
+name = "rastorr"
 version = "0.153.0"
 edition = "2024"
 rust-version = "1.91"

@@ -3,7 +3,7 @@
 
 services:
   torrserver:
-    image: ghcr.io/trinity-aml/torrserver-rs:latest
+    image: ghcr.io/trinity-aml/rastorr:latest
     container_name: torrserver
     restart: unless-stopped
     ports:

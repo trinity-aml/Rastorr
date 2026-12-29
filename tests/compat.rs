@@ -281,7 +281,8 @@ fn is_only_of_go(path: &str) -> bool {
 /// searches, the switch for known sites, preloading at the start of a film. `additions.rs` tests it.
 fn without_additions(text: &str, go: &str) -> String {
     let jacred = r#""EnableJacRedSearch":false,"JacRedUrl":"","JacRedKey":"","#;
-    let mut text = text.replace(jacred, "").replace(r#""jacred_search":false,"#, "").replace(r#"\"jacred_search\":false,"#, "");
+    // the name that people see is another one
+    let mut text = text.replace(torrserver::NAME, "TorrServer").replace(jacred, "").replace(r#""jacred_search":false,"#, "").replace(r#"\"jacred_search\":false,"#, "");
     text = text.replace("(RuTor/Torznab/JacRed)", "(RuTor/Torznab)").replace("rutor, torznab, or jacred", "rutor, or torznab");
     text = Regex::new(r"limit=(50|100)\\{1,2}u0026").unwrap().replace_all(&text, "").into_owned();
     text = text.replace("Search RuTor, Torznab indexers and/or JacRed (whichever are enabled in settings).", "Search RuTor and/or Torznab indexers (if enabled in settings).");

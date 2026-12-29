@@ -2,6 +2,6 @@
 // `styles/tokens.css`, in `index.html` and in `public/`; `design/icons.py` makes the icons.
 export const brand = {
   name: 'Rastorr',
-  source: 'https://github.com/trinity-aml/TorrServer-RS',
-  releases: 'https://github.com/trinity-aml/TorrServer-RS/releases',
+  source: 'https://github.com/trinity-aml/Rastorr',
+  releases: 'https://github.com/trinity-aml/Rastorr/releases',
 }

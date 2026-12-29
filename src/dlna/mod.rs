@@ -126,13 +126,13 @@ fn default_name() -> String {
 fn name_of(user: &str, host: &str, ips: &[IpAddr]) -> String {
     let ip = ips.iter().find(|ip| ip.is_ipv4());
     match (user, host) {
-        ("", "") => "TorrServer".to_owned(),
+        ("", "") => "Rastorr".to_owned(),
         // that name says nothing
-        ("", "localhost") if ip.is_some() => format!("TorrServer {}", ip.map(IpAddr::to_string).unwrap_or_default()),
-        ("", host) => format!("TorrServer: @{host}"),
-        (user, "") => format!("TorrServer: {user}@"),
-        (user, host) if user == host => format!("TorrServer: {user}"),
-        (user, host) => format!("TorrServer: {user} on {host}"),
+        ("", "localhost") if ip.is_some() => format!("Rastorr {}", ip.map(IpAddr::to_string).unwrap_or_default()),
+        ("", host) => format!("Rastorr: @{host}"),
+        (user, "") => format!("Rastorr: {user}@"),
+        (user, host) if user == host => format!("Rastorr: {user}"),
+        (user, host) => format!("Rastorr: {user} on {host}"),
     }
 }
 
@@ -156,19 +156,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_names_are_those_of_go() {
+    fn default_names_are_like_those_of_go() {
         let ips = ["fd00::1", "192.168.1.5"].map(|ip| ip.parse().unwrap());
         for (user, host, name) in [
-            ("", "", "TorrServer"),
-            ("Ann", "nas", "TorrServer: Ann on nas"),
-            ("nas", "nas", "TorrServer: nas"),
-            ("", "nas", "TorrServer: @nas"),
-            ("Ann", "", "TorrServer: Ann@"),
-            ("", "localhost", "TorrServer 192.168.1.5"),
+            ("", "", "Rastorr"),
+            ("Ann", "nas", "Rastorr: Ann on nas"),
+            ("nas", "nas", "Rastorr: nas"),
+            ("", "nas", "Rastorr: @nas"),
+            ("Ann", "", "Rastorr: Ann@"),
+            ("", "localhost", "Rastorr 192.168.1.5"),
         ] {
             assert_eq!(name_of(user, host, &ips), name);
         }
-        assert_eq!(name_of("", "localhost", &[]), "TorrServer: @localhost");
+        assert_eq!(name_of("", "localhost", &[]), "Rastorr: @localhost");
         assert_eq!(uuid(&Md5::digest("Дом & <TV> \"1\"").into()), "uuid:96285047-6a1b-7c9c-da2f-6e0ac238606b");
     }
 }

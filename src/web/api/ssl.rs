@@ -97,7 +97,7 @@ where
 }
 
 fn https_is_off() -> Response {
-    error(StatusCode::CONFLICT, "HTTPS is not enabled (start TorrServer with --ssl)")
+    error(StatusCode::CONFLICT, "HTTPS is not enabled (start Rastorr with --ssl)")
 }
 
 fn refusal(err: &ChangeError, invalid: StatusCode) -> Response {

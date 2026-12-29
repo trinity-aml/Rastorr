@@ -226,7 +226,7 @@ async fn load(app: &App, hash: &str) -> Option<TorrentStatus> {
 pub async fn describe(app: &App, path: &str) -> Option<Object> {
     let searchable = |object: Object| Some(Object { is_searchable: true, ..object });
     if path == "/" {
-        return searchable(folder("0", "-1", "TorrServer", 1));
+        return searchable(folder("0", "-1", crate::NAME, 1));
     }
     if let Some(category) = category_in(path) {
         return searchable(folder(path_escape(path), TORRENTS, category_title(&category), torrents_of(app, &category).await.len()));

@@ -2,8 +2,7 @@
 
 A Rust port of [TorrServer](https://github.com/YouROK/TorrServer) **MatriX.153**: it streams torrents
 over HTTP without downloading them first. The BitTorrent part is built on the crates of
-[mtorrent](https://github.com/DanglingPointer/mtorrent). Up to 1.0.6 it was called TorrServer-RS, as the files
-of the releases still are.
+[mtorrent](https://github.com/DanglingPointer/mtorrent). Up to 1.0.6 it was called TorrServer-RS.
 
 It replaces the original in place. The HTTP API, `config.db`, `settings.json`, `accs.db`, the
 command line and the `TS_*` variables of the Docker image are the same, and so is the name of the
@@ -11,11 +10,11 @@ program, `torrserver`. `/echo` still answers `MatriX.153`, as clients look at th
 
 ## Start
 
-The programs are in the [releases](https://github.com/trinity-aml/TorrServer-RS/releases), with a table
+The programs are in the [releases](https://github.com/trinity-aml/Rastorr/releases), with a table
 that says which file is for which system. On Linux, macOS and FreeBSD make the file executable first
 (`chmod +x`). Then
 
-    ./TorrServer-RS-linux-amd64 --path <folder>
+    ./Rastorr-linux-amd64 --path <folder>
 
 keeps settings and torrents in this folder, which has to exist, or in the current one without `--path`.
 The page is at `http://<address of the computer>:8090`; `--port` changes the port, `--help` shows all
@@ -25,7 +24,8 @@ To switch from the original, stop it and start this program with the same folder
 folder before that.
 
 **Docker:** `docker compose up -d` starts the published image with the settings in
-[docker-compose.yml](docker-compose.yml).
+[docker-compose.yml](docker-compose.yml). Its name is `ghcr.io/trinity-aml/rastorr` now; with the old one,
+`torrserver-rs`, there are no new versions after 1.0.6. The folder with the data stays the same.
 
 ## Build
 
@@ -48,7 +48,7 @@ The result is `target/release/torrserver`.
 `TS_VERSION` at build time changes the version that is shown. The Android client expects the first
 number in it to be 132 or higher.
 
-**Docker:** `docker build -t torrserver-rs .` makes an image from the sources. The program in it is linked
+**Docker:** `docker build -t rastorr .` makes an image from the sources. The program in it is linked
 statically, so it cannot use GStreamer.
 
 **Other systems:** `build/build.sh <platform>...` builds for the platforms of the original, for example
@@ -58,7 +58,7 @@ lines say what has to be installed.
 ### iOS
 
 Apps on iOS cannot start other programs, so the server is a library for them, as in the original:
-`TorrServer-RS-ios-TorrServerKit.xcframework.zip`, for iOS 18.0 and newer, devices and simulators.
+`Rastorr-ios-TorrServerKit.xcframework.zip`, for iOS 18.0 and newer, devices and simulators.
 `build/ios.sh` makes it on macOS with Xcode. The names are the same, so an app can take either:
 
 ```swift

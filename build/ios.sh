@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the server as a library for apps on iOS, on macOS with Xcode: build/ios.sh
 #
-# The result is dist/TorrServer-RS-ios-TorrServerKit.xcframework.zip, for devices and for simulators.
+# The result is dist/Rastorr-ios-TorrServerKit.xcframework.zip, for devices and for simulators.
 # An app uses it like the library of TorrServer, see README.md. build/ios/test.sh tries it.
 #
 # TS_VERSION                   the version to show, that of build.rs by default
@@ -62,7 +62,7 @@ framework iPhoneSimulator "$work/aarch64-apple-ios-sim.a" "$work/x86_64-apple-io
 xcodebuild -create-xcframework -framework "$work/iPhoneOS/$name.framework" \
     -framework "$work/iPhoneSimulator/$name.framework" -output "$work/$name.xcframework"
 
-zip=dist/TorrServer-RS-ios-$name.xcframework.zip
+zip=dist/Rastorr-ios-$name.xcframework.zip
 rm -f "$zip"
 (cd "$work" && zip -qr -9 "$OLDPWD/$zip" $name.xcframework)
 ls -l "$zip"

@@ -5,7 +5,7 @@
 #   build/build.sh linux                         all of Linux
 #   build/build.sh --list all                    only shows the names
 #
-# The result is dist/TorrServer-RS-<platform>. Build the web interface first (see README.md).
+# The result is dist/Rastorr-<platform>. Build the web interface first (see README.md).
 #
 # Linux needs zig and cargo-zigbuild (pip install ziglang cargo-zigbuild), Android the NDK in
 # ANDROID_NDK_HOME, FreeBSD clang. Programs for macOS and Windows are built on these systems, the
@@ -60,7 +60,7 @@ platforms() {
 }
 
 build() {
-    local platform=$1 file=dist/TorrServer-RS-$1 build=build options=(--release --locked) target
+    local platform=$1 file=dist/Rastorr-$1 build=build options=(--release --locked) target
     target=$(sed -n "s/^$platform //p" <<< "$TARGETS")
     [[ $platform != gst-* ]] || options+=(--features gst)
     case $target in
