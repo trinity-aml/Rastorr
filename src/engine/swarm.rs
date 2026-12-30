@@ -5,9 +5,10 @@ use super::encryption;
 use super::metainfo::Info;
 use super::peer::{Channels, Peer};
 use super::session::Shared;
-use super::stream::Stream;
+use super::status::{self, LastAnnounce};
+use super::stream::{Route, Stream};
 use super::torrent::{DataEvent, PeerCounts, Torrent};
-use super::tracker::{self, Announce};
+use super::tracker::{self, Announce, TrackerError};
 use crate::config::InfoHash;
 use mtorrent_base::pwp::{self, BlockInfo};
 use mtorrent_base::pe;
@@ -51,7 +52,17 @@ struct Known {
     is_busy: bool,
     /// It did not understand encryption
     prefers_plain: bool,
+    source: Source,
 }
+
+/// Who has told us about a peer, in the letters of the Go server
+pub type Source = &'static str;
+pub const TRACKER: Source = "Tr";
+pub const DHT: Source = "Hg";
+pub const EXCHANGE: Source = "X";
+pub const LOCAL: Source = "L";
+/// It has connected to us
+const INCOMING: Source = "I";
 
 impl Known {
     fn is_ready(&self, now: Instant) -> bool {
@@ -77,6 +88,8 @@ struct Metadata {
 enum Ask {
     Http,
     Udp { ipv6: bool },
+    /// Nobody knows how
+    Other,
 }
 
 pub struct Swarm {
@@ -93,6 +106,11 @@ pub struct Swarm {
     tasks: RefCell<JoinSet<()>>,
     /// The trackers being asked
     trackers: RefCell<HashSet<String>>,
+    /// What they have said last
+    announces: RefCell<BTreeMap<String, Option<LastAnnounce>>>,
+    /// How many times nodes of the DHT were asked for peers
+    dht_searches: Cell<usize>,
+    is_over: Cell<bool>,
     /// New peers are known or a place has become free
     wake: Notify,
     /// Tells whether requests may have become useless
@@ -114,6 +132,9 @@ impl Swarm {
             metadata: RefCell::default(),
             tasks: RefCell::default(),
             trackers: RefCell::default(),
+            announces: RefCell::default(),
+            dht_searches: Cell::new(0),
+            is_over: Cell::new(false),
             wake: Notify::new(),
         })
     }
@@ -121,8 +142,8 @@ impl Swarm {
     /// Runs until the torrent is closed.
     pub async fn run(self: Rc<Self>, events: mpsc::UnboundedReceiver<DataEvent>) {
         self.ask_trackers(self.torrent.trackers.concat());
-        for commands in self.shared.dht.clone() {
-            self.spawn(Rc::clone(&self).ask_dht(commands));
+        for node in self.shared.dht.clone() {
+            self.spawn(Rc::clone(&self).ask_dht(node.commands));
         }
         let torrent = Arc::clone(&self.torrent);
         tokio::select! {
@@ -134,6 +155,12 @@ impl Swarm {
         let mut tasks = self.tasks.take();
         tasks.shutdown().await;
         self.update_counts();
+        self.shared.add_past(&self.torrent.stats.counts());
+        self.is_over.set(true);
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.is_over.get()
     }
 
     /// Starts asking those that are not asked yet.
@@ -147,10 +174,7 @@ impl Swarm {
                     "udp" => &[Ask::Udp { ipv6: false }, Ask::Udp { ipv6: true }],
                     "udp4" => &[Ask::Udp { ipv6: false }],
                     "udp6" => &[Ask::Udp { ipv6: true }],
-                    _ => {
-                        tracing::debug!("Tracker {url} is skipped: only http, https and udp are supported");
-                        &[]
-                    }
+                    _ => &[Ask::Other],
                 };
                 for kind in kinds.iter().filter(|kind| self.shared.config.ipv6 || !matches!(kind, Ask::Udp { ipv6: true })) {
                     self.spawn(Rc::clone(self).ask_tracker(url.clone(), *kind));
@@ -232,14 +256,14 @@ impl Swarm {
             && !(addr.port() == self.shared.port.get() && self.shared.public_ips().contains(ip))
     }
 
-    pub fn add_peers(&self, addrs: impl IntoIterator<Item = SocketAddr>) {
+    pub fn add_peers(&self, source: Source, addrs: impl IntoIterator<Item = SocketAddr>) {
         let mut known = self.known.borrow_mut();
         let now = Instant::now();
         for addr in addrs {
             // some send IPv4 addresses as `::ffff:1.2.3.4`
             let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
             if known.len() < MAX_KNOWN_PEERS && self.is_allowed(addr) {
-                known.entry(addr).or_insert(Known { failures: 0, next_try: now, is_busy: false, prefers_plain: false });
+                known.entry(addr).or_insert(Known { failures: 0, next_try: now, is_busy: false, prefers_plain: false, source });
             }
         }
         drop(known);
@@ -271,6 +295,14 @@ impl Swarm {
     }
 
     async fn ask_tracker(self: Rc<Self>, url: String, kind: Ask) {
+        let name = match kind {
+            Ask::Udp { ipv6 } => {
+                let address = url.split_once(':').map_or("", |(_, address)| address);
+                format!("udp{}:{address}", if ipv6 { 6 } else { 4 })
+            }
+            Ask::Http | Ask::Other => url.clone(),
+        };
+        self.announces.borrow_mut().entry(name.clone()).or_default();
         self.shared.wait_for_public_ips().await;
         loop {
             let asked = Instant::now();
@@ -283,18 +315,22 @@ impl Swarm {
                     let is_allowed = |ip| is_allowed_remote_ip(ip) && !self.shared.is_blocked(ip);
                     tracker::announce_udp(&url, ipv6, &self.announce_data(), is_allowed).await
                 }
+                Ask::Other => Err(TrackerError::Scheme),
             };
-            let interval = match result {
+            let mut last = LastAnnounce { completed: Instant::now(), interval: Duration::from_secs(300), result: Ok(0) };
+            match result {
                 Ok(answer) => {
                     tracing::debug!("Tracker {url}: {} peers", answer.peers.len());
-                    self.add_peers(answer.peers);
-                    answer.interval
+                    (last.interval, last.result) = (answer.interval, Ok(answer.peers.len()));
+                    self.add_peers(TRACKER, answer.peers);
                 }
                 Err(err) => {
                     tracing::debug!("Tracker {url}: {err}");
-                    Duration::from_secs(300)
+                    last.result = Err(err.to_string());
                 }
-            };
+            }
+            let interval = last.interval;
+            self.announces.borrow_mut().insert(name.clone(), Some(last));
             // ask again sooner if peers are needed, but not more often than once a minute
             loop {
                 sleep(Duration::from_secs(5)).await;
@@ -317,12 +353,13 @@ impl Swarm {
             }
             let (callback, mut peers) = mpsc::channel(64);
             let port = self.shared.port.get();
+            self.dht_searches.update(|count| count + 1);
             if commands.send(dht::Command::FindPeers { info_hash: self.torrent.hash.0, callback, local_peer_port: port }).await.is_err() {
                 return;
             }
             let end = Instant::now() + Duration::from_secs(300);
             while let Ok(Some(addr)) = timeout_at(end, peers.recv()).await {
-                self.add_peers([addr]);
+                self.add_peers(DHT, [addr]);
             }
             drop(peers);
             sleep(Duration::from_secs(60)).await;
@@ -340,9 +377,9 @@ impl Swarm {
                 while self.connected.borrow().len() < self.shared.config.connections
                     && self.half_open.get() < MAX_HALF_OPEN
                     && self.shared.half_open.get() < MAX_HALF_OPEN_TOTAL
-                    && let Some((addr, prefers_plain)) = self.next_candidate()
+                    && let Some((addr, prefers_plain, source)) = self.next_candidate()
                 {
-                    self.spawn(Rc::clone(self).connect(addr, prefers_plain));
+                    self.spawn(Rc::clone(self).connect(addr, prefers_plain, source));
                 }
                 if replaced.elapsed() > REPLACE_INTERVAL {
                     replaced = Instant::now();
@@ -359,14 +396,14 @@ impl Swarm {
     }
 
     /// The peer to try next: those that never failed first.
-    fn next_candidate(&self) -> Option<(SocketAddr, bool)> {
+    fn next_candidate(&self) -> Option<(SocketAddr, bool, Source)> {
         let connected = self.connected_addresses();
         let mut known = self.known.borrow_mut();
         let now = Instant::now();
         let ready = known.iter_mut().filter(|(addr, known)| known.is_ready(now) && !connected.contains(addr));
         let (addr, known) = ready.min_by_key(|(_, known)| (known.failures, known.next_try))?;
         known.is_busy = true;
-        Some((*addr, known.prefers_plain))
+        Some((*addr, known.prefers_plain, known.source))
     }
 
     /// Where the connected peers are and listen. Those that have connected to us may be known from
@@ -398,18 +435,18 @@ impl Swarm {
         }
     }
 
-    async fn connect(self: Rc<Self>, addr: SocketAddr, prefers_plain: bool) {
+    async fn connect(self: Rc<Self>, addr: SocketAddr, prefers_plain: bool, source: Source) {
         let result = {
             let _half_open = HalfOpen::new(&self);
             self.dial(addr, prefers_plain).await
         };
-        let is_plain = matches!(&result, Ok((_, is_plain)) if *is_plain);
+        let is_plain = matches!(&result, Ok((_, _, is_plain)) if *is_plain);
         if let Some(known) = self.known.borrow_mut().get_mut(&addr) {
             known.prefers_plain = is_plain;
             known.failures = if result.is_ok() { 0 } else { known.failures + 1 };
         }
         match result {
-            Ok((channels, _)) => self.talk(addr, true, channels).await,
+            Ok((channels, route, _)) => self.talk(addr, source, route, channels).await,
             Err(err) => tracing::trace!("Peer {addr}: {err}"),
         }
         if let Some(known) = self.known.borrow_mut().get_mut(&addr) {
@@ -420,9 +457,10 @@ impl Swarm {
     }
 
     /// Connects and does the handshakes. Encryption is tried first, as the Go server does.
-    async fn dial(&self, addr: SocketAddr, prefers_plain: bool) -> io::Result<(Channels, bool)> {
+    async fn dial(&self, addr: SocketAddr, prefers_plain: bool) -> io::Result<(Channels, Route, bool)> {
         let only_encrypted = self.shared.config.force_encrypt;
         let mut result = Err(io::Error::from(io::ErrorKind::ConnectionRefused));
+        let mut route = Route::default();
         for is_plain in [prefers_plain, !prefers_plain] {
             if is_plain && only_encrypted {
                 continue;
@@ -430,6 +468,7 @@ impl Swarm {
             // if there is no connection at all, the other way does not help either
             let mut stream = timeout(CONNECT_TIMEOUT, self.open(addr)).await??;
             stream.count_for(&self.torrent);
+            route = stream.route;
             result = timeout(HANDSHAKE_TIMEOUT, self.greet(stream, addr, is_plain)).await.unwrap_or_else(|err| Err(err.into()));
             match &result {
                 Ok(_) => break,
@@ -438,7 +477,7 @@ impl Swarm {
         }
         result.map(|channels| {
             let is_plain = !channels.0.0.is_encrypted();
-            (channels, is_plain)
+            (channels, route, is_plain)
         })
     }
 
@@ -451,16 +490,14 @@ impl Swarm {
             if !config.tcp {
                 return Err(io::Error::from(io::ErrorKind::Unsupported));
             }
-            let stream = TcpStream::connect(addr).await?;
-            let _ = stream.set_nodelay(true);
-            Ok(Stream::new(stream))
+            Ok(Stream::tcp(TcpStream::connect(addr).await?))
         };
         let utp = async {
             let endpoint = self.shared.utp_for(addr).ok_or(io::ErrorKind::Unsupported)?;
             if config.tcp {
                 sleep(UTP_DELAY).await;
             }
-            Ok::<_, io::Error>(Stream::new(endpoint.add_outbound_connection(addr).await?))
+            Ok::<_, io::Error>(Stream::new(endpoint.add_outbound_connection(addr).await?).over(self.shared.utp_route(addr)))
         };
         // whichever is first; an error counts only if the other one fails too
         tokio::pin!(tcp, utp);
@@ -491,20 +528,20 @@ impl Swarm {
             return;
         }
         stream.count_for(&self.torrent);
-        let hash = self.torrent.hash.0;
+        let (hash, route) = (self.torrent.hash.0, stream.route);
         let greeting = pwp::channels_for_inbound_connection(&self.shared.peer_id, &hash, true, addr, stream, None);
         // a task that starts after the end of the others would stay with the swarm for good
         if let Ok(channels) = greeting.await
             && !self.torrent.is_closed()
         {
             let swarm = Rc::clone(&self);
-            self.spawn(async move { swarm.talk(addr, false, channels).await });
+            self.spawn(async move { swarm.talk(addr, INCOMING, route, channels).await });
         }
     }
 
-    async fn talk(self: &Rc<Self>, addr: SocketAddr, is_outgoing: bool, channels: Channels) {
+    async fn talk(self: &Rc<Self>, addr: SocketAddr, source: Source, route: Route, channels: Channels) {
         let key = self.next_key.replace(self.next_key.get() + 1);
-        let peer = Peer::new(key, addr, is_outgoing, &channels);
+        let peer = Peer::new(key, addr, (source, source != INCOMING), route, &channels);
         if peer.id == self.shared.peer_id {
             // it is ourselves
             if let Some(known) = self.known.borrow_mut().get_mut(&addr) {
@@ -620,6 +657,7 @@ impl Swarm {
         let Some(block) = collection.blocks.get_mut(piece).filter(|_| data.len() == expected) else { return };
         *block = Some(data);
         collection.requested[piece] = None;
+        self.torrent.stats.info_chunks.fetch_add(1, Ordering::Relaxed);
         if collection.blocks.iter().any(Option::is_none) {
             return;
         }
@@ -647,40 +685,39 @@ impl Swarm {
     // ---- status ----
 
     pub fn write_status(&self, text: &mut String) {
-        use std::fmt::Write;
         let torrent = &self.torrent;
-        let info = torrent.info();
-        let _ = writeln!(text, "{}", info.as_ref().map_or("<unknown name>", |info| &info.name));
-        match &info {
+        let (info, overview) = (torrent.info(), torrent.overview());
+        *text += &match &info {
             Some(info) => {
-                let percent = torrent.downloaded() as f64 * 100.0 / info.length.max(1) as f64;
-                let _ = writeln!(text, "{percent:.2}% of {} bytes in the cache", info.length);
-                let _ = writeln!(text, "Infohash: {}\nPiece length: {}", torrent.hash, info.piece_length);
-                let _ = writeln!(text, "Num Pieces: {} ({} completed)", info.piece_count(), torrent.complete_pieces().len());
+                let percent = overview.loaded as f64 * 100.0 / info.length as f64;
+                let length = format!("Metadata length: {}\nPiece length: {}", info.raw.len(), info.piece_length);
+                format!("{}\n{percent:.6}% of {} bytes ({})\nInfohash: {}\n{length}\n", info.name, info.length, status::size(info.length), torrent.hash)
             }
             None => {
-                let _ = writeln!(text, "<missing metainfo>\nInfohash: {}", torrent.hash);
+                let name = if torrent.name.is_empty() { format!("infohash:{}", torrent.hash) } else { torrent.name.clone() };
+                // peers may claim different sizes
+                let metadata = self.metadata.borrow();
+                let furthest = metadata.collections.iter().max_by_key(|(_, collection)| collection.blocks.iter().flatten().count());
+                let size = furthest.map_or(0, |((size, _), _)| *size);
+                let blocks = furthest.into_iter().flat_map(|(_, collection)| &collection.blocks);
+                let have: String = blocks.map(|block| if block.is_some() { 'H' } else { '.' }).collect();
+                format!("{name}\n<missing metainfo>\nInfohash: {}\nMetadata length: {size}\nMetadata have: {have}\nPiece length: ?\n", torrent.hash)
             }
+        };
+        if info.is_some() {
+            status::pieces(text, &overview);
         }
-        if let Some((_, _, readers)) = torrent.cache_state() {
-            let readers: String = readers.iter().map(|reader| format!(" {}:{}:{}", reader.start, reader.reader, reader.end)).collect();
-            let _ = writeln!(text, "Reader Pieces:{readers}");
-        }
-        let _ = writeln!(text, "{:#?}", torrent.stats);
-        for (i, (peer, _)) in self.connected.borrow().values().enumerate() {
-            let _ = writeln!(
-                text,
-                "{:2}. {} {:?} {} {:.1} KB/s, down {} KB, up {} KB, requests {}, connected {} s",
-                i + 1,
-                peer.addr,
-                peer.client.borrow(),
-                peer.flags(),
-                peer.speed.get() / 1024.0,
-                peer.downloaded.get() >> 10,
-                peer.uploaded.get() >> 10,
-                peer.asked_count(),
-                peer.connected.elapsed().as_secs(),
-            );
+        let readers: String = overview.readers.iter().map(|(start, end)| format!(" {start}:{end}")).collect();
+        *text += &format!("Reader Pieces:{readers}\n");
+        status::trackers(text, self.announces.borrow().iter());
+        *text += &format!("DHT Announces: {}\n", self.dht_searches.get());
+        status::torrent_stats(text, &torrent.stats.counts(), &torrent.stats.peers.lock().unwrap());
+        let connected = self.connected.borrow();
+        let mut peers: Vec<_> = connected.values().map(|(peer, _)| peer).collect();
+        // those of the least use first
+        peers.sort_by_key(|peer| peer.usefulness(self));
+        for (i, peer) in peers.into_iter().enumerate() {
+            *text += &format!("{:2}. {}\n", i + 1, peer.describe(self, &overview));
         }
         text.push('\n');
     }

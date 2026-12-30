@@ -20,6 +20,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::ops::ControlFlow::{self, *};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
@@ -82,6 +83,7 @@ impl Processor {
         if !own_ip.is_unspecified() && !config.local_id.belongs_to(own_ip) {
             config.local_id = U160::random_for(own_ip);
         }
+        _ = outbound_queries.stats().id.set(config.local_id.data);
         let node_ctx = Rc::new(Ctx {
             client: QueryClient::new(outbound_queries.clone(), max_concurrent_queries),
             event_reporter: node_event_sender,
@@ -233,10 +235,12 @@ impl Processor {
             NodeEvent::Connected(node) => {
                 if self.node_table.borrow_mut().insert_node(&node.id, &node.addr) {
                     self.child_tasks.spawn_local(keep_alive_node(node, self.task_ctx.clone()));
+                    self.count_nodes();
                 }
             }
             NodeEvent::Disconnected(node) => {
                 self.node_table.borrow_mut().remove_node(&node.id);
+                self.count_nodes();
             }
             NodeEvent::SiblingIsAlone => {
                 // their answers include nodes of the other family
@@ -249,6 +253,10 @@ impl Processor {
 
     fn node_count(&self) -> usize {
         self.node_table.borrow().iter().count()
+    }
+
+    fn count_nodes(&self) {
+        self.outbound_queries.stats().nodes.store(self.node_count(), Ordering::Relaxed);
     }
 
     /// Up to 8 nodes of each wanted address family

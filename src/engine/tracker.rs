@@ -59,6 +59,8 @@ pub enum TrackerError {
     NoAddress(u8),
     #[error("no answer")]
     Timeout,
+    #[error("unknown scheme")]
+    Scheme,
 }
 
 /// Adds the parameters to the address of a tracker. The original ones stay first, as some

@@ -1,10 +1,12 @@
-use super::OutboundQueries;
+use super::{OutboundQueries, Stats};
 use crate::error::Error;
 use crate::msgs::*;
 use local_async_utils::prelude::*;
 use mtorrent_utils::trace_stopwatch;
 use std::fmt::Debug;
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::Semaphore;
 
 pub(super) struct OutgoingQuery {
@@ -17,11 +19,12 @@ pub(super) struct OutgoingQuery {
 pub(crate) struct QueryClient {
     channel: local_unbounded::Sender<OutgoingQuery>,
     query_slots: Semaphore,
+    stats: Arc<Stats>,
 }
 
 impl QueryClient {
     pub(crate) fn new(
-        OutboundQueries(channel): OutboundQueries,
+        OutboundQueries(channel, stats): OutboundQueries,
         max_concurrent_queries: Option<usize>,
     ) -> Self {
         let query_slots = Semaphore::const_new(max_concurrent_queries.unwrap_or(0));
@@ -31,6 +34,7 @@ impl QueryClient {
         Self {
             channel,
             query_slots,
+            stats,
         }
     }
 
@@ -67,7 +71,11 @@ impl QueryClient {
         query: AnnouncePeerArgs,
     ) -> Result<AnnouncePeerResponse, Error> {
         let _sw = trace_stopwatch!("AnnouncePeer query to {destination}");
-        self.do_query(destination, query).await
+        let result = self.do_query(destination, query).await;
+        if result.is_ok() {
+            self.stats.announced.fetch_add(1, Ordering::Relaxed);
+        }
+        result
     }
 
     async fn do_query<Q, R>(&self, dst_addr: SocketAddr, args: Q) -> Result<R, Error>
@@ -76,6 +84,7 @@ impl QueryClient {
         R: TryFrom<ResponseMsg, Error = Error> + Debug,
     {
         let _slot = self.query_slots.acquire().await;
+        let _outstanding = self.stats.count_query();
         let (tx, rx) = local_oneshot::channel();
         log::trace!("[{dst_addr}] <= {args:?}");
         self.channel.send(OutgoingQuery {

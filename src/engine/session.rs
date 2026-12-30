@@ -7,9 +7,10 @@ use super::lpd::Lpd;
 use super::metainfo::Spec;
 use super::proxy::Proxy;
 use super::public_ip::{self, PublicIps, is_public};
-use super::stream::Stream;
-use super::swarm::{Swarm, identify};
-use super::torrent::{CacheSettings, DataEvent, Torrent};
+use super::status::{self, quote};
+use super::stream::{Route, Stream};
+use super::swarm::{LOCAL, Swarm, identify};
+use super::torrent::{CacheSettings, Counts, DataEvent, Torrent};
 use crate::cli::{Args, ProxyMode};
 use crate::config::{BtSets, InfoHash, Store};
 use crate::net;
@@ -162,10 +163,12 @@ pub struct Shared {
     pub upload_limiter: Limiter,
     pub tracker_client: Option<reqwest::Client>,
     /// One for each version of IP
-    pub dht: Vec<dht::CommandSink>,
+    pub dht: Vec<DhtNode>,
     known_ips: public_ip::Receiver,
     pub half_open: Cell<usize>,
     pub banned: RefCell<HashSet<IpAddr>>,
+    /// Traffic of torrents that are closed
+    past: Cell<Counts>,
     utp_v4: Option<utp::EndpointHandle>,
     utp_v6: Option<utp::EndpointHandle>,
 }
@@ -189,6 +192,22 @@ impl Shared {
     pub fn utp_for(&self, addr: SocketAddr) -> Option<&utp::EndpointHandle> {
         if addr.is_ipv4() { self.utp_v4.as_ref() } else { self.utp_v6.as_ref() }
     }
+
+    /// All connections over uTP share one socket for each version of IP.
+    pub fn utp_route(&self, addr: SocketAddr) -> Route {
+        let any: IpAddr = if addr.is_ipv4() { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
+        Route { local: Some(SocketAddr::new(self.config.listen_ip.unwrap_or(any), self.port.get())), is_utp: true }
+    }
+
+    /// Keeps the traffic of a torrent that is closed.
+    pub fn add_past(&self, counts: &Counts) {
+        self.past.update(|past| add(past, counts));
+    }
+}
+
+fn add(mut sum: Counts, counts: &Counts) -> Counts {
+    sum.iter_mut().zip(counts).for_each(|(sum, count)| *sum += count);
+    sum
 }
 
 enum Command {
@@ -390,10 +409,11 @@ async fn run(
         download_limiter: Limiter::new(config.download_limit),
         upload_limiter: Limiter::new(config.upload_limit),
         tracker_client: tracker_client(&config),
-        dht: dht_nodes.as_ref().map(|nodes| nodes.commands.clone()).unwrap_or_default(),
+        dht: dht_nodes.as_ref().map(|nodes| nodes.nodes.clone()).unwrap_or_default(),
         known_ips,
         half_open: Cell::new(0),
         banned: RefCell::default(),
+        past: Cell::default(),
         utp_v4,
         utp_v6,
         config,
@@ -407,8 +427,8 @@ async fn run(
         let (shared, swarms, unidentified) = (Rc::clone(&shared), Rc::clone(&swarms), Rc::clone(&unidentified));
         tasks.spawn_local(async move {
             while let Some((addr, data)) = listener.next().await {
-                let endpoint = endpoint.clone();
-                let connect = async move { Ok(Stream::new(endpoint.add_inbound_connection(addr, data).await?)) };
+                let (endpoint, route) = (endpoint.clone(), shared.utp_route(addr));
+                let connect = async move { Ok(Stream::new(endpoint.add_inbound_connection(addr, data).await?).over(route)) };
                 accept(connect, addr, &shared, &swarms, &unidentified);
             }
         });
@@ -516,8 +536,7 @@ async fn accept_tcp(listener: TcpListener, shared: Rc<Shared>, swarms: Swarms, u
     loop {
         match listener.accept().await {
             Ok((stream, addr)) => {
-                let _ = stream.set_nodelay(true);
-                accept(async { Ok(Stream::new(stream)) }, addr, &shared, &swarms, &unidentified);
+                accept(async { Ok(Stream::tcp(stream)) }, addr, &shared, &swarms, &unidentified);
             }
             Err(err) => {
                 tracing::debug!("Cannot accept a peer: {err}");
@@ -565,7 +584,7 @@ async fn receive_lpd(lpd: Rc<Lpd>, swarms: Swarms) {
                 for hash in hashes {
                     let swarm = swarms.borrow().get(&hash).and_then(Weak::upgrade);
                     if let Some(swarm) = swarm.filter(|swarm| !swarm.torrent.info().is_some_and(|info| info.private)) {
-                        swarm.add_peers([addr]);
+                        swarm.add_peers(LOCAL, [addr]);
                     }
                 }
             }
@@ -585,9 +604,16 @@ async fn announce_lpd(lpd: Vec<Rc<Lpd>>, torrent: Arc<Torrent>, port: u16) {
 
 // ---- DHT ----
 
+#[derive(Clone)]
+pub struct DhtNode {
+    pub address: SocketAddr,
+    pub commands: dht::CommandSink,
+    pub stats: Arc<dht::Stats>,
+}
+
 /// DHT nodes on a thread of their own, one for each version of IP.
 struct DhtNodes {
-    commands: Vec<dht::CommandSink>,
+    nodes: Vec<DhtNode>,
     ipv4_port: Option<u16>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -619,13 +645,18 @@ fn start_dht(config: &Config, known_ips: public_ip::Receiver) -> io::Result<DhtN
     let ipv4_port = addresses.iter().find(|address| address.is_ipv4()).map(SocketAddr::port);
     // Saving fails quietly in a directory that does not exist, which is what read-only mode needs
     let dir = config.dir.clone().unwrap_or_else(|| PathBuf::from("/nonexistent/torrserver"));
-    let (commands, sources): (Vec<_>, Vec<_>) = sockets.iter().map(|_| dht::setup_commands()).unzip();
+    let (mut nodes, mut parts) = (Vec::new(), Vec::new());
+    for socket in sockets {
+        let ((commands, source), stats) = (dht::setup_commands(), Arc::<dht::Stats>::default());
+        nodes.push(DhtNode { address: socket.local_addr()?, commands, stats: Arc::clone(&stats) });
+        parts.push((socket, source, stats));
+    }
     let (stop, stopped) = oneshot::channel::<()>();
     let run = move || {
         let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
         LocalSet::new().block_on(&runtime, async move {
             tokio::select! {
-                result = run_dht(sockets, sources, dir, known_ips) => {
+                result = run_dht(parts, dir, known_ips) => {
                     result.unwrap_or_else(|err| tracing::error!("DHT is off: {err}"));
                 }
                 _ = stopped => {}
@@ -635,12 +666,11 @@ fn start_dht(config: &Config, known_ips: public_ip::Receiver) -> io::Result<DhtN
         runtime.shutdown_background();
     };
     let thread = std::thread::Builder::new().name("dht".to_owned()).spawn(run)?;
-    Ok(DhtNodes { commands, ipv4_port, stop: Some(stop), thread: Some(thread) })
+    Ok(DhtNodes { nodes, ipv4_port, stop: Some(stop), thread: Some(thread) })
 }
 
 async fn run_dht(
-    sockets: Vec<std::net::UdpSocket>,
-    sources: Vec<dht::CommandSource>,
+    parts: Vec<(std::net::UdpSocket, dht::CommandSource, Arc<dht::Stats>)>,
     dir: PathBuf,
     mut known_ips: public_ip::Receiver,
 ) -> io::Result<()> {
@@ -649,14 +679,14 @@ async fn run_dht(
     let ips = ips.ok().and_then(|ips| *ips.ok()?).unwrap_or_default();
     let mut tasks = JoinSet::new();
     let mut nodes: Vec<(dht::Processor, _, _)> = Vec::new();
-    for (socket, source) in sockets.into_iter().zip(sources) {
+    for (socket, source, stats) in parts {
         let own_ip = match socket.local_addr()?.is_ipv6() {
             false => ips.v4.unwrap_or(Ipv4Addr::UNSPECIFIED).into(),
             true => ips.v6.unwrap_or(Ipv6Addr::UNSPECIFIED).into(),
         };
         let (outgoing, incoming, io) = dht::setup_udp(tokio::net::UdpSocket::from_std(socket)?);
         let (outbound, inbound, router) = dht::setup_queries(outgoing, incoming, None);
-        let node = dht::Processor::new(dir.clone(), outbound, Some(100), own_ip);
+        let node = dht::Processor::new(dir.clone(), outbound.counted_in(stats), Some(100), own_ip);
         nodes.iter().for_each(|(other, ..)| node.introduce(other));
         nodes.push((node, inbound, source));
         tasks.spawn_local(io.run());
@@ -670,21 +700,18 @@ async fn run_dht(
 }
 
 fn status(shared: &Shared, swarms: &Swarms) -> String {
+    let sign = if shared.key < 0 { "-" } else { "" };
     let mut text = format!(
-        "Listen port: {}\nPeer ID: {:?}\nAnnounce key: {:x}\nBanned IPs: {}\nDHT: {}\n",
+        "Listen port: {}\nPeer ID: {}\nAnnounce key: {sign}{:x}\nBanned IPs: {}\n",
         shared.port.get(),
-        String::from_utf8_lossy(&shared.peer_id),
-        shared.key,
+        quote(&shared.peer_id),
+        shared.key.unsigned_abs(),
         shared.banned.borrow().len(),
-        match shared.dht.len() {
-            0 => "off".to_owned(),
-            nodes => format!("on, {nodes} {}", if nodes == 1 { "node" } else { "nodes" }),
-        },
     );
-    let ips = shared.public_ips();
-    let ips = [ips.v4.map(IpAddr::from), ips.v6.map(IpAddr::from)];
-    ips.into_iter().flatten().for_each(|ip| text += &format!("Public IP: {ip}\n"));
-    let swarms: Vec<_> = swarms.borrow().values().filter_map(Weak::upgrade).collect();
+    shared.dht.iter().for_each(|node| status::dht_node(&mut text, node));
+    let swarms: Vec<_> = swarms.borrow().values().filter_map(Weak::upgrade).filter(|swarm| !swarm.is_over()).collect();
+    let totals = swarms.iter().fold(shared.past.get(), |sum, swarm| add(sum, &swarm.torrent.stats.counts()));
+    status::totals(&mut text, &totals);
     text += &format!("# Torrents: {}\n\n", swarms.len());
     swarms.iter().for_each(|swarm| swarm.write_status(&mut text));
     text

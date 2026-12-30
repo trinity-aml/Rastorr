@@ -9,6 +9,7 @@ use super::session::{Config, Engine};
 use super::torrent::{Torrent, tests::settings};
 use crate::cli::{Args, ProxyMode};
 use crate::config::{BtSets, InfoHash, Store, StoreOptions};
+use regex::Regex;
 use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
@@ -157,7 +158,7 @@ async fn download(change: fn(&mut Config)) -> String {
     let peers = *stats.peers.lock().unwrap();
     assert_eq!((peers.active, peers.seeders), (1, 1));
     let status = engine.status().await;
-    assert!(status.contains(&hash.to_string()) && status.contains("qBittorrent/4.3.9"), "{status}");
+    assert!(status.contains(&hash.to_string()) && status.contains(" 1. \"-qB4390-"), "{status}");
     drop(reader);
     torrent.close();
     tokio::task::spawn_blocking(move || (engine.shutdown(), seeder.shutdown())).await.unwrap();
@@ -165,14 +166,13 @@ async fn download(change: fn(&mut Config)) -> String {
 }
 
 fn flags(status: &str) -> &str {
-    let line = status.lines().find(|line| line.contains("qBittorrent/")).unwrap();
-    line.split_once("4.3.9\" ").unwrap().1.split(' ').next().unwrap()
+    status.split_once("flags: ").unwrap().1.split(',').next().unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn downloads_over_tcp() {
     let status = download(|_| {}).await;
-    assert!(flags(&status).contains(['E', '>']), "{status}");
+    assert_eq!(flags(&status), "ic-ETr-", "{status}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -184,7 +184,70 @@ async fn downloads_with_forced_encryption() {
 #[tokio::test(flavor = "multi_thread")]
 async fn downloads_over_utp() {
     let status = download(|config| (config.tcp, config.utp) = (false, true)).await;
-    assert!(flags(&status).contains('E'), "{status}");
+    assert_eq!(flags(&status), "ic-ETrU-", "{status}");
+}
+
+/// The text of `/stat` with signs instead of everything that changes
+fn shape(status: &str) -> String {
+    let rules = [
+        // tests must not ask the DHT
+        (r"udp DHT server at [^}]*\}\n", ""),
+        (r#""[^"]*""#, "TEXT"),
+        (r"(?m)^(Piece States|Reader Pieces):.+$", "$1: LIST"),
+        (r"flags: \S+,", "flags: LETTERS,"),
+        (r"next pieces: \[[0-9 ]*\]", "next pieces: [LIST]"),
+        (r"Announce key: \S+", "Announce key: KEY"),
+        (r"\b[0-9a-f]{40}\b", "HASH"),
+        (r"\b[0-9a-f]{16}\b", "BITS"),
+        (r"\b(\d+[hm])*[\d.]+[mµ]?s\b", "TIME"),
+        (r"\b\d+(\.\d+)?\b", "0"),
+        (r"\(0 [kMG]?B\)", "(SIZE)"),
+        // columns
+        (r"(\S) {2,}", "$1  "),
+    ];
+    rules.iter().fold(status.to_owned(), |text, (find, replace)| Regex::new(find).unwrap().replace_all(&text, *replace).into_owned())
+}
+
+/// People have scripts that read this page.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_status_looks_as_in_go() {
+    let (dir, data, tracker) = (tempfile::tempdir().unwrap(), data(), Tracker::start().await);
+    let hash = torrent_info(&data).hash;
+    let (seeder, _seed) = tracker.seeder(dir.path(), &data, hash, |_| {}).await;
+    let engine = Engine::start(config(settings(8 * PIECE as u64, None))).unwrap();
+    let ready = engine.add(tracker.spec(hash, Some(torrent_info(&data))), Handle::current());
+    let nobody = Tracker::start().await;
+    let waiting = engine.add(Spec { name: "waiting".to_owned(), ..nobody.spec(InfoHash([0; 20]), None) }, Handle::current());
+    let mut reader = ready.reader(&ready.info().unwrap().files[1], ReaderKind::Stream { responsive: true }).unwrap();
+    timeout(Duration::from_secs(20), reader.read_exact(&mut vec![0; 2 * PIECE])).await.expect("the download hangs").unwrap();
+    let go = include_str!("../../tests/compat/stat.txt").replace("ready.mkv", "Show");
+    // the trackers may not have answered yet
+    let mut status = String::new();
+    let is_same = async {
+        while shape(&status) != shape(&go) {
+            sleep(Duration::from_millis(50)).await;
+            status = engine.status().await;
+        }
+    };
+    if timeout(Duration::from_secs(10), is_same).await.is_err() {
+        assert_eq!(shape(&status), shape(&go), "{status}");
+    }
+    let total = ready.stats.counts();
+    assert!(total[4] >= 2 * PIECE as u64 && status.contains("Num Pieces: 41 (") && status.contains(" 1. \"-qB4390-"), "{status}");
+
+    // the traffic of closed torrents still counts
+    drop(reader);
+    ready.close();
+    waiting.close();
+    let is_gone = async {
+        while !status.contains("# Torrents: 0\n") {
+            sleep(Duration::from_millis(10)).await;
+            status = engine.status().await;
+        }
+    };
+    timeout(Duration::from_secs(10), is_gone).await.expect("closed torrents are still listed");
+    assert!(status.contains(&format!(" ChunksReadUseful: (torrent.Count) {},\n", ready.stats.counts()[7])), "{status}");
+    tokio::task::spawn_blocking(move || (engine.shutdown(), seeder.shutdown())).await.unwrap();
 }
 
 /// Over uTP a peer connects from the port it listens on, so we may hear of its address again.

@@ -1,0 +1,101 @@
+Listen port: 21100
+Peer ID: "-qB4390-YM4EAURQ6BUV"
+Announce key: 36425556
+Banned IPs: 0
+udp DHT server at 0.0.0.0:21100:
+ ID: 421b99c77e27e8975806a64ecd62deb96b1986ae
+(dht.ServerStats) {
+ GoodNodes: (int) 0,
+ Nodes: (int) 0,
+ OutstandingTransactions: (int) 0,
+ SuccessfulOutboundAnnouncePeerQueries: (int64) 0,
+ BadNodes: (uint) 0,
+ OutboundQueriesAttempted: (int64) 0
+}
+(torrent.ConnStats) {
+ BytesWritten: (torrent.Count) 7702,
+ BytesWrittenData: (torrent.Count) 0,
+ BytesRead: (torrent.Count) 3148821,
+ BytesReadData: (torrent.Count) 3145728,
+ BytesReadUsefulData: (torrent.Count) 3145728,
+ ChunksWritten: (torrent.Count) 0,
+ ChunksRead: (torrent.Count) 192,
+ ChunksReadUseful: (torrent.Count) 192,
+ ChunksReadWasted: (torrent.Count) 0,
+ MetadataChunksRead: (torrent.Count) 0,
+ PiecesDirtiedGood: (torrent.Count) 2,
+ PiecesDirtiedBad: (torrent.Count) 0
+}
+# Torrents: 2
+
+waiting
+<missing metainfo>
+Infohash: abababababababababababababababababababab
+Metadata length: 0
+Metadata have: 
+Piece length: ?
+Reader Pieces:
+Enabled trackers:
+    URL                                Next announce  Last announce
+    "http://127.0.0.1:23000/announce"  1s             0 peers
+DHT Announces: 1
+(torrent.TorrentStats) {
+ ConnStats: (torrent.ConnStats) {
+  BytesWritten: (torrent.Count) 0,
+  BytesWrittenData: (torrent.Count) 0,
+  BytesRead: (torrent.Count) 0,
+  BytesReadData: (torrent.Count) 0,
+  BytesReadUsefulData: (torrent.Count) 0,
+  ChunksWritten: (torrent.Count) 0,
+  ChunksRead: (torrent.Count) 0,
+  ChunksReadUseful: (torrent.Count) 0,
+  ChunksReadWasted: (torrent.Count) 0,
+  MetadataChunksRead: (torrent.Count) 0,
+  PiecesDirtiedGood: (torrent.Count) 0,
+  PiecesDirtiedBad: (torrent.Count) 0
+ },
+ TotalPeers: (int) 0,
+ PendingPeers: (int) 0,
+ ActivePeers: (int) 0,
+ ConnectedSeeders: (int) 0,
+ HalfOpenPeers: (int) 0
+}
+
+ready.mkv
+10.000000% of 20971520 bytes (21 MB)
+Infohash: d5c3fd5190d04365ce1c3bd56d729a4a41c9d6a3
+Metadata length: 473
+Piece length: 1048576
+Num Pieces: 20 (2 completed)
+Piece States: 2C 1H 5R 12
+Reader Pieces: 2:8
+Enabled trackers:
+    URL                                Next announce  Last announce
+    "http://127.0.0.1:23000/announce"  1s             1 peers
+DHT Announces: 1
+(torrent.TorrentStats) {
+ ConnStats: (torrent.ConnStats) {
+  BytesWritten: (torrent.Count) 7702,
+  BytesWrittenData: (torrent.Count) 0,
+  BytesRead: (torrent.Count) 3148821,
+  BytesReadData: (torrent.Count) 3145728,
+  BytesReadUsefulData: (torrent.Count) 3145728,
+  ChunksWritten: (torrent.Count) 0,
+  ChunksRead: (torrent.Count) 192,
+  ChunksReadUseful: (torrent.Count) 192,
+  ChunksReadWasted: (torrent.Count) 0,
+  MetadataChunksRead: (torrent.Count) 0,
+  PiecesDirtiedGood: (torrent.Count) 2,
+  PiecesDirtiedBad: (torrent.Count) 0
+ },
+ TotalPeers: (int) 1,
+ PendingPeers: (int) 0,
+ ActivePeers: (int) 1,
+ ConnectedSeeders: (int) 1,
+ HalfOpenPeers: (int) 0
+}
+ 1. "-qB4390-Y4M4PFFGWMHH"                                  0000000000100000 127.0.0.1:54000-127.0.0.1:23300
+    last msg: 0.00s ago, connected: 0.51s ago, last helpful: 0.00s ago, itime: 507.330424ms, etime: 507.232214ms
+    20/20 completed, 1 pieces touched, good chunks: 192/192-0 reqq: (106,203,189]-0, flags: i-ETr-, dr: 6055.1 KiB/s
+    next pieces: [3 4 5 6 7]
+

@@ -7,7 +7,7 @@
 use super::metainfo::{Info, TorrentFile};
 use bytes::Bytes;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::net::IpAddr;
 use std::ops::Range;
 use std::sync::Arc;
@@ -257,6 +257,23 @@ pub struct ReaderState {
     pub start: u32,
     pub end: u32,
     pub reader: u32,
+}
+
+/// What the status page tells about the pieces.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Overview {
+    pub count: u32,
+    pub complete: usize,
+    /// Bytes that are here, without those of pieces that are being checked
+    pub loaded: u64,
+    /// How many pieces in a row are in which state, in the letters of the Go server
+    pub runs: Vec<(u32, String)>,
+    /// For each reader the piece it is at, and the first one it does not need yet
+    pub readers: Vec<(u32, u32)>,
+    /// What is to be downloaded, most urgent first
+    pub wanted: Vec<u32>,
+    /// How many unfinished pieces have something from a peer
+    pub touched: BTreeMap<PeerKey, usize>,
 }
 
 pub struct Cache {
@@ -1001,6 +1018,55 @@ impl Cache {
         self.streams().map(of_reader).max().unwrap_or(0)
     }
 
+    /// `C`: complete, `H`: being checked, `P`: parts of it are here. A letter before that is the
+    /// priority.
+    fn letters(&self, id: u32) -> String {
+        let priority = ["", ".", "H", "R", "N", "!"][usize::from(self.priority(id))];
+        match self.pieces.get(&id).map(|piece| &piece.content) {
+            Some(Content::Checking { .. }) => "H".to_owned(),
+            Some(Content::Partial(partial)) if partial.received > 0 => format!("{priority}P"),
+            None | Some(Content::Partial(_)) => priority.to_owned(),
+            Some(_) => "C".to_owned(),
+        }
+    }
+
+    pub fn overview(&self) -> Overview {
+        let mut overview = Overview { count: self.info.piece_count(), complete: self.complete_pieces().count(), ..Overview::default() };
+        for id in 0..overview.count {
+            let state = self.letters(id);
+            match overview.runs.last_mut() {
+                Some((length, last)) if *last == state => *length += 1,
+                _ => overview.runs.push((1, state)),
+            }
+        }
+        for (id, piece) in &self.pieces {
+            let sources = match &piece.content {
+                Content::Partial(partial) => &partial.sources[..],
+                Content::Checking { sources, .. } => sources,
+                _ => &[],
+            };
+            // 0 is nobody
+            for peer in sources.iter().filter(|peer| **peer != 0).collect::<BTreeSet<_>>() {
+                *overview.touched.entry(*peer).or_default() += 1;
+            }
+            overview.loaded += if matches!(piece.content, Content::Checking { .. }) { 0 } else { self.size(*id, piece) };
+        }
+        let readers = self.readers.values().filter(|reader| !reader.is_new && reader.closed.is_none() && reader.pos < reader.file.end);
+        overview.readers = readers
+            .map(|reader| {
+                let end = if reader.active { self.window(reader).end } else { 0 };
+                (self.piece_at(reader.pos), self.piece_at(end.max(reader.pos + 1) - 1) + 1)
+            })
+            .collect();
+        for want in &self.wanted {
+            let is_open = matches!(self.pieces.get(&want.piece), None | Some(Piece { content: Content::Partial(_), .. }));
+            if is_open && !overview.wanted.contains(&want.piece) {
+                overview.wanted.push(want.piece);
+            }
+        }
+        overview
+    }
+
     pub fn reader_states(&self) -> Vec<ReaderState> {
         let streams = self.readers.values().filter(|reader| reader.is_stream() && !reader.is_new && reader.closed.is_none());
         let state = |reader: &Reader| {
@@ -1199,6 +1265,29 @@ mod tests {
         let checked = test.cache.checked(0, true);
         assert_eq!((checked.wake_readers, checked.sources), (true, vec![1; 4]));
         assert_eq!(test.read_all(slow, 100), PIECE as usize - 100);
+    }
+
+    #[test]
+    fn the_overview_tells_the_state_of_the_pieces() {
+        let mut test = Test::new(&[40], 8, false);
+        let runs = |test: &Test| test.cache.overview().runs.iter().map(|(count, state)| format!("{count}{state}")).collect::<Vec<_>>().join(" ");
+        assert_eq!(runs(&test), "10");
+        let reader = test.reader(0, true, 0);
+        assert_eq!(test.cache.read(reader, 1, test.now), Read::Wait);
+        assert_eq!(test.pick(4).len(), 4);
+        assert_eq!(runs(&test), "1! 1N 5R 3");
+        test.receive(0, 0);
+        let overview = test.cache.overview();
+        assert_eq!((overview.count, overview.complete, overview.loaded), (10, 0, BLOCK.into()));
+        assert_eq!((&overview.readers[..], &overview.wanted[..]), (&[(0, 6)][..], &[0, 1, 2, 3, 4, 5][..]));
+        assert_eq!((runs(&test), overview.touched), ("1!P 1N 5R 3".to_owned(), BTreeMap::from([(1, 1)])));
+        (1..4).for_each(|block| drop(test.receive(0, block)));
+        let overview = test.cache.overview();
+        assert_eq!((runs(&test), overview.loaded, overview.touched.len(), overview.wanted[0]), ("1H 1N 5R 3".to_owned(), 0, 1, 1));
+        test.cache.checked(0, true);
+        let overview = test.cache.overview();
+        assert_eq!((runs(&test), overview.complete, overview.loaded), ("1C 1N 5R 3".to_owned(), 1, PIECE.into()));
+        assert!(overview.touched.is_empty());
     }
 
     #[test]

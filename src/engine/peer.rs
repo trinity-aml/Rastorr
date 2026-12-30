@@ -1,7 +1,9 @@
 //! One connection to a peer: what is asked of it, and what it is given.
 
-use super::cache::{BLOCK, BlockId, PeerKey};
-use super::swarm::Swarm;
+use super::cache::{BLOCK, BlockId, Overview, PeerKey};
+use super::status::{Span, age, duration, quote};
+use super::stream::Route;
+use super::swarm::{EXCHANGE, Source, Swarm};
 use bitvec::order::Msb0;
 use bitvec::vec::BitVec;
 use mtorrent_base::pwp::{
@@ -38,6 +40,8 @@ const MAX_FIRST_REQUESTS: f64 = 64.0;
 /// Most clients drop requests beyond this if they do not say otherwise
 const DEFAULT_REQUEST_LIMIT: usize = 250;
 const MAX_REQUESTS: usize = 500;
+/// More is requested when less than this part of the requests is open
+const REFILL: f64 = 0.75;
 /// A peer that sent nothing for this long loses its requests to others
 const SNUBBED: Duration = Duration::from_secs(10);
 /// A single request is given up after this time even if others are answered
@@ -56,15 +60,26 @@ pub struct Peer {
     pub id: [u8; 20],
     pub is_outgoing: bool,
     pub is_encrypted: bool,
-    pub client: RefCell<String>,
+    /// How we know its address
+    source: Source,
+    route: Route,
+    /// What it says it can do
+    extensions: [u8; 8],
     pub connected: Instant,
+    /// When it last sent anything
+    heard: Cell<Option<Instant>>,
     /// When it last sent something of use
     pub useful: Cell<Option<Instant>>,
+    /// When it last got a block
+    served: Cell<Option<Instant>>,
     has: RefCell<BitVec<u8, Msb0>>,
     /// It does not let us download
     choked: Cell<bool>,
     /// We told it that we want something
     interested: Cell<bool>,
+    /// How long that was so, and how long it let us download then
+    interest: RefCell<Span>,
+    expectation: RefCell<Span>,
     peer_interested: Cell<bool>,
     /// We do not let it download
     choking: Cell<bool>,
@@ -95,6 +110,8 @@ pub struct Peer {
     request_limit: Cell<usize>,
     pub downloaded: Cell<u64>,
     pub uploaded: Cell<u64>,
+    /// Blocks: all it sent, those that were needed, and those it got
+    blocks: Cell<(u64, u64, u64)>,
     /// Requests of the peer
     requests: RefCell<VecDeque<BlockInfo>>,
     /// There may be something to request, or to send
@@ -105,7 +122,7 @@ pub struct Peer {
 }
 
 impl Peer {
-    pub fn new(key: PeerKey, addr: SocketAddr, is_outgoing: bool, channels: &Channels) -> Rc<Self> {
+    pub fn new(key: PeerKey, addr: SocketAddr, (source, is_outgoing): (Source, bool), route: Route, channels: &Channels) -> Rc<Self> {
         let channel = &channels.0.0;
         Rc::new(Self {
             key,
@@ -113,12 +130,18 @@ impl Peer {
             id: channel.remote_info().peer_id,
             is_outgoing,
             is_encrypted: channel.is_encrypted(),
-            client: RefCell::default(),
+            source,
+            route,
+            extensions: channel.remote_info().reserved.data,
             connected: Instant::now(),
+            heard: Cell::new(None),
             useful: Cell::new(None),
+            served: Cell::new(None),
             has: RefCell::default(),
             choked: Cell::new(true),
             interested: Cell::new(false),
+            interest: RefCell::default(),
+            expectation: RefCell::default(),
             peer_interested: Cell::new(false),
             choking: Cell::new(true),
             asked: RefCell::default(),
@@ -137,6 +160,7 @@ impl Peer {
             request_limit: Cell::new(DEFAULT_REQUEST_LIMIT),
             downloaded: Cell::new(0),
             uploaded: Cell::new(0),
+            blocks: Cell::default(),
             requests: RefCell::default(),
             download_work: Notify::new(),
             upload_work: Notify::new(),
@@ -152,17 +176,64 @@ impl Peer {
         self.has.borrow().get(..piece_count as usize).is_some_and(|has| has.all())
     }
 
-    /// Letters in the style of other clients, for the status page.
-    pub fn flags(&self) -> String {
-        let flags = [
-            ('i', self.interested.get()),
-            ('c', self.choked.get()),
-            ('I', self.peer_interested.get()),
-            ('C', self.choking.get()),
-            ('E', self.is_encrypted),
-            ('>', self.is_outgoing),
-        ];
-        flags.iter().filter(|(_, is_set)| *is_set).map(|(flag, _)| flag).collect()
+    fn keep_spans(&self) {
+        let is_interested = self.interested.get();
+        self.interest.borrow_mut().set(is_interested);
+        self.expectation.borrow_mut().set(is_interested && !self.choked.get());
+    }
+
+    // ---- for the status page ----
+
+    fn last_help(&self, swarm: &Swarm) -> Option<Instant> {
+        self.useful.get().max(self.served.get().filter(|_| swarm.shared.config.seeds()))
+    }
+
+    pub fn usefulness(&self, swarm: &Swarm) -> impl Ord + use<> {
+        (self.interested.get(), self.last_help(swarm), self.connected)
+    }
+
+    /// Three lines without the number before them. The letters are, for our side and then for the
+    /// other one, `i`: is interested, `c`: does not send. Between them are `E`: encrypted, how the
+    /// peer was found, and `U`: over uTP.
+    pub fn describe(&self, swarm: &Swarm, overview: &Overview) -> String {
+        let letters = |flags: &[(char, bool)]| flags.iter().filter(|(_, is_set)| *is_set).map(|(letter, _)| letter).collect::<String>();
+        let flags = format!(
+            "{}-{}{}{}-{}",
+            letters(&[('i', self.interested.get()), ('c', self.choking.get())]),
+            letters(&[('E', self.is_encrypted)]),
+            self.source,
+            letters(&[('U', self.route.is_utp)]),
+            letters(&[('i', self.peer_interested.get()), ('c', self.choked.get())]),
+        );
+        let has = self.has.borrow();
+        let count = if overview.count > 0 { overview.count as usize } else { has.len() };
+        // the last byte may have more bits than there are pieces
+        let complete = has.iter_ones().take_while(|piece| *piece < count).count();
+        let next: Vec<_> = overview.wanted.iter().filter(|piece| self.has(**piece)).take(10).map(u32::to_string).collect();
+        let (blocks, useful, sent) = self.blocks.get();
+        let (interest, expectation) = (self.interest.borrow().total(), self.expectation.borrow().total());
+        let depth = self.depth.get();
+        format!(
+            "{:<55} {} {}-{}\n    last msg: {}, connected: {}, last helpful: {}, itime: {}, etime: {}\n    \
+             {complete}/{count} completed, {} pieces touched, good chunks: {useful}/{blocks}-{sent} \
+             reqq: ({},{},{}]-{}, flags: {flags}, dr: {:.1} KiB/s\n    next pieces: [{}]",
+            quote(&self.id),
+            hex::encode(self.extensions),
+            self.route.local.map(|local| local.to_string()).unwrap_or_default(),
+            self.addr,
+            age(self.heard.get()),
+            age(Some(self.connected)),
+            age(self.last_help(swarm)),
+            duration(interest),
+            duration(expectation),
+            overview.touched.get(&self.key).copied().unwrap_or_default(),
+            (depth * REFILL) as usize,
+            self.asked_count(),
+            depth as usize,
+            self.requests.borrow().len(),
+            self.downloaded.get() as f64 / interest.as_secs_f64() / 1024.0,
+            next.join(" "),
+        )
     }
 
     /// Takes requests back. Returns those that were still open.
@@ -262,9 +333,12 @@ impl Peer {
 
     async fn receive_blocks(&self, swarm: &Swarm, mut rx: DownloadRxChannel) -> Result<()> {
         loop {
-            match rx.receive_message().await? {
+            let message = rx.receive_message().await?;
+            self.heard.set(Some(Instant::now()));
+            match message {
                 UploaderMessage::Choke => {
                     self.choked.set(true);
+                    self.keep_spans();
                     self.release_all(swarm);
                     // it forgets all requests
                     self.cancels.borrow_mut().clear();
@@ -272,6 +346,7 @@ impl Peer {
                 }
                 UploaderMessage::Unchoke => {
                     self.choked.set(false);
+                    self.keep_spans();
                     self.download_work.notify_one();
                 }
                 UploaderMessage::Have { piece_index } => {
@@ -302,7 +377,7 @@ impl Peer {
             return;
         }
         let id = BlockId { piece, block: offset / BLOCK };
-        let is_deep = self.asked.borrow().len() as f64 >= self.depth.get() * 0.75;
+        let is_deep = self.asked.borrow().len() as f64 >= self.depth.get() * REFILL;
         let was_asked = self.asked.borrow_mut().remove(&id).is_some();
         if was_asked {
             // the requests before this one are done with
@@ -320,7 +395,9 @@ impl Peer {
             let latency = (at.elapsed().as_secs_f64() - transfer).max(0.005);
             self.latency.set(Some(self.latency.get().map_or(latency, |old| (old + latency) / 2.0)));
         }
-        if swarm.torrent.receive(self.key, id, data) {
+        let is_useful = swarm.torrent.receive(self.key, id, data);
+        self.blocks.update(|(all, useful, sent)| (all + 1, useful + u64::from(is_useful), sent));
+        if is_useful {
             self.downloaded.update(|bytes| bytes + data.len() as u64);
             self.useful.set(Some(Instant::now()));
         }
@@ -329,7 +406,7 @@ impl Peer {
             self.depth.update(|depth| depth + 1.0);
         }
         // ask in portions rather than for single blocks
-        if self.asked.borrow().len() as f64 <= self.depth.get() * 0.75 {
+        if self.asked.borrow().len() as f64 <= self.depth.get() * REFILL {
             self.download_work.notify_one();
         }
     }
@@ -341,6 +418,7 @@ impl Peer {
             work.borrow_and_update();
             let is_interested = swarm.torrent.is_interested(|piece| self.has(piece));
             if self.interested.replace(is_interested) != is_interested {
+                self.keep_spans();
                 let message = if is_interested { DownloaderMessage::Interested } else { DownloaderMessage::NotInterested };
                 tx.send_message(message).await?;
             }
@@ -425,7 +503,9 @@ impl Peer {
 
     async fn receive_requests(&self, swarm: &Swarm, mut rx: UploadRxChannel) -> Result<()> {
         loop {
-            match rx.receive_message().await? {
+            let message = rx.receive_message().await?;
+            self.heard.set(Some(Instant::now()));
+            match message {
                 DownloaderMessage::Interested => self.peer_interested.set(true),
                 DownloaderMessage::NotInterested => self.peer_interested.set(false),
                 DownloaderMessage::Request(block) => {
@@ -494,6 +574,8 @@ impl Peer {
         swarm.shared.upload_limiter.wait_for(length).await;
         tx.send_message(UploaderMessage::Block(block, data.to_vec())).await?;
         self.uploaded.update(|bytes| bytes + length);
+        self.blocks.update(|(all, useful, sent)| (all, useful, sent + 1));
+        self.served.set(Some(Instant::now()));
         swarm.torrent.stats.written_data.fetch_add(length, Ordering::Relaxed);
         swarm.torrent.stats.chunks_written.fetch_add(1, Ordering::Relaxed);
         Ok(())
@@ -535,7 +617,9 @@ impl Peer {
 
         let mut receive = async || -> Result<()> {
             loop {
-                match rx.receive_message().await? {
+                let message = rx.receive_message().await?;
+                self.heard.set(Some(Instant::now()));
+                match message {
                     ExtendedMessage::Handshake(handshake) => {
                         let id = |extension| handshake.extensions.get(&extension).copied().filter(|id| *id != 0);
                         theirs.set((id(Extension::Metadata), id(Extension::PeerExchange)));
@@ -544,9 +628,6 @@ impl Peer {
                         }
                         if let Some(limit) = handshake.request_limit.filter(|limit| *limit > 0) {
                             self.request_limit.set(limit.min(MAX_REQUESTS));
-                        }
-                        if let Some(client) = handshake.client_type {
-                            *self.client.borrow_mut() = client.chars().filter(|c| !c.is_control()).take(60).collect();
                         }
                         if let (false, Some(port)) = (self.is_outgoing, handshake.listen_port.filter(|port| *port != 0)) {
                             self.listens_at.set(Some(SocketAddr::new(self.addr.ip(), port)));
@@ -578,7 +659,7 @@ impl Peer {
                     ExtendedMessage::MetadataReject { .. } => metadata_size.set(0),
                     ExtendedMessage::PeerExchange(peers) => {
                         if has_pex() {
-                            swarm.add_peers(peers.added.into_iter().take(200));
+                            swarm.add_peers(EXCHANGE, peers.added.into_iter().take(200));
                         }
                     }
                 }

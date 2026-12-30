@@ -1,6 +1,6 @@
 //! A torrent that is being used: shared by the network thread, readers and the API.
 
-use super::cache::{BLOCK, BlockId, Cache, Job, Limits, Pace, PeerKey, PieceState, Read, ReaderKey, ReaderKind, ReaderState};
+use super::cache::{BLOCK, BlockId, Cache, Job, Limits, Overview, Pace, PeerKey, PieceState, Read, ReaderKey, ReaderKind, ReaderState};
 use super::disk::{self, PieceDir};
 use super::metainfo::{Info, Spec, TorrentFile};
 use crate::config::InfoHash;
@@ -35,8 +35,11 @@ pub struct CacheSettings {
     pub remove_on_drop: bool,
 }
 
+/// The counters of [`Stats`] in the order in which Go shows them
+pub type Counts = [u64; 12];
+
 /// Counters shown in the status of a torrent. "Chunks" are blocks.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Stats {
     pub read: AtomicU64,
     pub read_data: AtomicU64,
@@ -46,9 +49,32 @@ pub struct Stats {
     pub chunks_read: AtomicU64,
     pub chunks_useful: AtomicU64,
     pub chunks_written: AtomicU64,
+    /// Parts of the info
+    pub info_chunks: AtomicU64,
     pub pieces_good: AtomicU64,
     pub pieces_bad: AtomicU64,
     pub peers: Mutex<PeerCounts>,
+}
+
+impl Stats {
+    pub fn counts(&self) -> Counts {
+        let [read, useful] = [&self.chunks_read, &self.chunks_useful].map(|count| count.load(Ordering::Relaxed));
+        let count = |count: &AtomicU64| count.load(Ordering::Relaxed);
+        [
+            count(&self.written),
+            count(&self.written_data),
+            count(&self.read),
+            count(&self.read_data),
+            count(&self.read_useful),
+            count(&self.chunks_written),
+            read,
+            useful,
+            read.saturating_sub(useful),
+            count(&self.info_chunks),
+            count(&self.pieces_good),
+            count(&self.pieces_bad),
+        ]
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -445,6 +471,10 @@ impl Torrent {
     /// The state of the cache: capacity, pieces and readers.
     pub fn cache_state(self: &Arc<Self>) -> Option<(u64, BTreeMap<u32, PieceState>, Vec<ReaderState>)> {
         self.with_cache(|cache, _| Some((cache.capacity(), cache.piece_states(), cache.reader_states())))
+    }
+
+    pub fn overview(self: &Arc<Self>) -> Overview {
+        self.with_cache(|cache, _| cache.overview())
     }
 
     /// To be called every few seconds.

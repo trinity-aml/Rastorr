@@ -4,11 +4,13 @@ use super::torrent::Torrent;
 use mtorrent_utils::split_stream::SplitStream;
 use std::cell::RefCell;
 use std::io;
+use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::task::{Context, Poll, ready};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
+use tokio::net::TcpStream;
 
 pub trait Io: AsyncRead + AsyncWrite + Unpin {}
 impl<T: AsyncRead + AsyncWrite + Unpin> Io for T {}
@@ -20,11 +22,30 @@ pub struct Stream {
     prefix: RefCell<Vec<u8>>,
     /// Where the traffic is counted
     torrent: Option<Arc<Torrent>>,
+    pub route: Route,
+}
+
+/// How a peer is connected
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Route {
+    /// Our end of the connection
+    pub local: Option<SocketAddr>,
+    pub is_utp: bool,
 }
 
 impl Stream {
     pub fn new(io: impl Io + 'static) -> Self {
-        Self { io: RefCell::new(Box::new(io)), prefix: RefCell::default(), torrent: None }
+        Self { io: RefCell::new(Box::new(io)), prefix: RefCell::default(), torrent: None, route: Route::default() }
+    }
+
+    pub fn over(self, route: Route) -> Self {
+        Self { route, ..self }
+    }
+
+    pub fn tcp(stream: TcpStream) -> Self {
+        let _ = stream.set_nodelay(true);
+        let route = Route { local: stream.local_addr().ok(), is_utp: false };
+        Self::new(stream).over(route)
     }
 
     /// Reads bytes and leaves them in the stream.

@@ -14,6 +14,7 @@ mod proxy;
 mod public_ip;
 pub mod retrackers;
 pub mod session;
+mod status;
 mod stream;
 mod swarm;
 pub mod torrent;

@@ -95,8 +95,9 @@ pub async fn accept(mut stream: Stream, hashes: &[InfoHash], only_rc4: bool) -> 
 
     stream.read_exact(&mut early_data).await?;
     incoming.apply(&mut early_data);
+    let route = stream.route;
     let mut stream = match selected {
-        RC4 => Stream::new(Encrypted { io: stream, incoming, outgoing }),
+        RC4 => Stream::new(Encrypted { io: stream, incoming, outgoing }).over(route),
         _ => stream,
     };
     stream.unread(&early_data);

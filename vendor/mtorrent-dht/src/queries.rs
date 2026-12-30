@@ -1,6 +1,7 @@
 mod handler;
 mod incoming;
 mod outgoing;
+mod stats;
 
 #[cfg(test)]
 mod tests;
@@ -12,12 +13,14 @@ use handler::Handler;
 use local_async_utils::prelude::*;
 use mtorrent_utils::debug_stopwatch;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::select;
 use tokio::sync::mpsc;
 
 pub(super) use incoming::*;
 pub(super) use outgoing::*;
+pub use stats::Stats;
 
 /// Create the layer that facilitates inbound and outbound transactions (queries).
 pub fn setup_queries(
@@ -33,12 +36,24 @@ pub fn setup_queries(
         outgoing_queries_source,
         incoming_msgs_source,
     };
-    (OutboundQueries(outgoing_queries_sink), InboundQueries(incoming_queries_source), runner)
+    let outbound = OutboundQueries(outgoing_queries_sink, Arc::default());
+    (outbound, InboundQueries(incoming_queries_source), runner)
 }
 
 /// Sink for outbound queries to different nodes.
 #[derive(Clone)]
-pub struct OutboundQueries(local_unbounded::Sender<OutgoingQuery>);
+pub struct OutboundQueries(local_unbounded::Sender<OutgoingQuery>, Arc<Stats>);
+
+impl OutboundQueries {
+    /// Counts the queries in `stats`, where other threads can see them.
+    pub fn counted_in(self, stats: Arc<Stats>) -> Self {
+        Self(self.0, stats)
+    }
+
+    pub(super) fn stats(&self) -> &Arc<Stats> {
+        &self.1
+    }
+}
 
 /// Source of incoming queries from different nodes.
 pub struct InboundQueries(pub(super) local_unbounded::Receiver<IncomingQuery>);

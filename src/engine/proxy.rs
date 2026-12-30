@@ -1,6 +1,6 @@
 //! The proxy for torrent traffic: `--proxyurl` and `--proxymode`.
 
-use super::stream::Stream;
+use super::stream::{Route, Stream};
 use crate::cli::ProxyMode;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -75,10 +75,11 @@ impl Proxy {
         let host = host.trim_start_matches('[').trim_end_matches(']');
         let socket = TcpStream::connect((host, self.port())).await?;
         let _ = socket.set_nodelay(true);
+        let route = Route { local: socket.local_addr().ok(), is_utp: false };
         let decode = |text: &str| percent_decode_str(text).decode_utf8_lossy().into_owned();
         let user = decode(self.url.username());
         let password = decode(self.url.password().unwrap_or_default());
-        Ok(match self.kind {
+        let stream = match self.kind {
             Kind::Socks4 if user.is_empty() => Stream::new(Socks4Stream::connect_with_socket(socket, target).await.map_err(io::Error::other)?),
             Kind::Socks4 => {
                 Stream::new(Socks4Stream::connect_with_userid_and_socket(socket, target, &user).await.map_err(io::Error::other)?)
@@ -93,7 +94,8 @@ impl Proxy {
                 let connector = tokio_rustls::TlsConnector::from(Arc::new(crate::http_client::tls_config(true)));
                 tunnel(Stream::new(connector.connect(name, socket).await?), target, &user, &password).await?
             }
-        })
+        };
+        Ok(stream.over(route))
     }
 }
 
