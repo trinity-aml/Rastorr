@@ -267,10 +267,12 @@ pub struct CacheRequest {
     #[schema(example = "get")]
     action: String,
     hash: String,
+    /// Only look: neither start the torrent nor keep it running
+    peek: bool,
 }
 
 impl GoFields for CacheRequest {
-    const FIELDS: &'static [&'static str] = &["action", "hash"];
+    const FIELDS: &'static [&'static str] = &["action", "hash", "peek"];
 }
 
 #[derive(Serialize)]
@@ -278,7 +280,7 @@ struct Nothing {}
 
 /// Return cache stats
 ///
-/// Neither starts a torrent nor keeps it running.
+/// Keeps the torrent running, and starts it if it is only saved. With `peek` it does neither.
 #[utoipa::path(post, path = "/cache", tag = "API", security(("BasicAuth" = [])), request_body = CacheRequest,
     responses((status = 200, description = "Cache stats, empty if the torrent does not run or its info is not there yet", body = CacheState),
         (status = 400, description = "Unknown action or no hash", body = ErrorBody),
@@ -290,9 +292,11 @@ pub async fn cache(State(app): State<Arc<App>>, body: Bytes) -> Response {
         Ok(request) => request,
         Err(err) => return error(StatusCode::BAD_REQUEST, err),
     };
-    // Pages ask for this all the time. Looking must neither start a torrent nor keep it.
     let found = match parse_hash(&request.hash) {
-        Ok(hash) => app.library.find(hash).await,
+        // our page asks as long as it is open, which must not keep a torrent that nobody watches
+        Ok(hash) if request.peek => app.library.find(hash).await,
+        // players rely on this to keep a torrent while they are paused
+        Ok(hash) => app.library.get(hash).await,
         Err(_) => None,
     };
     match found {

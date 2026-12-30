@@ -204,10 +204,8 @@ fn streams_end_with_their_client_and_with_the_settings() {
             got.extend_from_slice(&buffer[..count]);
         }
     };
-    let readers = || {
-        let state = server.post("/cache", &format!(r#"{{"action":"get","hash":"{hash}"}}"#)).json();
-        state["Readers"].as_array().map_or(0, Vec::len)
-    };
+    let look = |peek: bool| server.post("/cache", &format!(r#"{{"action":"get","hash":"{hash}","peek":{peek}}}"#)).json();
+    let readers = || look(true)["Readers"].as_array().map_or(0, Vec::len);
 
     // clients that wait for data which does not come, and then leave
     let mut waiting: Vec<_> = (0..3).map(|i| open((29 - i) * PIECE)).collect();
@@ -229,6 +227,17 @@ fn streams_end_with_their_client_and_with_the_settings() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(listed(), Some(5), "looking at the cache does not start a torrent");
+
+    // other clients ask for the cache to start a torrent and to keep it while a player is paused
+    look(false);
+    wait_for("the torrent is started", || listed() != Some(5));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(4) {
+        look(false);
+        assert_ne!(listed(), Some(5), "after {:?}", start.elapsed());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    wait_for("it is closed when nobody asks any more", || listed() == Some(5));
 
     // playing a saved torrent starts it again; new settings end the stream
     let mut stream = open(29 * PIECE);

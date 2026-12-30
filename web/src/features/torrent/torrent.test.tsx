@@ -302,6 +302,10 @@ test('the tab of the cache does not start a torrent that nobody watches', async 
   })
   expect(actions(requests, '/torrents')).toEqual([])
   expect(requests.some(({ path }) => path.includes(FILM.hash))).toBe(false)
+  // without this the server keeps the torrent
+  requests
+    .filter(({ path }) => path === '/cache')
+    .forEach(({ body }) => expect(body).toEqual({ action: 'get', hash: FILM.hash, peek: true }))
 })
 
 test('the speed is called too low only when the film waits for the piece it has come to', async () => {
