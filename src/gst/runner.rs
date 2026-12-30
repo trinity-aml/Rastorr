@@ -20,9 +20,12 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
-/// How long a request waits for data
-const READ_LIMIT: Duration = Duration::from_secs(45);
-const STATE_LIMIT: Duration = Duration::from_secs(5);
+/// How long a request waits, for data and for the pipeline to get ready for them
+const REQUEST_LIMIT: Duration = Duration::from_secs(45);
+/// How long the pipeline that is there may take to jump. A new one may still manage it after that.
+const REUSE_LIMIT: Duration = Duration::from_secs(10);
+/// How long a jump waits to be told that it is done, before the state of the pipeline is asked
+const MESSAGE_LIMIT: Duration = Duration::from_secs(5);
 const PAUSE_LIMIT: Duration = Duration::from_secs(1);
 const POLL: Duration = Duration::from_millis(100);
 /// A film that ends earlier than this before its end is damaged, or could not be loaded.
@@ -31,6 +34,43 @@ const TAIL: u64 = 120 * 1_000_000_000;
 const MAX_DRIFT: u64 = 500_000_000;
 /// Differences of less than a millisecond are not worth a jump.
 const SAME_TIME: u64 = 1_000_000;
+
+/// Until when the work for a request may go on: as long as somebody waits for it, and not forever
+pub struct Patience {
+    cancel: CancellationToken,
+    end: Instant,
+}
+
+impl Patience {
+    pub fn new(cancel: CancellationToken) -> Self {
+        Self { cancel, end: Instant::now() + REQUEST_LIMIT }
+    }
+
+    /// The same for a part of the work, which may not take longer than this.
+    fn at_most(&self, limit: Duration) -> Self {
+        Self { cancel: self.cancel.clone(), end: self.end.min(Instant::now() + limit) }
+    }
+
+    fn is_over(&self) -> bool {
+        Instant::now() >= self.end
+    }
+
+    /// Repeats something that waits for a short time until it has a result. That may need data that
+    /// the torrent does not have yet.
+    fn wait<T>(&self, mut step: impl FnMut(Duration) -> Option<T>) -> Result<Option<T>, Error> {
+        loop {
+            if let Some(result) = step(POLL) {
+                return Ok(Some(result));
+            }
+            if self.cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            if self.is_over() {
+                return Ok(None);
+            }
+        }
+    }
+}
 
 /// What requests need without waiting for the pipeline
 #[derive(Default)]
@@ -167,7 +207,7 @@ impl Runner {
     // ----- requests
 
     /// Goes to another time of the film.
-    pub fn seek(&mut self, time: u64, cancel: &CancellationToken) -> Result<(), Error> {
+    pub fn seek(&mut self, time: u64, patience: &Patience) -> Result<(), Error> {
         self.prepare();
         self.ready = None;
         self.for_subtitles(|store| store.reset(time));
@@ -177,7 +217,7 @@ impl Runner {
             // it may still wait for data that does not come
             Some(pipeline) if !pipeline.pause() => None,
             Some(_) => {
-                let result = self.reuse(time, cancel);
+                let result = self.reuse(time, &patience.at_most(REUSE_LIMIT));
                 result.inspect_err(|err| tracing::debug!("[GStreamer] {}: a new pipeline is needed: {err}", self.film.id)).ok()
             }
             None => None,
@@ -188,7 +228,7 @@ impl Runner {
                 if self.pipeline.is_some() {
                     self.release();
                 }
-                self.start(time, cancel)
+                self.start(time, patience)
             }
         };
         match result {
@@ -212,10 +252,10 @@ impl Runner {
     }
 
     /// The first start
-    fn begin(&mut self, time: u64, audio: i64, cancel: &CancellationToken) -> Result<(), Error> {
+    fn begin(&mut self, time: u64, audio: i64, patience: &Patience) -> Result<(), Error> {
         self.audio = audio;
         self.is_playing = true;
-        match self.start(time, cancel) {
+        match self.start(time, patience) {
             Ok(actual) => {
                 self.set_start(actual);
                 Ok(())
@@ -228,19 +268,18 @@ impl Runner {
     }
 
     /// Waits for the start of the MP4 file, playing from a segment on.
-    pub fn ensure_init(&mut self, audio: i64, index: usize, cancel: &CancellationToken) -> Result<(), Error> {
+    pub fn ensure_init(&mut self, audio: i64, index: usize, patience: &Patience) -> Result<(), Error> {
         self.prepare();
         let time = self.film.start_of(index);
         if self.is_frozen {
-            self.seek(time, cancel)?;
+            self.seek(time, patience)?;
         } else if !self.is_playing {
-            self.begin(time, audio, cancel)?;
+            self.begin(time, audio, patience)?;
         } else if index > 0 && self.position.abs_diff(time) > SAME_TIME {
-            self.seek(time, cancel)?;
+            self.seek(time, patience)?;
         }
-        let deadline = Instant::now() + READ_LIMIT;
         while !self.output.has_init() {
-            let is_over = self.pull(deadline, cancel);
+            let is_over = self.pull(patience);
             if is_over != Ok(false) {
                 return Err(self.give_up(index, is_over.err().unwrap_or(Error::NotReady)));
             }
@@ -252,12 +291,12 @@ impl Runner {
     }
 
     /// The next segment. `index` is its number.
-    pub fn segment(&mut self, index: usize, audio: i64, cancel: &CancellationToken) -> Result<Segment, Error> {
+    pub fn segment(&mut self, index: usize, audio: i64, patience: &Patience) -> Result<Segment, Error> {
         self.prepare();
         if self.is_frozen {
-            self.seek(self.position, cancel)?;
+            self.seek(self.position, patience)?;
         } else if !self.is_playing {
-            self.begin(self.film.start_of(index), audio, cancel)?;
+            self.begin(self.film.start_of(index), audio, patience)?;
         }
         if let Some((Some(ready), segment)) = &self.ready
             && *ready == index
@@ -271,7 +310,6 @@ impl Runner {
         }
         self.reader.set_last(self.film.is_last(index));
         // there may be enough data for it already
-        let deadline = Instant::now() + READ_LIMIT;
         let mut is_over = self.advance().map(|()| false);
         loop {
             match is_over {
@@ -282,7 +320,7 @@ impl Runner {
             if let Some(segment) = self.complete(index) {
                 return Ok(segment);
             }
-            is_over = self.pull(deadline, cancel);
+            is_over = self.pull(patience);
         }
     }
 
@@ -314,13 +352,13 @@ impl Runner {
     // ----- data
 
     /// Takes the next data from the pipeline. `true` if there will be no more.
-    fn pull(&mut self, deadline: Instant, cancel: &CancellationToken) -> Result<bool, Error> {
-        if cancel.is_cancelled() {
+    fn pull(&mut self, patience: &Patience) -> Result<bool, Error> {
+        if patience.cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
         self.check_bus()?;
         self.drain_subtitles()?;
-        if Instant::now() >= deadline {
+        if patience.is_over() {
             return Err(Error::Timeout);
         }
         let Some(pipeline) = &self.pipeline else { return Err(Error::Pipeline("gstreamer output is not available".to_owned())) };
@@ -410,7 +448,7 @@ impl Runner {
     // ----- the pipeline
 
     /// Makes a pipeline that plays from a time on. Returns where it really starts.
-    fn start(&mut self, time: u64, cancel: &CancellationToken) -> Result<u64, Error> {
+    fn start(&mut self, time: u64, patience: &Patience) -> Result<u64, Error> {
         self.prepare();
         let encoder = |encoding| encoder::find(self.runtime, encoding);
         let description = pipeline::describe(&self.film, self.audio, self.runtime.version, encoder);
@@ -433,8 +471,8 @@ impl Runner {
             pipeline._hdr = Some(keep_hdr(&pipeline.element).ok_or_else(|| missing("HEVC HDR caps probe"))?);
         }
         let actual = if time > 0 {
-            pipeline.change_state(State::Paused, cancel)?;
-            pipeline.jump(&self.film, time, cancel)?
+            pipeline.change_state(State::Paused, patience)?;
+            pipeline.jump(&self.film, time, patience)?
         } else {
             0
         };
@@ -445,13 +483,13 @@ impl Runner {
                 let _ = signals.send(Signal { run: run.load(Ordering::Acquire), is_error: kind == MESSAGE_ERROR });
             }
         }));
-        pipeline.change_state(State::Playing, cancel)?;
+        pipeline.change_state(State::Playing, patience)?;
         self.pipeline = Some(pipeline);
         Ok(actual)
     }
 
     /// Jumps within the pipeline that is there. It is paused.
-    fn reuse(&mut self, time: u64, cancel: &CancellationToken) -> Result<u64, Error> {
+    fn reuse(&mut self, time: u64, patience: &Patience) -> Result<u64, Error> {
         self.run.fetch_add(1, Ordering::AcqRel);
         let is_transcoded = self.film.is_transcoded();
         let Some(pipeline) = &mut self.pipeline else { return Err(Error::NotReady) };
@@ -471,9 +509,9 @@ impl Runner {
         {
             return Err(Error::Pipeline("elements cannot be reset before seek".to_owned()));
         }
-        let actual = pipeline.jump(&self.film, time, cancel)?;
+        let actual = pipeline.jump(&self.film, time, patience)?;
         self.run.fetch_add(1, Ordering::AcqRel);
-        pipeline.change_state(State::Playing, cancel)?;
+        pipeline.change_state(State::Playing, patience)?;
         Ok(actual)
     }
 
@@ -532,34 +570,22 @@ fn seconds(time: u64) -> f64 {
     time as f64 / 1e9
 }
 
-/// Repeats something that waits for a short time until it has a result. That may need data that
-/// the torrent does not have yet, so it ends early if nobody wants it any more.
-fn wait<T>(cancel: &CancellationToken, mut step: impl FnMut(Duration) -> Option<T>) -> Result<Option<T>, Error> {
-    let deadline = Instant::now() + STATE_LIMIT;
-    loop {
-        if let Some(result) = step(POLL) {
-            return Ok(Some(result));
-        }
-        if cancel.is_cancelled() {
-            return Err(Error::Cancelled);
-        }
-        if Instant::now() >= deadline {
-            return Ok(None);
-        }
-    }
-}
-
 impl Pipeline {
-    /// `Async` if it takes too long.
-    fn settle(&self, cancel: &CancellationToken) -> Result<Change, Error> {
-        let change = wait(cancel, |limit| Some(self.element.wait_state(limit)).filter(|change| *change != Change::Async))?;
-        Ok(change.unwrap_or(Change::Async))
+    /// `Async` if it takes too long. An error ends it, as the state alone may never tell that.
+    fn settle(&self, patience: &Patience) -> Result<Change, Error> {
+        let change = patience.wait(|limit| {
+            if let Some(Notice::Error(text)) = self.bus.next_message(Duration::ZERO, MESSAGE_ERROR) {
+                return Some(Err(Error::Pipeline(text)));
+            }
+            Some(Ok(self.element.wait_state(limit))).filter(|change| *change != Ok(Change::Async))
+        })?;
+        change.unwrap_or(Ok(Change::Async))
     }
 
-    fn change_state(&self, state: State, cancel: &CancellationToken) -> Result<(), Error> {
+    fn change_state(&self, state: State, patience: &Patience) -> Result<(), Error> {
         let change = match self.element.set_state(state) {
             Change::Failed => Change::Failed,
-            Change::Done | Change::Async => self.settle(cancel)?,
+            Change::Done | Change::Async => self.settle(patience)?,
         };
         let failure = match change {
             Change::Done => return Ok(()),
@@ -578,7 +604,7 @@ impl Pipeline {
     }
 
     /// Jumps to a time while the pipeline is paused. Returns where that really is.
-    fn jump(&mut self, film: &Film, time: u64, cancel: &CancellationToken) -> Result<u64, Error> {
+    fn jump(&mut self, film: &Film, time: u64, patience: &Patience) -> Result<u64, Error> {
         let failure = |text: &str| Error::Pipeline(format!("seek to {:.3}s: {text}", seconds(time)));
         let position = i64::try_from(time).map_err(|_| failure("invalid position"))?;
         let (is_exact, has_exact_start) = (film.cues.is_some(), film.has_exact_starts());
@@ -604,13 +630,14 @@ impl Pipeline {
                 _ => failure("the event was refused"),
             });
         }
-        match wait(cancel, |limit| self.bus.next_message(limit, MESSAGE_ASYNC_DONE | MESSAGE_EOS | MESSAGE_ERROR))? {
+        let kinds = MESSAGE_ASYNC_DONE | MESSAGE_EOS | MESSAGE_ERROR;
+        match patience.at_most(MESSAGE_LIMIT).wait(|limit| self.bus.next_message(limit, kinds))? {
             Some(Notice::Error(text)) => return Err(Error::Pipeline(text)),
             Some(Notice::End) => return Err(failure("the film ended")),
             // without the message the state tells it
             Some(Notice::Other) | None => {}
         }
-        if self.settle(cancel)? != Change::Done {
+        if self.settle(patience)? != Change::Done {
             return Err(match self.bus.next_message(Duration::ZERO, MESSAGE_ERROR) {
                 Some(Notice::Error(text)) => Error::Pipeline(text),
                 _ => failure("the pipeline is not ready"),

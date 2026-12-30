@@ -19,6 +19,9 @@ const MAX_AUDIO_LAG: u64 = 4;
 pub const SHORT_END: u64 = 400_000_000;
 /// Memory for a box that is still coming is taken at once up to this size.
 const MAX_RESERVED: usize = 256 * 1024 * 1024;
+/// How much may wait for a key frame. No browser could take such a segment, and in a film without key
+/// frames it would be all that follows.
+const MAX_WAITING: usize = 512 * 1024 * 1024;
 
 /// A part of a film that can be played on its own
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,18 +43,26 @@ struct Track {
     /// the next fragment comes
     usual_duration: u32,
     queue: Vec<Fragment>,
+    /// How much data is in the queue
+    size: usize,
     /// Where the last fragment ended, also if it is not in the queue any more
     end: u64,
 }
 
 impl Track {
     fn new(info: TrackInfo) -> Self {
-        Self { info, usual_duration: 0, queue: Vec::new(), end: 0 }
+        Self { info, usual_duration: 0, queue: Vec::new(), size: 0, end: 0 }
     }
 
     fn push(&mut self, fragment: Fragment) {
         self.end = fragment.end();
+        self.size += fragment.data.len();
         self.queue.push(fragment);
+    }
+
+    /// Takes the first fragments out of the queue.
+    fn remove(&mut self, range: Range<usize>) {
+        self.size -= self.queue.drain(range).map(|fragment| fragment.data.len()).sum::<usize>();
     }
 
     fn end_ns(&self) -> Result<u64> {
@@ -100,6 +111,7 @@ pub struct Reader {
     is_last: bool,
     /// No more data will come
     is_over: bool,
+    max_waiting: usize,
 }
 
 impl Reader {
@@ -124,6 +136,7 @@ impl Reader {
             target: None,
             is_last: false,
             is_over: false,
+            max_waiting: MAX_WAITING,
         }
     }
 
@@ -167,6 +180,10 @@ impl Reader {
                 return Ok(Some(segment));
             }
         }
+        let waiting = self.input.len() + self.video.iter().chain(&self.audio).map(|track| track.size).sum::<usize>();
+        if waiting > self.max_waiting {
+            return Err(Mp4Error::invalid(format!("{} MB without a complete segment, the film may have too few key frames", waiting >> 20)));
+        }
         Ok(None)
     }
 
@@ -187,7 +204,7 @@ impl Reader {
                 };
                 // hardly anybody hears what is left after the picture, unless the film goes on with it
                 if video > 0 && (self.by_cues || self.is_last || rest <= SHORT_END) {
-                    audio.queue.clear();
+                    audio.remove(0..audio.queue.len());
                 }
             }
             return Ok(Some(segment));
@@ -479,7 +496,7 @@ impl Reader {
         self.prefix.clear();
         for (track, range) in [(&mut self.video, video_range), (&mut self.audio, audio_range)] {
             if let Some(track) = track {
-                track.queue.drain(range);
+                track.remove(range);
             }
         }
         Ok(segment)
@@ -570,6 +587,26 @@ mod tests {
 
         assert_eq!(times(&reader.finish().unwrap().unwrap()), (3.0, 4.0));
         assert_eq!(reader.finish().unwrap(), None);
+    }
+
+    /// It would be the whole film.
+    #[test]
+    fn a_film_without_key_frames_is_not_kept() {
+        let mut reader = reader(true, 2, 0);
+        reader.max_waiting = 1000;
+        // with key frames and audio nothing piles up
+        for second in 0..50 {
+            reader.push(&muxed(1, second * 1000, &[1000], 100, SYNC));
+            reader.push(&muxed(2, second * 48_000, &[1000; 48], 1, SYNC));
+            while reader.next().unwrap().is_some() {}
+            let size = |track: &Option<Track>| track.as_ref().map_or(0, |track| track.queue.iter().map(|fragment| fragment.data.len()).sum());
+            assert_eq!([&reader.video, &reader.audio].map(size), [&reader.video, &reader.audio].map(|track| track.as_ref().unwrap().size));
+        }
+        let end = (50..80).find(|second| {
+            reader.push(&muxed(1, second * 1000, &[1000], 100, NON_SYNC));
+            reader.next().is_err()
+        });
+        assert!(end.is_some_and(|end| (57..61).contains(&end)), "{end:?}");
     }
 
     #[test]

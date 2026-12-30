@@ -420,6 +420,21 @@ fn nobody_waits_for_a_viewer_who_has_left() {
     cinema.server.stop();
 }
 
+/// A slow torrent may need more than 10 seconds for a place that has not been loaded yet.
+#[test]
+fn a_jump_waits_for_data() {
+    let config = r#"{"TranscodeH264":true,"HardwareAcceleration":false,"X264Ultrafast":true}"#;
+    let Some(cinema) = open("film.mkv", config) else { return };
+    cinema.lose_data();
+    let mut jumping = cinema.wait_in_vain();
+    jumping.set_read_timeout(Some(Duration::from_secs(22))).unwrap();
+    assert!(jumping.read(&mut [0]).is_err(), "it has been given up");
+    let start = Instant::now();
+    drop(jumping);
+    assert_eq!(cinema.get("/seg/0.m4s").status, 200, "nobody waits for it any more");
+    assert!(start.elapsed() < Duration::from_secs(5), "it has taken {:?}", start.elapsed());
+}
+
 #[test]
 fn films_that_cannot_be_played() {
     let Some(cinema) = open("film.mkv", r#"{"HDRToSDR":true}"#) else { return };

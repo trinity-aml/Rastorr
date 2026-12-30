@@ -4,7 +4,7 @@ use super::Error;
 use super::external::{Loader, Track};
 use super::film::Film;
 use super::mp4::{Segment, Variant};
-use super::runner::{Output, Runner, Signal};
+use super::runner::{Output, Patience, Runner, Signal};
 use super::subtitles::{Store, empty_segment};
 use bytes::Bytes;
 use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
@@ -88,23 +88,23 @@ impl Task {
     /// the task is removed.
     async fn run<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&mut State, &CancellationToken) -> Result<T, Error> + Send + 'static,
+        work: impl FnOnce(&mut State, &Patience) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Error> {
         let mut state: OwnedMutexGuard<State> = Arc::clone(&self.state).lock_owned().await;
         let cancel = self.stop.child_token();
         let _on_leave = cancel.clone().drop_guard();
-        blocking(move || work(&mut state, &cancel)).await
+        blocking(move || work(&mut state, &Patience::new(cancel))).await
     }
 
     /// Waits until the start of the MP4 file is there.
     pub async fn ensure_init(&self, audio: i64, index: usize) -> Result<(), Error> {
         self.film.check(index)?;
         let output = Arc::clone(&self.output);
-        self.run(move |state, cancel| {
+        self.run(move |state, patience| {
             if output.has_init() && (index == 0 || state.last_sent.is_some()) {
                 return Ok(());
             }
-            state.runner.as_mut().ok_or(Error::NotFound)?.ensure_init(audio, index, cancel)?;
+            state.runner.as_mut().ok_or(Error::NotFound)?.ensure_init(audio, index, patience)?;
             if state.last_sent.is_none() {
                 state.last_sent = index.checked_sub(1);
             }
@@ -128,7 +128,7 @@ impl Task {
     pub async fn segment(&self, index: usize, audio: i64) -> Result<Segment, Error> {
         self.film.check(index)?;
         let film = Arc::clone(&self.film);
-        self.run(move |state, cancel| state.segment(&film, index, audio, cancel)).await
+        self.run(move |state, patience| state.segment(&film, index, audio, patience)).await
     }
 
     /// Stops the pipeline if nobody has asked for anything since then.
@@ -198,7 +198,7 @@ impl Task {
 }
 
 impl State {
-    fn segment(&mut self, film: &Film, index: usize, audio: i64, cancel: &CancellationToken) -> Result<Segment, Error> {
+    fn segment(&mut self, film: &Film, index: usize, audio: i64, patience: &Patience) -> Result<Segment, Error> {
         let runner = self.runner.as_mut().ok_or(Error::NotFound)?;
         let has_to_jump = match self.last_sent {
             _ if runner.is_frozen() => true,
@@ -210,7 +210,7 @@ impl State {
                 match ahead {
                     Some(ahead) if ahead <= max_ahead => {
                         for skipped in last + 1..index {
-                            runner.segment(skipped, audio, cancel)?;
+                            runner.segment(skipped, audio, patience)?;
                             self.last_sent = Some(skipped);
                         }
                         false
@@ -220,11 +220,11 @@ impl State {
             }
         };
         if has_to_jump {
-            runner.seek(film.start_of(index), cancel)?;
+            runner.seek(film.start_of(index), patience)?;
             // players give up after some seconds and ask again, which must not be another jump
             self.last_sent = index.checked_sub(1);
         }
-        let segment = runner.segment(index, audio, cancel)?;
+        let segment = runner.segment(index, audio, patience)?;
         self.last_sent = Some(index);
         Ok(segment)
     }
