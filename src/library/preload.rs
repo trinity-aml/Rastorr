@@ -230,7 +230,8 @@ mod tests {
         let (library, entry) = setup(dir.path()).await;
         let work = tokio::spawn({
             let (library, entry) = (Arc::clone(&library), Arc::clone(&entry));
-            async move { library.preload(&entry, Some(1)).await }
+            // without ffprobe: it takes real time, in which the paused clock runs ahead
+            async move { library.fill(&entry, Some(1), 64 * MB, false).await }
         });
         // a block every 100 seconds
         while !work.is_finished() {
