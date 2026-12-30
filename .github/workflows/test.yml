@@ -60,6 +60,9 @@ jobs:
         run: cargo clippy --locked --all-targets $OPTIONS -- -D warnings
       - name: Test
         run: cargo test --locked --no-fail-fast $OPTIONS
+      - name: Install scripts
+        if: ${{ !cancelled() && (matrix.name == 'Linux' || matrix.name == 'macOS') }}
+        run: tests/install.sh
 
   web:
     name: Web interface

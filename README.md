@@ -9,6 +9,51 @@ command line and the `TS_*` variables of the Docker image are the same, and so i
 program, `torrserver`. `/echo` still begins with `MatriX.153`, as clients look at that number. The programs
 in the releases add their own one, for example `MatriX.153.RS-1.0.7`.
 
+## Install
+
+On Linux with systemd and on macOS a script installs the server as a service, which starts together with the
+computer. It asks what it needs to know, in English or Russian. Other ways are below: the program
+[by hand](#start) and [Docker](#docker).
+
+**Linux** (amd64, 386, arm64, arm7, arm5, riscv64):
+
+    curl -fsSL https://raw.githubusercontent.com/trinity-aml/Rastorr/master/installRastorrLinux.sh -o installRastorrLinux.sh
+    sudo bash ./installRastorrLinux.sh
+
+**macOS** (Apple silicon and Intel), without `sudo`:
+
+    curl -fsSL https://raw.githubusercontent.com/trinity-aml/Rastorr/master/installRastorrMac.sh -o installRastorrMac.sh
+    bash ./installRastorrMac.sh
+
+The page is at `http://<address of the computer>:8090` then. Started again, the script updates the server, changes its
+settings or removes it. With a command it does not have to ask:
+
+| Command | What it does |
+|---|---|
+| `--install [VERSION]` | installs the newest version, or this one, for example `1.0.9` |
+| `--update` | changes to the newest version |
+| `--check` | shows the installed and the newest version |
+| `--down VERSION` | changes to an older version, 1.0.7 or newer |
+| `--reconfigure` | asks for port, password, read-only mode and log again |
+| `--change-user USER` | Linux: runs the service as `root` or `torrserver` |
+| `--remove` | removes the program **with all settings and torrents** |
+
+| Option | What it does |
+|---|---|
+| `--silent` | asks nothing. A new installation gets port 8090, no password and no log, on Linux also BBR if the system has it; an existing one keeps its settings |
+| `--gst` | the program with GStreamer, which converts films for browsers. On Linux (amd64 and arm64) the script also installs GStreamer. Updates stay with it, `--no-gst` goes back |
+| `--root` | Linux: runs the service as root instead of the user `torrserver` |
+
+In one line, without questions:
+
+    curl -fsSL https://raw.githubusercontent.com/trinity-aml/Rastorr/master/installRastorrLinux.sh | sudo bash -s -- --install --silent
+
+Everything is in `/opt/torrserver`, on macOS in `/Users/Shared/TorrServer`, and the service is called `torrserver`, all
+as in the scripts of the original. If one of these has installed TorrServer, `--install` goes on with its settings and
+torrents and puts a copy of them into the folder `before-rastorr`. The program of the original stays there too; on
+Linux its own script brings it back with `--install`. More options of the server can be added to `/opt/torrserver/torrserver.config`,
+on macOS to `torrserver.plist`; the script keeps them.
+
 ## Start
 
 The programs are in the [releases](https://github.com/trinity-aml/Rastorr/releases), with a table
@@ -28,7 +73,9 @@ If the system does not find the address of `themoviedb.org`, or a wrong one, the
 instead: Quad9, Google, Cloudflare, OpenDNS or Verisign, whichever answers first. The log says so. The original does
 the same. So the programs for Linux work on Android too, which has no `/etc/resolv.conf`.
 
-**Docker:** `docker compose up -d` starts the published image with the settings in
+### Docker
+
+`docker compose up -d` starts the published image with the settings in
 [docker-compose.yml](docker-compose.yml). Its name is `ghcr.io/trinity-aml/rastorr` now; with the old one,
 `torrserver-rs`, there are no new versions after 1.0.6. If you have a `docker-compose.yml` from before, change only
 the name of the image in it. To use the new file instead, run `docker compose down` with the old one first and rename
@@ -181,7 +228,7 @@ Two scripts run such a program next to this one: `tests/compat/interop.py` lets 
 `/stat`. How to start them is written at their top.
 
 GitHub runs them after every push to `master`, those of the server on Linux (x86_64 and ARM), macOS and
-Windows.
+Windows. There `tests/install.sh` also tries the scripts that install the server, on Ubuntu and macOS.
 
 ## Not tried yet
 
