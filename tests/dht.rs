@@ -17,7 +17,8 @@ struct Pair {
     v6: SocketAddr,
     commands_v6: dht::CommandSink,
     stats_v6: Arc<dht::Stats>,
-    _commands_v4: dht::CommandSink,
+    commands_v4: dht::CommandSink,
+    stats_v4: Arc<dht::Stats>,
 }
 
 /// Starts two nodes that know each other, as the server does.
@@ -38,11 +39,11 @@ async fn start(dir: &Path, bootstrap_v4: Vec<SocketAddr>, bootstrap_v6: Vec<Sock
         parts.push((addr, commands, source, inbound, node, stats));
     }
     let (v6, commands_v6, source_v6, inbound_v6, node_v6, stats_v6) = parts.pop().unwrap();
-    let (v4, commands_v4, source_v4, inbound_v4, node_v4, _) = parts.pop().unwrap();
+    let (v4, commands_v4, source_v4, inbound_v4, node_v4, stats_v4) = parts.pop().unwrap();
     node_v4.introduce(&node_v6);
     tokio::task::spawn_local(node_v4.run(inbound_v4, source_v4));
     tokio::task::spawn_local(node_v6.run(inbound_v6, source_v6));
-    Pair { v4, v6, commands_v6, stats_v6, _commands_v4: commands_v4 }
+    Pair { v4, v6, commands_v6, stats_v6, commands_v4, stats_v4 }
 }
 
 async fn find_peers(commands: &dht::CommandSink, local_peer_port: u16) -> mpsc::Receiver<SocketAddr> {
@@ -77,4 +78,54 @@ async fn peers_are_found_over_ipv6() {
     // each family has its own file
     let saved = std::fs::read_to_string(dirs[2].path().join(".mtorrent_dht6")).unwrap();
     assert!(saved.contains("[::1]:"), "{saved}");
+}
+
+/// Announces peers with these ports to a node, as other clients do.
+async fn announce(node: SocketAddr, ports: std::ops::Range<u16>) {
+    let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    socket.connect(node).await.unwrap();
+    let ask = async |query: Vec<u8>| {
+        socket.send(&query).await.unwrap();
+        let mut answer = vec![0; 2000];
+        // the node asks questions too
+        loop {
+            let length = socket.recv(&mut answer).await.unwrap();
+            if answer[..length].ends_with(b"1:y1:re") {
+                return answer[..length].to_vec();
+            }
+        }
+    };
+    let start = [b"d1:ad2:id20:abcdefghij0123456789", &b""[..]].concat();
+    let answer = ask([&start[..], b"9:info_hash20:", &HASH, b"e1:q9:get_peers1:t2:aa1:y1:qe"].concat()).await;
+    let token = answer.windows(9).position(|part| part.starts_with(b"5:token")).map(|at| &answer[at + 7..]).unwrap();
+    let colon = token.iter().position(|byte| *byte == b':').unwrap();
+    let length: usize = std::str::from_utf8(&token[..colon]).unwrap().parse().unwrap();
+    let token = &token[..colon + 1 + length];
+    for port in ports {
+        let port = format!("4:porti{port}e5:token");
+        ask([&start[..], b"9:info_hash20:", &HASH, port.as_bytes(), token, b"e1:q13:announce_peer1:t2:bb1:y1:qe"].concat()).await;
+    }
+}
+
+/// A node that knows more peers than fit into the answer still asks others for more.
+#[tokio::test]
+async fn known_peers_do_not_end_the_search() {
+    let dirs = [(); 2].map(|()| tempfile::tempdir().unwrap());
+    let test = async {
+        let first = start(dirs[0].path(), vec![], vec![]).await;
+        let second = start(dirs[1].path(), vec![first.v4], vec![]).await;
+        announce(first.v4, 6000..6001).await;
+        announce(second.v4, 7000..7100).await;
+        while second.stats_v4.nodes() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let mut peers = find_peers(&second.commands_v4, 7500).await;
+        let mut count = 0;
+        while peers.recv().await != Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 6000))) {
+            assert!(!peers.is_closed(), "the search has ended after {count} known peers");
+            count += 1;
+        }
+        assert_eq!(count, 16);
+    };
+    timeout(Duration::from_secs(20), LocalSet::new().run_until(test)).await.expect("the other peer is not found");
 }

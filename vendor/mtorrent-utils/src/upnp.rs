@@ -8,7 +8,7 @@ use thiserror::Error;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 use tokio::time::error::Elapsed;
-use tokio::{pin, select, task, time};
+use tokio::{select, task, time};
 
 pub use igd_next::PortMappingProtocol;
 
@@ -88,7 +88,7 @@ fn launch_impl<G>(
     gateway_factory: G,
 ) -> PortMapperHandle
 where
-    G: GatewayFactory + Send + 'static,
+    G: GatewayFactory + Send + Sync + 'static,
     G::Gateway: Send + Sync,
 {
     let (get_addr_tx, get_addr_rx) = oneshot::channel();
@@ -192,6 +192,8 @@ async fn maintain_port_mapping<G: GatewayFactory>(
 
     /// Recommended lease duration from <https://upnp.org/specs/gw/UPnP-gw-WANIPConnection-v2-Service.pdf>.
     const PORT_LEASE_DURATION_SEC: u32 = 3600;
+    /// How long to wait after the router did not renew it, at first and at most
+    const RETRY_INTERVALS: (Duration, Duration) = (sec!(10), sec!(600));
 
     let PortMappingContext {
         proto,
@@ -202,13 +204,13 @@ async fn maintain_port_mapping<G: GatewayFactory>(
         stop_receiver: mut canceller,
     } = ctx;
 
-    let port_opener = match PortOpener::new(
+    let mut port_opener = match PortOpener::new(
         proto,
         internal_port,
         desired_external_port,
         interface.as_deref(),
         PORT_LEASE_DURATION_SEC,
-        gateway_factory,
+        &gateway_factory,
         &mut canceller,
     )
     .await
@@ -231,23 +233,45 @@ async fn maintain_port_mapping<G: GatewayFactory>(
 
     // Continuously renew the port mapping until the stop signal fires
     let result = async move {
-        let renewal_period = sec!(PORT_LEASE_DURATION_SEC as u64);
-        let mut renewal_timer = time::interval_at(Instant::now() + renewal_period, renewal_period);
-        renewal_timer.set_missed_tick_behavior(time::MissedTickBehavior::Delay);
-        pin!(canceller);
+        // well before the end, so that the port is never closed in between
+        let renewal_period = sec!(PORT_LEASE_DURATION_SEC as u64 / 2);
+        let mut next_renewal = Instant::now() + renewal_period;
+        let mut retry_interval = RETRY_INTERVALS.0;
         loop {
             select! {
                 biased;
-                _ = &mut canceller => {
-                    port_opener.remove_mapping().await?;
-                    break;
-                }
-                _ = renewal_timer.tick() => {
-                    port_opener.renew_mapping(PORT_LEASE_DURATION_SEC).await?;
+                _ = &mut canceller => break,
+                _ = time::sleep_until(next_renewal) => {}
+            }
+            if port_opener.renew_mapping(PORT_LEASE_DURATION_SEC).await.is_err() {
+                // the router may have started again, with other addresses
+                let found = PortOpener::new(
+                    proto,
+                    internal_port,
+                    desired_external_port,
+                    interface.as_deref(),
+                    PORT_LEASE_DURATION_SEC,
+                    &gateway_factory,
+                    &mut canceller,
+                );
+                match found.await {
+                    Ok(opener) => {
+                        log::info!("UPnP: {proto:?} port mapping is back, public addr: {}", opener.external_addr);
+                        port_opener = opener;
+                    }
+                    Err(Error::Stopped) => break,
+                    Err(e) => {
+                        log::debug!("UPnP: {proto:?} port mapping failed again: {e}");
+                        next_renewal = Instant::now() + retry_interval;
+                        retry_interval = (retry_interval * 2).min(RETRY_INTERVALS.1);
+                        continue;
+                    }
                 }
             }
+            next_renewal = Instant::now() + renewal_period;
+            retry_interval = RETRY_INTERVALS.0;
         }
-        Ok(())
+        port_opener.remove_mapping().await
     }
     .await;
     notifier_guard.0.take();
@@ -398,7 +422,7 @@ impl<G: GatewayFactory> PortOpener<G> {
         desired_external_port: Option<u16>,
         interface: Option<&str>,
         lease_duration_sec: u32,
-        gateway_factory: G,
+        gateway_factory: &G,
         stopped: &mut oneshot::Receiver<()>,
     ) -> Result<Self> {
         // get our IP on the local network
@@ -691,9 +715,9 @@ mod tests {
         let external_addr = handle.get_external_addr().await.unwrap();
         assert_eq!(external_addr, SocketAddr::new(external_ip, desired_external_port));
 
-        // renewal interval is 3600s; advance past two renewals
-        time::sleep(sec!(3601)).await;
-        time::sleep(sec!(3601)).await;
+        // renewal interval is 1800s; advance past two renewals
+        time::sleep(sec!(1801)).await;
+        time::sleep(sec!(1801)).await;
 
         handle.shutdown().await.unwrap();
     }
@@ -707,7 +731,7 @@ mod tests {
         let external_ip: IpAddr = Ipv4Addr::new(203, 0, 113, 4).into();
 
         // Reference point for asserting when each renewal attempt happens. The renewal timer fires
-        // one period (3600s) after the mapper starts, then each retry adds a 100ms backoff.
+        // one period (1800s) after the mapper starts, then each retry adds a 100ms backoff.
         let start = Instant::now();
 
         let factory = make_factory_returning(move || {
@@ -720,19 +744,19 @@ mod tests {
                 .returning(|_, _, _, _, _, _| async { Ok(()) }.boxed());
 
             gw.expect_add_port().once().returning(move |_, _, _, _, _, _| {
-                assert_eq!(Instant::now() - start, sec!(3600));
+                assert_eq!(Instant::now() - start, sec!(1800));
                 async { Err(igd_next::Error::from(igd_next::AddPortError::PortInUse).into()) }
                     .boxed()
             });
 
             gw.expect_add_port().once().returning(move |_, _, _, _, _, _| {
-                assert_eq!(Instant::now() - start, sec!(3600) + millisec!(100));
+                assert_eq!(Instant::now() - start, sec!(1800) + millisec!(100));
                 async { Err(igd_next::Error::from(igd_next::AddPortError::PortInUse).into()) }
                     .boxed()
             });
 
             gw.expect_add_port().once().returning(move |_, _, _, _, _, _| {
-                assert_eq!(Instant::now() - start, sec!(3600) + millisec!(200));
+                assert_eq!(Instant::now() - start, sec!(1800) + millisec!(200));
                 async { Ok(()) }.boxed()
             });
 
@@ -752,53 +776,47 @@ mod tests {
         assert_eq!(external_addr, SocketAddr::new(external_ip, desired_external_port));
 
         // advance past one renewal, which internally retries add_port with 100ms backoffs
-        time::sleep(sec!(3601)).await;
+        time::sleep(sec!(1801)).await;
 
         handle.shutdown().await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
-    async fn test_renewal_gives_up_after_5_attempts() {
+    async fn test_gateway_is_searched_again_after_a_failure() {
         _ = simple_logger::init_with_level(Level::Debug);
 
-        let internal_port = 12345u16;
-        let desired_external_port = 54321u16;
-        let external_ip: IpAddr = Ipv4Addr::new(203, 0, 113, 5).into();
+        let start = Instant::now();
+        let port = 54321u16;
+        let before = Ipv4Addr::new(203, 0, 113, 5);
+        let after = Ipv4Addr::new(203, 0, 113, 6);
 
-        let factory = make_factory_returning(move || {
-            let mut gw = make_gateway_with_ip(external_ip);
+        // the first one does not renew the mapping
+        let mut first = make_gateway_with_ip(before.into());
+        first.expect_add_port().once().returning(|_, _, _, _, _, _| async { Ok(()) }.boxed());
+        first
+            .expect_add_port()
+            .times(15)
+            .returning(|_, _, _, _, _, _| async { Err(Error::Timeout) }.boxed());
+        // the one found later renews it once and removes it
+        let mut second = make_gateway_with_ip(after.into());
+        second.expect_add_port().times(2).returning(|_, _, _, _, _, _| async { Ok(()) }.boxed());
+        second.expect_remove_port().once().returning(|_, _, _| async { Ok(()) }.boxed());
 
-            // initial mapping succeeds
-            gw.expect_add_port()
-                .once()
-                .returning(|_, _, _, _, _, _| async { Ok(()) }.boxed());
-            // all 5 renewal attempts fail
-            gw.expect_add_port().times(5).returning(|_, _, _, _, _, _| {
-                async { Err(igd_next::Error::from(igd_next::AddPortError::PortInUse).into()) }
-                    .boxed()
-            });
-            // Task exits with an error before shutdown is signalled, so `remove_port` is never
-            // called.
-            gw
+        let mut answers =
+            std::collections::VecDeque::from([Some(first), None, None, Some(second)]);
+        let mut factory = MockGatewayFactory::new();
+        factory.expect_search().times(4).returning(move |_opts| {
+            let answer = answers.pop_front().unwrap().ok_or(Error::Timeout);
+            async move { answer }.boxed()
         });
 
-        let mut handle = launch_impl(
-            PortMappingProtocol::TCP,
-            internal_port,
-            Some(desired_external_port),
-            None,
-            factory,
-        );
-
+        let mut handle = launch_impl(PortMappingProtocol::TCP, 12345, Some(port), None, factory);
         let external_addr = handle.get_external_addr().await.unwrap();
-        assert_eq!(external_addr, SocketAddr::new(external_ip, desired_external_port));
+        assert_eq!(external_addr, SocketAddr::new(before.into(), port));
 
-        // advance past one renewal; all attempts fail so the task exits with an error
-        time::sleep(sec!(3601)).await;
-
-        // `shutdown` still works even though the task has already exited on its own; the task's
-        // renewal error propagates through.
-        assert!(matches!(handle.shutdown().await, Err(Error::IgdError(_))));
+        // it is tried after half an hour, 10 s and 20 s later; and the new one is renewed after half an hour
+        time::sleep_until(start + sec!(1800) + sec!(32) + sec!(1801)).await;
+        handle.shutdown().await.unwrap();
     }
 
     #[ignore]
@@ -813,7 +831,7 @@ mod tests {
             None,
             None,
             60,
-            IgdNextGatewayFactory,
+            &IgdNextGatewayFactory,
             &mut oneshot::channel().1,
         )
         .await

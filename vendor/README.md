@@ -9,7 +9,13 @@ The crates of mtorrent are version 0.10.2 from crates.io (Apache-2.0,
 In `src/net.rs` the addresses of this computer come from `if-addrs`, as `sysinfo` does not compile for
 iOS.
 
-In `src/upnp.rs` the end of the server does not wait for the search for a router, which takes 5 s.
+In `src/upnp.rs` the end of the server does not wait for the search for a router, which takes 5 s. A port
+is opened again after half of the time it is open for, and if that fails, the router is searched again
+after 10 s, then after longer and longer pauses of up to 10 minutes: the original gave up, so that the
+port stayed closed after a restart of the router.
+
+In `src/fifo_set.rs` a `BoundedFifoSet` takes memory as it grows. The original reserved the whole of it
+at once, about 20 MB for every search in the DHT.
 
 ## mtorrent-base
 
@@ -41,6 +47,10 @@ The original works only over IPv4. Changes:
   known, e.g. if the server starts before the network is up.
 - `Processor::set_lookup` replaces the way in which the names of the first nodes are looked up, as the
   name server of the system may not work.
+- `FindPeers` searches also if the peers that are known already fill the channel of the caller. The
+  original then sent only these, which may be gone for long. Peers are forgotten after 45 minutes.
+- The state is written to another file first, which then takes the place of the old one: a full disk or
+  a crash leaves the old one as it was.
 - `OutboundQueries::counted_in` counts nodes and queries in a `Stats` that other threads can read, for
   the page `/stat`.
 

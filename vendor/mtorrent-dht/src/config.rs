@@ -1,6 +1,6 @@
 use super::u160::U160;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::io::{BufReader, BufWriter};
+use std::io::{BufReader, Write};
 use std::path::Path;
 use std::{fs, io};
 
@@ -34,11 +34,16 @@ impl Config {
     }
 
     pub fn save(&self, config_dir: impl AsRef<Path>, is_ipv6: bool) -> io::Result<()> {
-        let filepath = config_dir.as_ref().join(filename(is_ipv6));
-        let file = fs::File::create(filepath)?;
-        let writer = BufWriter::new(file);
-        serde_json::to_writer_pretty(writer, self)?;
-        Ok(())
+        let name = filename(is_ipv6);
+        let new = config_dir.as_ref().join(format!("{name}.tmp"));
+        let write = || {
+            let mut file = fs::File::create(&new)?;
+            file.write_all(&serde_json::to_vec_pretty(self)?)?;
+            file.sync_all()?;
+            fs::rename(&new, config_dir.as_ref().join(name))
+        };
+        // the old file stays if there is no room for the new one
+        write().inspect_err(|_| _ = fs::remove_file(&new))
     }
 }
 
@@ -106,6 +111,18 @@ mod tests {
                 "router.bittorrent.com:6881".to_string(),
             ]
         );
+    }
+
+    #[test]
+    fn test_old_file_stays_if_the_new_one_cannot_be_written() {
+        let dir = "dht_test_old_file_stays";
+        fs::create_dir_all(Path::new(dir).join(".mtorrent_dht.tmp")).unwrap();
+        fs::write(Path::new(dir).join(".mtorrent_dht"), "old").unwrap();
+        let result = Config::default().save(dir, false);
+        let content = fs::read(Path::new(dir).join(".mtorrent_dht")).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        assert!(result.is_err());
+        assert_eq!(content, b"old");
     }
 
     #[test]

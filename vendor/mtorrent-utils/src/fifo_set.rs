@@ -40,12 +40,12 @@ pub type UnboundedFifoSet<T> = FifoSet<T, Unbounded>;
 pub type BoundedFifoSet<T> = FifoSet<T, Bounded>;
 
 impl<T> FifoSet<T, Bounded> {
-    /// New [`BoundedFifoSet`] that can hold up to `capacity` elements.
+    /// New [`BoundedFifoSet`] that can hold up to `capacity` elements. It takes memory only for those it has.
     pub fn new(capacity: usize) -> Self {
         assert_ne!(capacity, 0, "zero capacity is not supported");
         Self {
-            ringbuf: VecDeque::with_capacity(capacity),
-            set: HashSet::with_capacity(capacity + 1),
+            ringbuf: VecDeque::new(),
+            set: HashSet::new(),
             policy: Bounded(capacity),
         }
     }

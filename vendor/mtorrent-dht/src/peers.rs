@@ -1,7 +1,7 @@
 use super::u160::U160;
 use local_async_utils::prelude::*;
-use mtorrent_utils::fifo_set::BoundedFifoSet;
 use sha1_smol::Sha1;
+use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -12,28 +12,52 @@ struct Peer {
     addr: SocketAddr,
 }
 
-/// A FIFO queue with each entry containing a peer's address and the info hash of their torrent.
-pub struct PeerTable(BoundedFifoSet<Peer>);
+/// Addresses of peers with the info hash of their torrent, those heard of last at the end.
+pub struct PeerTable {
+    /// By number, and when they were heard of
+    peers: BTreeMap<u64, (Peer, Instant)>,
+    numbers: HashMap<Peer, u64>,
+    next_number: u64,
+}
 
 impl PeerTable {
     const MAX_CAPACITY: usize = 1024 * 4;
+    /// Peers announce themselves about every half an hour
+    const MAX_AGE: Duration = min!(45);
 
     pub fn new() -> Self {
-        Self(BoundedFifoSet::new(Self::MAX_CAPACITY))
+        Self {
+            peers: BTreeMap::new(),
+            numbers: HashMap::new(),
+            next_number: 0,
+        }
     }
 
     pub fn add_record(&mut self, info_hash: U160, peer_addr: SocketAddr) {
-        self.0.insert_or_replace(Peer {
+        let peer = Peer {
             info_hash,
             addr: peer_addr,
-        });
+        };
+        let number = self.next_number;
+        self.next_number += 1;
+        if let Some(before) = self.numbers.insert(peer.clone(), number) {
+            self.peers.remove(&before);
+        }
+        self.peers.insert(number, (peer, Instant::now()));
+        while let Some(oldest) = self.peers.first_entry() {
+            if self.numbers.len() <= Self::MAX_CAPACITY && oldest.get().1.elapsed() < Self::MAX_AGE {
+                break;
+            }
+            self.numbers.remove(&oldest.remove().0);
+        }
     }
 
     pub fn get_peers(&self, info_hash: U160) -> impl Iterator<Item = &SocketAddr> + '_ {
-        self.0
-            .iter()
+        self.peers
+            .values()
             .rev()
-            .filter_map(move |peer| (peer.info_hash == info_hash).then_some(&peer.addr))
+            .take_while(|(_, heard)| heard.elapsed() < Self::MAX_AGE)
+            .filter_map(move |(peer, _)| (peer.info_hash == info_hash).then_some(&peer.addr))
     }
 
     /// Peers with addresses of one family
@@ -208,6 +232,8 @@ mod tests {
 
     #[test]
     fn test_peer_table_rotation() {
+        let first = |pt: &PeerTable| pt.peers.values().next().unwrap().0.addr.port();
+        let last = |pt: &PeerTable| pt.peers.values().next_back().unwrap().0.addr.port();
         let mut pt = PeerTable::new();
         for port in 0..PeerTable::MAX_CAPACITY + 10 {
             pt.add_record(
@@ -215,31 +241,46 @@ mod tests {
                 SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port as u16),
             );
         }
-        assert_eq!(pt.0.len(), PeerTable::MAX_CAPACITY);
-        assert_eq!(pt.0.iter().next().unwrap().addr.port(), 10u16);
-        assert_eq!(
-            pt.0.iter().next_back().unwrap().addr.port(),
-            (PeerTable::MAX_CAPACITY + 9) as u16
-        );
+        assert_eq!(pt.peers.len(), PeerTable::MAX_CAPACITY);
+        assert_eq!(first(&pt), 10u16);
+        assert_eq!(last(&pt), (PeerTable::MAX_CAPACITY + 9) as u16);
 
         // insert the same peer multiple times
         pt.add_record([1u8; 20].into(), "1.1.1.1:12345".parse().unwrap());
         pt.add_record([1u8; 20].into(), "1.1.1.1:12345".parse().unwrap());
         pt.add_record([1u8; 20].into(), "1.1.1.1:12345".parse().unwrap());
 
-        assert_eq!(pt.0.len(), PeerTable::MAX_CAPACITY);
-        assert_eq!(pt.0.iter().next().unwrap().addr.port(), 11u16);
-        assert_eq!(pt.0.iter().next_back().unwrap().addr.port(), 12345);
+        assert_eq!(pt.peers.len(), PeerTable::MAX_CAPACITY);
+        assert_eq!(first(&pt), 11u16);
+        assert_eq!(last(&pt), 12345);
         assert_eq!(pt.get_peers([0u8; 20].into()).count(), PeerTable::MAX_CAPACITY - 1);
         assert_eq!(pt.get_peers([1u8; 20].into()).count(), 1);
 
         // reinsert a peer that has been removed
         pt.add_record([0u8; 20].into(), SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0));
 
-        assert_eq!(pt.0.len(), PeerTable::MAX_CAPACITY);
-        assert_eq!(pt.0.iter().next().unwrap().addr.port(), 12u16);
-        assert_eq!(pt.0.iter().next_back().unwrap().addr.port(), 0);
+        assert_eq!(pt.peers.len(), PeerTable::MAX_CAPACITY);
+        assert_eq!(first(&pt), 12u16);
+        assert_eq!(last(&pt), 0);
         assert_eq!(pt.get_peers([0u8; 20].into()).count(), PeerTable::MAX_CAPACITY - 1);
         assert_eq!(pt.get_peers([1u8; 20].into()).count(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn test_old_peers_are_forgotten() {
+        let addr = |port| SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
+        let peers = |pt: &PeerTable| pt.get_peers([0u8; 20].into()).copied().collect::<Vec<_>>();
+        let mut pt = PeerTable::new();
+        pt.add_record([0u8; 20].into(), addr(1));
+        pt.add_record([0u8; 20].into(), addr(2));
+        time::sleep(min!(30)).await;
+        pt.add_record([0u8; 20].into(), addr(1));
+        assert_eq!(peers(&pt), [addr(1), addr(2)]);
+        time::sleep(min!(20)).await;
+        assert_eq!(peers(&pt), [addr(1)]);
+        pt.add_record([0u8; 20].into(), addr(3));
+        assert_eq!(pt.numbers.len(), 2);
+        time::sleep(min!(45)).await;
+        assert_eq!(peers(&pt), []);
     }
 }

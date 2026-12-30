@@ -395,13 +395,13 @@ impl Processor {
                 local_peer_port,
             } => {
                 let own_addr = SocketAddr::new(self.own_ip, local_peer_port);
-                if self
+                let result = self
                     .peers
                     .get_peers(info_hash.into())
                     .filter(|addr| **addr != own_addr)
-                    .try_for_each(|addr| callback.try_send(*addr))
-                    .is_ok()
-                {
+                    .try_for_each(|addr| callback.try_send(*addr));
+                // known peers that do not fit are no reason to look for no others
+                if !matches!(result, Err(TrySendError::Closed(_))) {
                     let search_data = SearchTaskData {
                         target: info_hash.into(),
                         local_peer_port,
