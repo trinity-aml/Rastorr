@@ -6,7 +6,8 @@ over HTTP without downloading them first. The BitTorrent part is built on the cr
 
 It replaces the original in place. The HTTP API, `config.db`, `settings.json`, `accs.db`, the
 command line and the `TS_*` variables of the Docker image are the same, and so is the name of the
-program, `torrserver`. `/echo` still answers `MatriX.153`, as clients look at that number.
+program, `torrserver`. `/echo` still begins with `MatriX.153`, as clients look at that number. The programs
+in the releases add their own one, for example `MatriX.153.RS-1.0.7`.
 
 ## Start
 
@@ -111,7 +112,8 @@ From the fork [TorrServer-LT](https://github.com/trinity-aml/TorrServer-LT):
 - search in JacRed; categories and pages in Torznab searches
 - `/runtime/status` and a page for it in the web interface
 - `--streamwa` (`TS_STREAM_WA_ENABLE`): streams without a password when `--httpauth` is on
-- preloading before a film is played for the first time
+- *Fill the buffer before playback of a torrent starts* in the settings of the cache (`PreloadOnPlay`): films wait
+  for that also in players that do not ask for it. Off unless you switch it on
 - playlists through GStreamer, and the preferred language of the sound
 - export and import of the library, a speed test between the device and the server with a dial, and a
   player window that can be moved
@@ -143,8 +145,9 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 
 Other differences:
 
-- a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it or
-  somebody looks at its cache (`/cache`), which does not start a torrent either
+- a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it
+- `/cache` starts a torrent and keeps it running, as in the original, but not if the request has
+  `"peek": true`. The page asks that way, so looking at the cache there changes nothing
 - TCP and uTP cannot both be switched off, as nothing could be downloaded then
 
 ## The page as an app
@@ -164,6 +167,10 @@ They need no network. `tests/compat.rs` and `tests/telegram.rs` compare the answ
 the Go server; `tests/compat/record.py` and `tests/telegram/record.py` make these with a program built
 from [its sources](https://github.com/YouROK/TorrServer/tree/MatriX.153). `original-pages/` holds the web
 interface of the original.
+
+Two scripts run such a program next to this one: `tests/compat/interop.py` lets them exchange data, and
+`tests/compat/behaviour.py` compares what keeps a torrent running, how soon a film starts and the text of
+`/stat`. How to start them is written at their top.
 
 GitHub runs them after every push to `master`, those of the server on Linux (x86_64 and ARM), macOS and
 Windows.
