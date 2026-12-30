@@ -40,6 +40,8 @@ const MAX_FIRST_REQUESTS: f64 = 64.0;
 /// Most clients drop requests beyond this if they do not say otherwise
 const DEFAULT_REQUEST_LIMIT: usize = 250;
 const MAX_REQUESTS: usize = 500;
+/// The most pieces whose bitfield fits into a message. If there are more, each is announced by itself.
+const MAX_BITFIELD: u32 = 8 * (32 << 10);
 /// More is requested when less than this part of the requests is open
 const REFILL: f64 = 0.75;
 /// A peer that sent nothing for this long loses its requests to others
@@ -299,7 +301,7 @@ impl Peer {
             && let Some(info) = swarm.torrent.info()
         {
             let pieces = swarm.torrent.complete_pieces();
-            if !pieces.is_empty() {
+            if !pieces.is_empty() && info.piece_count() <= MAX_BITFIELD {
                 let mut bits = BitVec::repeat(false, (info.piece_count() as usize).next_multiple_of(8));
                 pieces.iter().for_each(|piece| bits.set(*piece as usize, true));
                 if upload_tx.send_message(UploaderMessage::Bitfield(bits)).await.is_err() {
@@ -533,7 +535,12 @@ impl Peer {
             return std::future::pending().await;
         }
         let mut work = swarm.torrent.work();
-        let mut announced: HashSet<u32> = swarm.torrent.complete_pieces().into_iter().collect();
+        let mut announced: HashSet<u32> = HashSet::new();
+        if swarm.torrent.info().is_some_and(|info| info.piece_count() > MAX_BITFIELD) {
+            work.mark_changed();
+        } else {
+            announced.extend(swarm.torrent.complete_pieces());
+        }
         loop {
             let has_changed = work.has_changed().unwrap_or(false);
             work.borrow_and_update();

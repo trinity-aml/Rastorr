@@ -477,6 +477,8 @@
   "ExportLibraryCount": "{{count}} torrents in library",
   "ExportMagnets": "Download magnets (.txt)",
   "ExportTorrs": "Download torrs links (.txt)",
+  "HalfOpenLimit": "Peers tried at once",
+  "HalfOpenLimitHint": "For each torrent. Fast peers are found sooner if there are many; use less if the router cannot cope",
   "HideRawStat": "Hide raw /stat",
   "Import": "Import",
   "ImportLibrary": "Import library",

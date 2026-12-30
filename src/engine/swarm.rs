@@ -28,11 +28,14 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-/// Connection attempts of one torrent and of all together
-const MAX_HALF_OPEN: usize = 25;
-const MAX_HALF_OPEN_TOTAL: usize = 500;
+/// Connection attempts of all torrents together, unless a single one may make more
+const MAX_HALF_OPEN: usize = 500;
+/// A torrent may make this many also if others use up all of them
+const MIN_HALF_OPEN: usize = 50;
 const MAX_KNOWN_PEERS: usize = 3000;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+/// The same if more peers wait for their turn than can be tried at once
+const SHORT_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// TCP is tried first, uTP joins in if that takes longer
 const UTP_DELAY: Duration = Duration::from_millis(500);
@@ -42,6 +45,8 @@ const REPLACE_INTERVAL: Duration = Duration::from_secs(5);
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 const MAX_FAILURES: u32 = 5;
 const MAX_INFO: usize = 32 << 20;
+/// All unfinished copies of the info together
+const MAX_INFO_COPIES: usize = 64 << 20;
 /// Bad pieces a peer may have taken part in
 const MAX_STRIKES: u32 = 3;
 
@@ -66,7 +71,12 @@ const INCOMING: Source = "I";
 
 impl Known {
     fn is_ready(&self, now: Instant) -> bool {
-        !self.is_busy && self.next_try <= now && self.failures < MAX_FAILURES
+        !self.is_busy && self.next_try <= now && !self.is_given_up()
+    }
+
+    /// It is not tried any more.
+    fn is_given_up(&self) -> bool {
+        self.failures >= MAX_FAILURES
     }
 }
 
@@ -76,11 +86,28 @@ struct Collection {
     requested: Vec<Option<(Instant, PeerKey)>>,
 }
 
+impl Collection {
+    fn size(&self) -> usize {
+        self.blocks.iter().flatten().map(Vec::len).sum()
+    }
+}
+
 #[derive(Default)]
 struct Metadata {
     /// By the size the peers claim, or by the peer after it turned out that somebody lies
     collections: HashMap<(usize, Option<PeerKey>), Collection>,
     is_exclusive: bool,
+}
+
+impl Metadata {
+    /// Peers that lie about the size must not fill the memory: the largest other copies go first.
+    fn limit(&mut self, current: (usize, Option<PeerKey>)) {
+        while self.collections.values().map(Collection::size).sum::<usize>() > MAX_INFO_COPIES {
+            let others = self.collections.iter().filter(|(key, _)| **key != current);
+            let Some(largest) = others.max_by_key(|(_, collection)| collection.size()).map(|(key, _)| *key) else { return };
+            self.collections.remove(&largest);
+        }
+    }
 }
 
 /// How to ask a tracker
@@ -183,10 +210,15 @@ impl Swarm {
         }
     }
 
-    fn spawn(&self, task: impl Future<Output = ()> + 'static) -> AbortHandle {
+    /// Starts a task that ends with the torrent.
+    fn spawn(&self, task: impl Future<Output = ()> + 'static) {
+        // one that starts after the end of the others would stay with the swarm for good
+        if self.torrent.is_closed() {
+            return;
+        }
         let mut tasks = self.tasks.borrow_mut();
         while tasks.try_join_next().is_some() {}
-        tasks.spawn_local(task)
+        tasks.spawn_local(task);
     }
 
     pub fn block_info(&self, id: super::cache::BlockId) -> BlockInfo {
@@ -225,7 +257,7 @@ impl Swarm {
         let connected = self.connected.borrow();
         let pieces = self.torrent.info().map(|info| info.piece_count());
         let known = self.known.borrow();
-        let pending = known.values().filter(|known| !known.is_busy && known.failures < MAX_FAILURES).count();
+        let pending = known.values().filter(|known| !known.is_busy && !known.is_given_up()).count();
         *self.torrent.stats.peers.lock().unwrap() = PeerCounts {
             total: connected.len() + self.half_open.get() + pending,
             pending,
@@ -259,11 +291,19 @@ impl Swarm {
     pub fn add_peers(&self, source: Source, addrs: impl IntoIterator<Item = SocketAddr>) {
         let mut known = self.known.borrow_mut();
         let now = Instant::now();
+        let mut is_tidy = false;
         for addr in addrs {
             // some send IPv4 addresses as `::ffff:1.2.3.4`
             let addr = SocketAddr::new(addr.ip().to_canonical(), addr.port());
-            if known.len() < MAX_KNOWN_PEERS && self.is_allowed(addr) {
-                known.entry(addr).or_insert(Known { failures: 0, next_try: now, is_busy: false, prefers_plain: false, source });
+            if known.contains_key(&addr) || !self.is_allowed(addr) {
+                continue;
+            }
+            // those that never answered must not keep new ones out
+            if known.len() >= MAX_KNOWN_PEERS && !std::mem::replace(&mut is_tidy, true) {
+                known.retain(|_, known| known.is_busy || !known.is_given_up());
+            }
+            if known.len() < MAX_KNOWN_PEERS {
+                known.insert(addr, Known { failures: 0, next_try: now, is_busy: false, prefers_plain: false, source });
             }
         }
         drop(known);
@@ -375,11 +415,12 @@ impl Swarm {
             work.borrow_and_update();
             if self.wants_peers() {
                 while self.connected.borrow().len() < self.shared.config.connections
-                    && self.half_open.get() < MAX_HALF_OPEN
-                    && self.shared.half_open.get() < MAX_HALF_OPEN_TOTAL
+                    && self.may_dial()
                     && let Some((addr, prefers_plain, source)) = self.next_candidate()
                 {
-                    self.spawn(Rc::clone(self).connect(addr, prefers_plain, source));
+                    // it counts from now on: the task starts only after this loop
+                    let half_open = HalfOpen::new(Rc::clone(self));
+                    self.spawn(Rc::clone(self).connect(addr, prefers_plain, source, half_open));
                 }
                 if replaced.elapsed() > REPLACE_INTERVAL {
                     replaced = Instant::now();
@@ -387,12 +428,20 @@ impl Swarm {
                 }
             }
             self.update_counts();
+            if self.torrent.info().is_some() {
+                self.metadata.take();
+            }
             tokio::select! {
                 () = self.wake.notified() => {}
                 _ = work.changed() => {}
                 () = sleep(Duration::from_secs(1)) => {}
             }
         }
+    }
+
+    fn may_dial(&self) -> bool {
+        let (own, all, limit) = (self.half_open.get(), self.shared.half_open.get(), self.shared.config.half_open);
+        own < limit && (own < MIN_HALF_OPEN || all < MAX_HALF_OPEN.max(limit))
     }
 
     /// The peer to try next: those that never failed first.
@@ -435,11 +484,11 @@ impl Swarm {
         }
     }
 
-    async fn connect(self: Rc<Self>, addr: SocketAddr, prefers_plain: bool, source: Source) {
-        let result = {
-            let _half_open = HalfOpen::new(&self);
-            self.dial(addr, prefers_plain).await
-        };
+    async fn connect(self: Rc<Self>, addr: SocketAddr, prefers_plain: bool, source: Source, half_open: HalfOpen) {
+        let result = self.dial(addr, prefers_plain).await;
+        drop(half_open);
+        // a place has become free
+        self.wake.notify_one();
         let is_plain = matches!(&result, Ok((_, _, is_plain)) if *is_plain);
         if let Some(known) = self.known.borrow_mut().get_mut(&addr) {
             known.prefers_plain = is_plain;
@@ -466,7 +515,8 @@ impl Swarm {
                 continue;
             }
             // if there is no connection at all, the other way does not help either
-            let mut stream = timeout(CONNECT_TIMEOUT, self.open(addr)).await??;
+            let patience = if self.half_open.get() < self.shared.config.half_open { CONNECT_TIMEOUT } else { SHORT_CONNECT_TIMEOUT };
+            let mut stream = timeout(patience, self.open(addr)).await??;
             stream.count_for(&self.torrent);
             route = stream.route;
             result = timeout(HANDSHAKE_TIMEOUT, self.greet(stream, addr, is_plain)).await.unwrap_or_else(|err| Err(err.into()));
@@ -530,10 +580,7 @@ impl Swarm {
         stream.count_for(&self.torrent);
         let (hash, route) = (self.torrent.hash.0, stream.route);
         let greeting = pwp::channels_for_inbound_connection(&self.shared.peer_id, &hash, true, addr, stream, None);
-        // a task that starts after the end of the others would stay with the swarm for good
-        if let Ok(channels) = greeting.await
-            && !self.torrent.is_closed()
-        {
+        if let Ok(channels) = greeting.await {
             let swarm = Rc::clone(&self);
             self.spawn(async move { swarm.talk(addr, INCOMING, route, channels).await });
         }
@@ -659,6 +706,7 @@ impl Swarm {
         collection.requested[piece] = None;
         self.torrent.stats.info_chunks.fetch_add(1, Ordering::Relaxed);
         if collection.blocks.iter().any(Option::is_none) {
+            metadata.limit((size, owner));
             return;
         }
         let raw: Vec<u8> = collection.blocks.iter().flatten().flatten().copied().collect();
@@ -674,7 +722,10 @@ impl Swarm {
         }
         drop(metadata);
         match Info::parse(raw.into()) {
-            Ok(info) => self.torrent.set_info(Arc::new(info)),
+            Ok(info) => {
+                self.torrent.set_info(Arc::new(info));
+                self.metadata.take();
+            }
             Err(err) => {
                 tracing::error!("Torrent {} cannot be used: {err}", self.torrent.hash);
                 self.torrent.close();
@@ -745,17 +796,18 @@ impl Drop for AbortOnDrop {
     }
 }
 
-struct HalfOpen<'a>(&'a Swarm);
+/// A connection attempt, from the decision to make it
+struct HalfOpen(Rc<Swarm>);
 
-impl<'a> HalfOpen<'a> {
-    fn new(swarm: &'a Swarm) -> Self {
+impl HalfOpen {
+    fn new(swarm: Rc<Swarm>) -> Self {
         swarm.half_open.update(|count| count + 1);
         swarm.shared.half_open.update(|count| count + 1);
         Self(swarm)
     }
 }
 
-impl Drop for HalfOpen<'_> {
+impl Drop for HalfOpen {
     fn drop(&mut self) {
         self.0.half_open.update(|count| count - 1);
         self.0.shared.half_open.update(|count| count - 1);
@@ -772,7 +824,178 @@ impl Drop for Connection {
     fn drop(&mut self) {
         self.peer.release_all(&self.swarm);
         self.swarm.connected.borrow_mut().remove(&self.peer.key);
+        self.swarm.metadata.borrow_mut().collections.retain(|(_, owner), _| *owner != Some(self.peer.key));
         self.swarm.update_counts();
         self.swarm.wake.notify_one();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::metainfo::{Spec, tests::info};
+    use super::*;
+    use mtorrent_base::pwp::UploaderMessage;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
+    use tokio::runtime::{Builder, Handle};
+    use tokio::task::LocalSet;
+
+    fn run(test: impl Future<Output = ()>) {
+        let runtime = Builder::new_current_thread().enable_time().start_paused(true).build().unwrap();
+        LocalSet::new().block_on(&runtime, test);
+    }
+
+    fn swarm(spec: Spec, shared: &Rc<Shared>) -> (Rc<Swarm>, mpsc::UnboundedReceiver<DataEvent>) {
+        let (torrent, events) = Torrent::new(spec, shared.config.cache.clone(), Handle::current());
+        (Swarm::new(torrent, Rc::clone(shared)), events)
+    }
+
+    fn addresses(count: usize) -> impl Iterator<Item = SocketAddr> {
+        (1..=count).map(|port| SocketAddr::from(([192, 0, 2, 1], port as u16)))
+    }
+
+    /// How many peers it wants to try, without trying them
+    async fn dials(swarm: &Rc<Swarm>) -> usize {
+        assert!(futures_util::poll!(std::pin::pin!(swarm.connect_to_peers())).is_pending());
+        swarm.tasks.borrow().len()
+    }
+
+    #[test]
+    fn as_many_peers_are_tried_at_once_as_the_settings_allow() {
+        run(async {
+            let shared = Shared::offline(80);
+            let (swarm, _) = swarm(Spec::default(), &shared);
+            swarm.add_peers(TRACKER, addresses(1000));
+            assert_eq!((dials(&swarm).await, swarm.half_open.get(), shared.half_open.get()), (80, 80, 80));
+            let mut tasks = swarm.tasks.take();
+            tasks.shutdown().await;
+            assert_eq!((swarm.half_open.get(), shared.half_open.get()), (0, 0));
+        });
+    }
+
+    #[test]
+    fn a_torrent_finds_peers_also_while_another_one_tries_many() {
+        run(async {
+            let shared = Shared::offline(MAX_HALF_OPEN);
+            let [first, second] = [(); 2].map(|()| swarm(Spec::default(), &shared).0);
+            [&first, &second].iter().for_each(|swarm| swarm.add_peers(TRACKER, addresses(1000)));
+            assert_eq!((dials(&first).await, dials(&second).await), (MAX_HALF_OPEN, MIN_HALF_OPEN));
+        });
+    }
+
+    #[test]
+    fn peers_that_never_answered_make_room_for_new_ones() {
+        run(async {
+            let (swarm, _) = swarm(Spec::default(), &Shared::offline(25));
+            swarm.add_peers(TRACKER, addresses(MAX_KNOWN_PEERS));
+            let new = SocketAddr::from(([192, 0, 2, 2], 6881));
+            swarm.add_peers(DHT, [new]);
+            assert!(!swarm.known.borrow().contains_key(&new));
+            swarm.known.borrow_mut().values_mut().for_each(|known| known.failures = MAX_FAILURES);
+            swarm.add_peers(DHT, [new]);
+            assert_eq!(swarm.next_candidate().map(|(addr, ..)| addr), Some(new));
+        });
+    }
+
+    #[test]
+    fn a_swarm_ends_although_trackers_are_added_at_the_last_moment() {
+        run(async {
+            // nobody can be asked over such an address
+            let spec = Spec { trackers: vec![vec!["unused:first".to_owned()]], ..Spec::default() };
+            let (swarm, events) = swarm(spec, &Shared::offline(25));
+            let mut end = std::pin::pin!(Rc::clone(&swarm).run(events));
+            assert!(futures_util::poll!(&mut end).is_pending());
+            swarm.torrent.close();
+            swarm.ask_trackers(vec!["unused:second".to_owned()]);
+            assert!(futures_util::poll!(&mut end).is_pending());
+            swarm.ask_trackers(vec!["unused:third".to_owned()]);
+            end.await;
+            let left = Rc::downgrade(&swarm);
+            drop(swarm);
+            tokio::task::yield_now().await;
+            assert_eq!(left.strong_count(), 0);
+        });
+    }
+
+    #[test]
+    fn parts_of_the_info_do_not_outlive_their_use() {
+        run(async {
+            let raw = info("x", 4, &[("video", 4)], b"1234");
+            let spec = Spec { hash: InfoHash(Sha1::digest(&raw).into()), ..Spec::default() };
+            let (swarm, _) = swarm(spec, &Shared::offline(25));
+            let patience = Duration::from_secs(5);
+            // a peer with a wrong size
+            assert_eq!(swarm.pick_metadata(1, 32_768, 4, patience), [0, 1]);
+            swarm.receive_metadata(1, 32_768, 0, vec![0; 16_384]);
+            assert_eq!(swarm.pick_metadata(2, raw.len(), 4, patience), [0]);
+            swarm.receive_metadata(2, raw.len(), 0, raw.to_vec());
+            assert!(swarm.torrent.info().is_some());
+            assert!(swarm.metadata.borrow().collections.is_empty());
+        });
+    }
+
+    #[test]
+    fn peers_that_lie_about_the_size_do_not_fill_the_memory() {
+        run(async {
+            let (swarm, _) = swarm(Spec::default(), &Shared::offline(25));
+            for peer in 0..5 {
+                let size = MAX_INFO - peer as usize;
+                for block in 0..MAX_INFO / 16_384 - 1 {
+                    swarm.pick_metadata(peer, size, usize::MAX, Duration::ZERO);
+                    swarm.receive_metadata(peer, size, block, vec![0; 16_384]);
+                }
+            }
+            let held: usize = swarm.metadata.borrow().collections.values().map(Collection::size).sum();
+            assert!((MAX_INFO / 2..=MAX_INFO_COPIES).contains(&held), "{held}");
+        });
+    }
+
+    /// A connection in memory, and what the peer sees of it
+    async fn connection(torrent: &Arc<Torrent>, size: usize) -> (Channels, DuplexStream) {
+        let (ours, mut theirs) = duplex(size);
+        let mut stream = Stream::new(ours);
+        stream.count_for(torrent);
+        let addr = SocketAddr::from(([192, 0, 2, 1], 6881));
+        let greet = async {
+            let mut hello = [0; 68];
+            theirs.read_exact(&mut hello).await.unwrap();
+            hello[48..].fill(2);
+            theirs.write_all(&hello).await.unwrap();
+        };
+        let connect = pwp::channels_for_outbound_connection(&[1; 20], &torrent.hash.0, true, addr, stream, None, None);
+        (tokio::join!(connect, greet).0.unwrap(), theirs)
+    }
+
+    #[test]
+    fn a_peer_can_have_a_great_many_pieces() {
+        run(async {
+            let (swarm, _) = swarm(Spec::default(), &Shared::offline(25));
+            let ((mut download, _upload, _extended), mut peer) = connection(&swarm.torrent, 64 << 10).await;
+            let size = 200_000;
+            peer.write_u32(1 + size).await.unwrap();
+            peer.write_u8(5).await.unwrap();
+            let bits = vec![255; size as usize];
+            let (message, sent) = tokio::join!(download.1.receive_message(), peer.write_all(&bits));
+            sent.unwrap();
+            assert!(matches!(message.unwrap(), UploaderMessage::Bitfield(bits) if bits.count_ones() == 8 * size as usize));
+        });
+    }
+
+    #[test]
+    fn a_peer_that_does_not_read_does_not_keep_a_closed_torrent() {
+        run(async {
+            let (torrent, _) = Torrent::new(Spec::default(), Shared::offline(25).config.cache.clone(), Handle::current());
+            let left = Arc::downgrade(&torrent);
+            let (mut channels, mut peer) = connection(&torrent, 128).await;
+            let send = tokio::task::spawn_local(async move {
+                let _ = channels.1.0.send_message(UploaderMessage::Bitfield(pwp::Bitfield::repeat(true, 8192))).await;
+            });
+            peer.read_u8().await.unwrap();
+            torrent.close();
+            send.abort();
+            drop(torrent);
+            sleep(Duration::from_secs(150)).await;
+            Handle::current().spawn_blocking(|| {}).await.unwrap();
+            assert_eq!(left.strong_count(), 0);
+        });
     }
 }

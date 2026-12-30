@@ -226,6 +226,9 @@ impl Torrent {
         self.data_ready.notify_waiters();
         self.work.send_replace(());
         tracing::info!("Close cache for: {} {}", self.info().map_or_else(|| self.name.clone(), |info| info.name.clone()), self.hash);
+        if let Some(dir) = self.data.get().and_then(|data| data.dir.as_ref()) {
+            dir.release();
+        }
         if self.settings.remove_on_drop {
             self.delete_files();
         }
@@ -383,6 +386,10 @@ impl Torrent {
                         tracing::error!("Cannot write to {}, keeping new pieces in memory: {err}", dir.path().display());
                     }
                     self.with_cache(|cache, _| cache.saved(piece, result.is_ok()));
+                    if result.is_err() {
+                        // less is preloaded without a disk, so somebody may wait for nothing
+                        self.data_ready.notify_waiters();
+                    }
                 }
                 Job::Load { piece } => self.check_file(dir, piece),
                 Job::Delete { piece } => dir.delete(piece),
@@ -561,7 +568,11 @@ impl TorrentStreamReader {
                 let piece = *piece;
                 self.reading = None;
                 match result.map_err(io::Error::other).flatten() {
-                    Ok(data) => return Poll::Ready(Ok(self.advance(data))),
+                    Ok(mut data) => {
+                        // more may have been asked for before
+                        data.truncate(max);
+                        return Poll::Ready(Ok(self.advance(data)));
+                    }
                     Err(err) => {
                         // it may have been evicted a moment ago
                         tracing::debug!("Cannot read piece {piece} of {} from disk: {err}", self.torrent.hash);
@@ -715,6 +726,61 @@ pub mod tests {
                 assert_eq!(files(), 0);
             }
         }
+    }
+
+    /// Keeps the only thread for the disk busy until the sender is dropped.
+    fn block_disk(runtime: &Handle) -> std::sync::mpsc::Sender<()> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        runtime.spawn_blocking(move || receiver.recv());
+        sender
+    }
+
+    /// A runtime with a single thread for the disk
+    fn with_slow_disk<F: Future<Output = ()>>(test: impl FnOnce(Handle) -> F) {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(1).build().unwrap();
+        runtime.block_on(test(runtime.handle().clone()));
+    }
+
+    #[test]
+    fn a_torrent_that_ends_leaves_the_files_of_the_one_started_after_it() {
+        with_slow_disk(async |runtime| {
+            let dir = tempfile::tempdir().unwrap();
+            let settings = CacheSettings { remove_on_drop: true, ..settings(1_000_000, Some(dir.path().to_owned())) };
+            let (old, ..) = torrent(settings.clone());
+            let path = dir.path().join(old.hash.to_string());
+            std::fs::write(path.join("0"), "piece").unwrap();
+            let disk = block_disk(&runtime);
+            old.close();
+            let (new, ..) = torrent(settings);
+            drop(disk);
+            runtime.spawn_blocking(|| {}).await.unwrap();
+            assert!(path.join("0").exists());
+            new.close();
+            runtime.spawn_blocking(|| {}).await.unwrap();
+            assert!(!path.exists());
+        });
+    }
+
+    #[test]
+    fn a_read_that_was_given_up_does_not_give_too_much_to_the_next_one() {
+        with_slow_disk(async |runtime| {
+            let dir = tempfile::tempdir().unwrap();
+            let (torrent, data, _events) = torrent(settings(1_000_000, Some(dir.path().to_owned())));
+            let info = torrent.info().unwrap();
+            let mut reader = torrent.reader(&info.files[0], ReaderKind::Stream { responsive: true }).unwrap();
+            let peer = tokio::spawn(serve(Arc::clone(&torrent), data.clone()));
+            while !matches!(torrent.with_cache(|cache, _| Some(cache.read_piece(0, 0..1))), Some(Read::Disk { .. })) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            peer.abort();
+            let disk = block_disk(&runtime);
+            let mut much = [0; 4096];
+            assert!(futures_util::poll!(std::pin::pin!(reader.read(&mut much))).is_pending());
+            drop(disk);
+            let mut little = [0; 3];
+            assert_eq!(reader.read(&mut little).await.unwrap(), 3);
+            assert_eq!(little, data[..3]);
+        });
     }
 
     #[tokio::test]

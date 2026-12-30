@@ -24,6 +24,8 @@ const DEFAULT_CAPACITY: u64 = 48 << 20;
 /// Unfinished pieces are in RAM even if the cache is on disk. This much of them may be left
 /// behind by seeking.
 const MAX_ABANDONED: u64 = 64 << 20;
+/// The same for complete pieces that wait for a slow disk
+const MAX_UNSAVED: u64 = 64 << 20;
 /// A paused reader keeps its window this long if there are others
 const READER_IDLE: Duration = Duration::from_secs(60);
 /// Players close a connection and open another one to seek, some even for every few megabytes.
@@ -290,6 +292,12 @@ pub struct Cache {
     filled: u64,
     /// Writing to disk failed, new pieces stay in RAM
     disk_failed: bool,
+    /// Bytes that wait for the disk
+    unsaved: u64,
+    /// Pieces were not started because the disk is slow
+    waits_for_disk: bool,
+    /// It has caught up since: peers should look for work again
+    has_room: bool,
     /// The file that was read last, and until when
     last_file: Option<(Range<u64>, Instant)>,
 }
@@ -317,6 +325,9 @@ impl Cache {
             is_stale: false,
             filled,
             disk_failed: false,
+            unsaved: 0,
+            waits_for_disk: false,
+            has_room: false,
             last_file: None,
         }
     }
@@ -326,7 +337,7 @@ impl Cache {
         self.pieces.clear();
         self.readers.clear();
         self.wanted = Vec::new();
-        self.filled = 0;
+        (self.filled, self.unsaved) = (0, 0);
     }
 
     pub fn info(&self) -> &Arc<Info> {
@@ -475,7 +486,8 @@ impl Cache {
         if self.readers.get(&key).is_some_and(|reader| reader.is_new) {
             self.start(key, now);
         }
-        let Some(reader) = self.readers.get_mut(&key) else { return Read::End };
+        let is_preloaded = self.readers.get(&key).is_some_and(|reader| !reader.is_stream() && reader.pos >= self.window(reader).end);
+        let Some(reader) = self.readers.get_mut(&key).filter(|_| !is_preloaded) else { return Read::End };
         reader.accessed = now;
         let waited = reader.waiting.take();
         if reader.left.is_none_or(|left| now.duration_since(left) > LEAVING) {
@@ -560,9 +572,11 @@ impl Cache {
     /// The part of the torrent a reader needs in the cache.
     fn window(&self, reader: &Reader) -> Range<u64> {
         if let ReaderKind::Preload { end } = reader.kind {
-            return reader.start..end;
+            // most of what fits into RAM if there is no disk any more
+            let most = if self.disk_failed { self.effective_capacity() / 4 * 3 } else { u64::MAX };
+            return reader.start..end.min(reader.start.saturating_add(most));
         }
-        let share = self.limits.capacity / self.streams().count().max(1) as u64;
+        let share = self.effective_capacity() / self.streams().count().max(1) as u64;
         let behind = share * (100 - self.limits.ahead) / 100;
         let ahead = share * self.limits.ahead / 100;
         reader.pos.saturating_sub(behind).max(reader.file.start)..(reader.pos + ahead).min(reader.file.end)
@@ -571,7 +585,7 @@ impl Cache {
     /// How much stays at each end of a file. With a small cache that is less, or nothing else
     /// would fit.
     fn file_ends(&self) -> u64 {
-        FILE_ENDS.max(self.info.piece_length).min(self.limits.capacity / 4)
+        FILE_ENDS.max(self.info.piece_length).min(self.effective_capacity() / 4)
     }
 
     /// Whether the position is at an end of its file, where a player only looks something up.
@@ -633,7 +647,7 @@ impl Cache {
                 jobs.push(Job::Load { piece: want.piece });
             }
         }
-        let is_changed = !wanted.iter().map(Want::blocks).eq(self.wanted.iter().map(Want::blocks));
+        let is_changed = std::mem::take(&mut self.has_room) || !wanted.iter().map(Want::blocks).eq(self.wanted.iter().map(Want::blocks));
         self.wanted = wanted;
         is_changed
     }
@@ -808,6 +822,11 @@ impl Cache {
     /// Makes room for a piece. Returns `false` if there is none and the piece can wait.
     fn start_piece(&mut self, want: &Want, now: Instant, jobs: &mut Vec<Job>) -> bool {
         let size = self.info.piece_size(want.piece);
+        // Here even a reader has to wait: a disk that is slower than the peers must not fill the RAM
+        if self.unsaved + u64::from(size) > MAX_UNSAVED.min(self.limits.capacity).max(2 * self.info.piece_length) {
+            self.waits_for_disk = true;
+            return false;
+        }
         self.evict(size.into(), jobs);
         if self.filled + u64::from(size) > self.effective_capacity() && !want.urgent {
             return false;
@@ -948,6 +967,7 @@ impl Cache {
         }
         let to_disk = self.limits.on_disk && !self.disk_failed;
         let job = to_disk.then(|| Job::Save { piece: id, data: data.clone() });
+        self.unsaved += if to_disk { data.len() as u64 } else { 0 };
         piece.content = if to_disk { Content::Saving(data) } else { Content::Memory(data) };
         Checked { sources, wake_readers, job }
     }
@@ -956,9 +976,11 @@ impl Cache {
     pub fn saved(&mut self, id: u32, is_saved: bool) {
         self.disk_failed |= !is_saved;
         self.is_stale = true;
+        self.has_room |= std::mem::take(&mut self.waits_for_disk);
         if let Some(piece) = self.pieces.get_mut(&id)
             && let Content::Saving(data) = &mut piece.content
         {
+            self.unsaved -= data.len() as u64;
             piece.content = if is_saved { Content::Disk } else { Content::Memory(std::mem::take(data)) };
         }
     }
@@ -1530,6 +1552,55 @@ mod tests {
         assert_eq!(test.jobs, [Job::Delete { piece: 1 }, Job::Load { piece: 2 }, Job::Load { piece: 3 }]);
         test.cache.lost(0);
         assert_eq!(test.pick(1), [(0, 0)]);
+    }
+
+    #[test]
+    fn a_slow_disk_does_not_fill_the_memory() {
+        let mut test = Test::new(&[400], 20, true);
+        let reader = test.reader(0, true, 0);
+        let (mut waiting, mut position) = (Vec::new(), 0);
+        while let Some((piece, block)) = test.pick(1).first().copied() {
+            if test.receive(piece, block).job.is_some() {
+                waiting.extend(test.cache.checked(piece, true).job);
+            }
+            // the player is as fast as the peers
+            while let Read::Data(data) = test.cache.read(reader, 1 << 20, test.now) {
+                position += data.len();
+                test.cache.advance(reader, data.len() as u64);
+            }
+        }
+        assert_eq!((waiting.len(), position), (20, 20 * PIECE as usize));
+        assert!(!test.cache.update(&mut test.jobs), "nothing has changed yet");
+        let Some(Job::Save { piece, .. }) = waiting.first() else { panic!("no work for the disk") };
+        test.cache.saved(*piece, true);
+        assert!(test.cache.update(&mut test.jobs), "peers have to look for work again");
+        assert_eq!(test.pick(1), [(20, 0)]);
+    }
+
+    #[test]
+    fn preloading_ends_early_if_the_disk_fails() {
+        let blocks = (100 << 20) / BLOCK as usize;
+        let mut test = Test::new(&[blocks], (90 << 20) / u64::from(PIECE), true);
+        let info = Arc::clone(test.cache.info());
+        let reader = test.cache.add_reader(&info.files[0], ReaderKind::Preload { end: 80 << 20 }, 0, test.now);
+        let mut read = 0;
+        loop {
+            match test.cache.read(reader, 1 << 20, test.now) {
+                Read::Data(data) => {
+                    read += data.len() as u64;
+                    test.cache.advance(reader, data.len() as u64);
+                }
+                Read::Wait => {
+                    let (piece, block) = test.pick(1)[0];
+                    if test.receive(piece, block).job.is_some() && test.cache.checked(piece, true).job.is_some() {
+                        test.cache.saved(piece, false);
+                    }
+                }
+                other => break assert_eq!(other, Read::End),
+            }
+        }
+        assert_eq!(read, MAX_ABANDONED / 4 * 3);
+        assert!(test.cache.downloaded() <= MAX_ABANDONED);
     }
 
     #[test]

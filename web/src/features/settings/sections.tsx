@@ -142,6 +142,12 @@ export const SECTIONS: Section[] = [
       },
       {
         kind: 'number',
+        name: 'HalfOpenLimit',
+        label: 'HalfOpenLimit',
+        hint: 'HalfOpenLimitHint',
+      },
+      {
+        kind: 'number',
         name: 'DownloadRateLimit',
         label: 'SettingsDialog.DownloadRateLimit',
         hint: 'Settings.NoLimit',

@@ -477,6 +477,8 @@
   "ExportLibraryCount": "{{count}} torrente în bibliotecă",
   "ExportMagnets": "Descarcă linkurile magnet (.txt)",
   "ExportTorrs": "Descarcă linkurile torrs (.txt)",
+  "HalfOpenLimit": "Peeri încercați simultan",
+  "HalfOpenLimitHint": "Pentru fiecare torrent. Cu cât sunt mai mulți, cu atât mai repede sunt găsiți cei rapizi; reduceți dacă routerul nu face față",
   "HideRawStat": "Ascunde /stat brut",
   "Import": "Importă",
   "ImportLibrary": "Importă biblioteca",

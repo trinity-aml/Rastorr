@@ -21,6 +21,11 @@ In `src/utp` connections are told apart by the address of the peer and the conne
 peer could not have a connection for each of two torrents, and a packet with another ID ended the
 one there was. The unit tests run in a copy, as those of `mtorrent-dht` below.
 
+In `src/pwp/channels.rs` messages may have 256 KiB, as in the Go server: the bitfield of a torrent with
+more than 135,000 pieces is longer than the 16 KiB of the original, which closed the connection. And a
+message that a peer does not take within two minutes ends the connection, which otherwise stayed for
+good, with all that belongs to it, even after its channels were dropped.
+
 ## mtorrent-dht
 
 The original works only over IPv4. Changes:

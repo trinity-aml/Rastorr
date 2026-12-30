@@ -401,6 +401,15 @@ impl IngressProcessor {
             mut source: impl AsyncReadExt + Unpin,
         ) -> io::Result<PeerMessage> {
             let msg_len = source.read_u32().await? as usize;
+            if msg_len > buffer.len() && msg_len <= MAX_LONG_MSG_LEN {
+                // the bitfield of a torrent with many pieces; memory grows only with what arrives
+                let mut long = Vec::new();
+                source.take(msg_len as u64).read_to_end(&mut long).await?;
+                if long.len() < msg_len {
+                    return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+                }
+                return PeerMessage::decode_body(msg_len, &mut &long[..]);
+            }
             if msg_len > buffer.len() {
                 return Err(io::Error::new(
                     io::ErrorKind::OutOfMemory,
@@ -414,6 +423,7 @@ impl IngressProcessor {
         }
 
         const MAX_MSG_LEN: usize = MAX_BLOCK_SIZE + 512; // metadata block + bencoded header
+        const MAX_LONG_MSG_LEN: usize = 256 * 1024; // a bit for each of 2 million pieces
         let mut buffer = [MaybeUninit::<u8>::uninit(); MAX_MSG_LEN];
 
         loop {
@@ -465,6 +475,7 @@ struct EgressProcessor {
 
 impl EgressProcessor {
     const PING_INTERVAL: Duration = sec!(30);
+    const SEND_TIMEOUT: Duration = sec!(120);
 
     async fn write_messages<S: AsyncWriteExt + Unpin>(mut self, mut sink: S) -> io::Result<()> {
         fn channel_closed_err() -> io::Error {
@@ -478,9 +489,12 @@ impl EgressProcessor {
         ) -> io::Result<()> {
             let mut readbuf = ReadBuf::uninit(buffer);
             msg.into().encode(&mut readbuf)?;
-            sink.write_all(readbuf.filled()).await?;
-            sink.flush().await?;
-            Ok(())
+            // without a limit a peer that does not read keeps the connection even after its owner has gone
+            timeout(EgressProcessor::SEND_TIMEOUT, async {
+                sink.write_all(readbuf.filled()).await?;
+                sink.flush().await
+            })
+            .await?
         }
 
         const MAX_MSG_LEN: usize = 32 * 1024 + 64; // 32 KiB outbound block + some header

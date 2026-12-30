@@ -477,6 +477,8 @@
   "ExportLibraryCount": "Торрентов в библиотеке: {{count}}",
   "ExportMagnets": "Скачать magnet-ссылки (.txt)",
   "ExportTorrs": "Скачать torrs-ссылки (.txt)",
+  "HalfOpenLimit": "Одновременные попытки подключения",
+  "HalfOpenLimitHint": "Для каждого торрента. Чем больше, тем раньше находятся быстрые пиры; уменьшите, если роутер не справляется",
   "HideRawStat": "Скрыть сырой /stat",
   "Import": "Импорт",
   "ImportLibrary": "Импорт библиотеки",

@@ -477,6 +477,8 @@
   "ExportLibraryCount": "{{count}} torrents dans la bibliothèque",
   "ExportMagnets": "Télécharger les liens magnet (.txt)",
   "ExportTorrs": "Télécharger les liens torrs (.txt)",
+  "HalfOpenLimit": "Pairs essayés en même temps",
+  "HalfOpenLimitHint": "Pour chaque torrent. Plus il y en a, plus vite les pairs rapides sont trouvés ; réduisez si le routeur ne suit pas",
   "HideRawStat": "Masquer le /stat brut",
   "Import": "Importer",
   "ImportLibrary": "Importer la bibliothèque",

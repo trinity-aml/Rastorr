@@ -145,6 +145,9 @@ After ideas from the fork [TorrServer NextGen](https://github.com/lampac-nextgen
 
 Other differences:
 
+- a torrent has up to 50 peers (`ConnectionsLimit`), the original has 25. Up to 500 of the addresses it knows
+  are tried at the same time (`HalfOpenLimit`), so that the fast peers are found soon; less may help if the
+  router cannot cope with so many
 - a torrent that nobody watches is closed after the time in the settings, also if GStreamer converted it
 - `/cache` starts a torrent and keeps it running, as in the original, but not if the request has
   `"peek": true`. The page asks that way, so looking at the cache there changes nothing

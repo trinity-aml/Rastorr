@@ -61,6 +61,8 @@ pub struct Config {
     pub upload_limit: i64,
     /// Per torrent
     pub connections: usize,
+    /// Connection attempts at the same time, per torrent
+    pub half_open: usize,
     pub public_ipv4: Option<Ipv4Addr>,
     pub public_ipv6: Option<Ipv6Addr>,
     /// Whether to look up the addresses that are not given
@@ -75,6 +77,7 @@ impl Config {
     pub fn new(args: &Args, sets: &BtSets, store: &Store) -> Self {
         let positive = |number: i64| u64::try_from(number).unwrap_or(0);
         let connections = usize::try_from(sets.connections_limit).ok().filter(|limit| *limit > 0).unwrap_or(25);
+        let half_open = usize::try_from(sets.half_open_limit).unwrap_or(0);
         let on_disk = sets.use_disk && !sets.torrents_save_path.is_empty();
         let limits = Limits { capacity: positive(sets.cache_size), ahead: positive(sets.reader_read_a_head), connections, on_disk };
         let mut listen = (None, u16::try_from(sets.peers_listen_port).unwrap_or(0));
@@ -120,6 +123,7 @@ impl Config {
             download_limit: sets.download_rate_limit,
             upload_limit: sets.upload_rate_limit,
             connections,
+            half_open,
             public_ipv4: args.pub_ipv4.as_deref().and_then(|ip| ip.parse().ok()).filter(|ip: &Ipv4Addr| is_public((*ip).into())),
             public_ipv6: args.pub_ipv6.as_deref().and_then(|ip| ip.parse().ok()).filter(|ip: &Ipv6Addr| is_public((*ip).into())),
             finds_public_ip: !args.offline,
@@ -174,6 +178,28 @@ pub struct Shared {
 }
 
 impl Shared {
+    /// For tests without a network
+    #[cfg(test)]
+    pub fn offline(half_open: usize) -> Rc<Self> {
+        let config = Config { half_open, ..super::tests::config(super::torrent::tests::settings(64 << 20, None)) };
+        Rc::new(Self {
+            known_ips: public_ip::channel(&config).1,
+            config,
+            peer_id: [0; 20],
+            key: 1,
+            port: Cell::new(0),
+            download_limiter: Limiter::new(0),
+            upload_limiter: Limiter::new(0),
+            tracker_client: None,
+            dht: Vec::new(),
+            half_open: Cell::new(0),
+            banned: RefCell::default(),
+            past: Cell::default(),
+            utp_v4: None,
+            utp_v6: None,
+        })
+    }
+
     pub fn is_blocked(&self, ip: IpAddr) -> bool {
         self.config.blocklist.contains(ip) || self.banned.borrow().contains(&ip)
     }

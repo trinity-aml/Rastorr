@@ -24,7 +24,7 @@ const PIECE: usize = 256 << 10;
 const SIZE: usize = 40 * PIECE + 1000;
 const FIRST_FILE: usize = 3 * PIECE + 5;
 
-fn config(cache: super::torrent::CacheSettings) -> Config {
+pub fn config(cache: super::torrent::CacheSettings) -> Config {
     Config {
         cache,
         listen_ip: Some([127, 0, 0, 1].into()),
@@ -42,6 +42,7 @@ fn config(cache: super::torrent::CacheSettings) -> Config {
         download_limit: 0,
         upload_limit: 0,
         connections: 25,
+        half_open: 500,
         public_ipv4: None,
         public_ipv6: None,
         finds_public_ip: false,

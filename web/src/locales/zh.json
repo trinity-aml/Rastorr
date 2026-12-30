@@ -477,6 +477,8 @@
   "ExportLibraryCount": "库中有 {{count}} 个种子",
   "ExportMagnets": "下载磁力链接 (.txt)",
   "ExportTorrs": "下载 torrs 链接 (.txt)",
+  "HalfOpenLimit": "同时尝试连接的节点数",
+  "HalfOpenLimitHint": "按每个种子计算。数值越大，越快找到高速节点；如果路由器无法承受，请调小",
   "HideRawStat": "隐藏原始 /stat",
   "Import": "导入",
   "ImportLibrary": "导入库",

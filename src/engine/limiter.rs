@@ -12,6 +12,8 @@ pub struct Limiter {
     /// Bytes per second, 0 for no limit
     rate: f64,
     bucket: Mutex<Bucket>,
+    /// Those who wait stand in line, and only the first has taken anything
+    turn: tokio::sync::Mutex<()>,
 }
 
 struct Bucket {
@@ -23,7 +25,7 @@ impl Limiter {
     /// `rate` is in KB/s as in the settings; 0 and less mean no limit.
     pub fn new(rate: i64) -> Self {
         let rate = rate.max(0) as f64 * 1024.0;
-        Self { rate, bucket: Mutex::new(Bucket { bytes: rate.max(MIN_BURST), filled: Instant::now() }) }
+        Self { rate, bucket: Mutex::new(Bucket { bytes: rate.max(MIN_BURST), filled: Instant::now() }), turn: tokio::sync::Mutex::default() }
     }
 
     pub fn is_unlimited(&self) -> bool {
@@ -43,18 +45,36 @@ impl Limiter {
         Duration::from_secs_f64((-bucket.bytes / self.rate).max(0.0))
     }
 
-    /// Takes `bytes` and waits until they may be transferred.
+    /// Takes `bytes` and waits until they may be transferred. Who leaves before that takes nothing.
     pub async fn wait_for(&self, bytes: u64) {
+        if self.is_unlimited() {
+            return;
+        }
+        let _turn = self.turn.lock().await;
         let pause = self.take(bytes);
         // even an empty sleep takes a millisecond, which would limit a connection to 10 MB/s
         if !pause.is_zero() {
+            let mut taken = Taken { limiter: self, bytes };
             tokio::time::sleep(pause).await;
+            taken.bytes = 0;
         }
     }
 
     /// Gives back bytes that were not used.
     pub fn give_back(&self, bytes: u64) {
         self.bucket.lock().unwrap().bytes += bytes as f64;
+    }
+}
+
+/// Gives back what was taken for nothing
+struct Taken<'a> {
+    limiter: &'a Limiter,
+    bytes: u64,
+}
+
+impl Drop for Taken<'_> {
+    fn drop(&mut self) {
+        self.limiter.give_back(self.bytes);
     }
 }
 
@@ -74,5 +94,15 @@ mod tests {
         limiter.give_back(100 << 10);
         assert_eq!(limiter.take(16 << 10), Duration::ZERO);
         assert_eq!(Limiter::new(0).take(u64::MAX), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn who_does_not_wait_until_the_end_takes_nothing() {
+        let limiter = Limiter::new(64);
+        limiter.wait_for(64 << 10).await;
+        for _ in 0..25 {
+            assert!(tokio::time::timeout(Duration::from_millis(1), limiter.wait_for(64 << 10)).await.is_err());
+        }
+        assert!(limiter.take(64 << 10) <= Duration::from_secs(1));
     }
 }

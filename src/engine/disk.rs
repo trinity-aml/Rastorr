@@ -5,18 +5,34 @@ use bytes::Bytes;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Ends the name of a piece that is being written.
 const UNFINISHED: &str = ".tmp";
 
+/// The directories in use, with the number of the [`PieceDir`]. A torrent that ends must not delete the
+/// pieces of the same one that was started again, so directories are opened and deleted one at a time.
+static IN_USE: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
+static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+fn in_use() -> MutexGuard<'static, BTreeMap<PathBuf, usize>> {
+    IN_USE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The directory with the pieces of one torrent.
-pub struct PieceDir(PathBuf);
+pub struct PieceDir {
+    path: PathBuf,
+    number: usize,
+}
 
 impl PieceDir {
     /// Creates the directory if needed. Returns the pieces in it with their sizes.
     pub fn open(base: &Path, hash: InfoHash) -> io::Result<(Self, Vec<(u32, u64)>)> {
         let path = base.join(hash.to_string());
+        let mut in_use = in_use();
         fs::create_dir_all(&path)?;
         let mut pieces = Vec::new();
         for entry in fs::read_dir(&path)? {
@@ -32,16 +48,26 @@ impl PieceDir {
                 pieces.push((piece, meta.len()));
             }
         }
-        Ok((Self(path), pieces))
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        in_use.insert(path.clone(), number);
+        Ok((Self { path, number }, pieces))
+    }
+
+    /// From now on the directory may be deleted.
+    pub fn release(&self) {
+        let mut in_use = in_use();
+        if in_use.get(&self.path) == Some(&self.number) {
+            in_use.remove(&self.path);
+        }
     }
 
     fn file(&self, piece: u32) -> PathBuf {
-        self.0.join(piece.to_string())
+        self.path.join(piece.to_string())
     }
 
     /// Writes a piece. Its file appears only when it is complete.
     pub fn save(&self, piece: u32, data: &[u8]) -> io::Result<()> {
-        let unfinished = self.0.join(format!("{piece}{UNFINISHED}"));
+        let unfinished = self.path.join(format!("{piece}{UNFINISHED}"));
         let result = fs::write(&unfinished, data).and_then(|()| fs::rename(&unfinished, self.file(piece)));
         if result.is_err() {
             let _ = fs::remove_file(&unfinished);
@@ -71,13 +97,24 @@ impl PieceDir {
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
     }
 }
 
-/// Deletes the pieces of a torrent. Files that are not pieces stay, and so does their directory.
+impl Drop for PieceDir {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+/// Deletes the pieces of a torrent that does not run. Files that are not pieces stay, and so does
+/// their directory.
 pub fn remove(base: &Path, hash: InfoHash) {
     let path = base.join(hash.to_string());
+    let in_use = in_use();
+    if in_use.contains_key(&path) {
+        return;
+    }
     let Ok(entries) = fs::read_dir(&path) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
@@ -120,9 +157,13 @@ mod tests {
         assert!(!dir.path().join("4.tmp").exists());
         assert_eq!(torrents(base.path()), [hash]);
         remove(base.path(), hash);
-        assert!(!dir.path().join("3").exists() && dir.path().join("notes.txt").exists());
-        fs::remove_file(dir.path().join("notes.txt")).unwrap();
+        assert!(dir.path().join("3").exists(), "it is in use");
+        let path = dir.path().to_owned();
+        drop(dir);
         remove(base.path(), hash);
-        assert!(!dir.path().exists());
+        assert!(!path.join("3").exists() && path.join("notes.txt").exists());
+        fs::remove_file(path.join("notes.txt")).unwrap();
+        remove(base.path(), hash);
+        assert!(!path.exists());
     }
 }

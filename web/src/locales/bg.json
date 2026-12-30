@@ -477,6 +477,8 @@
   "ExportLibraryCount": "{{count}} торента в библиотеката",
   "ExportMagnets": "Изтегли magnet връзки (.txt)",
   "ExportTorrs": "Изтегли torrs връзки (.txt)",
+  "HalfOpenLimit": "Едновременни опити за свързване",
+  "HalfOpenLimitHint": "За всеки торент. Колкото повече са, толкова по-скоро се намират бързите пиъри; намалете, ако рутерът не се справя",
   "HideRawStat": "Скрий суровия /stat",
   "Import": "Импорт",
   "ImportLibrary": "Импорт на библиотека",

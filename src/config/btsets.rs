@@ -30,6 +30,8 @@ wss://tracker.openwebtorrent.com";
 const MB: i64 = 1024 * 1024;
 /// Peers per torrent
 const CONNECTIONS_LIMIT: i64 = 50;
+/// Peers of a torrent that are tried at the same time
+const HALF_OPEN_LIMIT: i64 = 500;
 
 /// A Torznab indexer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -144,6 +146,8 @@ pub struct BtSets {
     /// In KB/s, 0 - no limit
     pub upload_rate_limit: i64,
     pub connections_limit: i64,
+    /// How many peers of a torrent are tried at the same time until one of them answers or not
+    pub half_open_limit: i64,
     pub peers_listen_port: i64,
 
     #[serde(rename = "EnableLPD")]
@@ -177,7 +181,7 @@ impl GoFields for BtSets {
         "ForceEncrypt", "RetrackersMode", "TrackersListURL", "DefaultTrackers", "TorrentDisconnectTimeout",
         "EnableDebug", "EnableDLNA", "EnableBonjour", "FriendlyName", "EnableRutorSearch", "RutorListURL", "EnableTorznabSearch",
         "TorznabUrls", "EnableJacRedSearch", "JacRedUrl", "JacRedKey", "TMDBSettings", "EnableIPv6", "DisableTCP", "DisableUTP", "DisableUPNP", "DisableDHT",
-        "DisablePEX", "DisableUpload", "DownloadRateLimit", "UploadRateLimit", "ConnectionsLimit", "PeersListenPort",
+        "DisablePEX", "DisableUpload", "DownloadRateLimit", "UploadRateLimit", "ConnectionsLimit", "HalfOpenLimit", "PeersListenPort",
         "EnableLPD", "LPDIPv6", "SslPort", "SslCert", "SslKey", "ResponsiveMode", "ShowFSActiveTorr",
         "StoreSettingsInJson", "StoreViewedInJson", "TrackTimecode", "MergeAllM3U",
         // TorznabConfig
@@ -194,6 +198,7 @@ impl BtSets {
             cache_size: 64 * MB,
             preload_cache: 50,
             connections_limit: CONNECTIONS_LIMIT,
+            half_open_limit: HALF_OPEN_LIMIT,
             retrackers_mode: 1,
             default_trackers: DEFAULT_TRACKERS.into(),
             torrent_disconnect_timeout: 30,
@@ -215,6 +220,9 @@ impl BtSets {
         }
         if self.connections_limit == 0 {
             self.connections_limit = CONNECTIONS_LIMIT;
+        }
+        if self.half_open_limit <= 0 {
+            self.half_open_limit = HALF_OPEN_LIMIT;
         }
         if self.torrent_disconnect_timeout == 0 {
             self.torrent_disconnect_timeout = 30;
@@ -241,6 +249,9 @@ impl BtSets {
         self.keep_one_transport();
         if self.tmdb_settings.api_url.is_empty() {
             self.tmdb_settings = TmdbConfig::standard();
+        }
+        if self.half_open_limit <= 0 {
+            self.half_open_limit = HALF_OPEN_LIMIT;
         }
         if raw.get("EnableBonjour").is_none() {
             self.enable_bonjour = true;
@@ -286,6 +297,11 @@ mod tests {
         let mut sets = BtSets { reader_read_a_head: 1, preload_cache: 500, use_disk: true, ..Default::default() };
         sets.sanitize();
         assert_eq!((sets.cache_size, sets.connections_limit, sets.torrent_disconnect_timeout), (64 * MB, 50, 30));
+        assert_eq!(sets.half_open_limit, HALF_OPEN_LIMIT);
+        // what an older version has saved
+        let mut old = BtSets::default();
+        old.upgrade(&serde_json::Value::Null);
+        assert_eq!(old.half_open_limit, HALF_OPEN_LIMIT);
         assert_eq!((sets.reader_read_a_head, sets.preload_cache, sets.use_disk), (5, 100, false));
     }
 
