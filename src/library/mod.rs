@@ -491,6 +491,20 @@ impl Library {
         }
     }
 
+    /// Ends a torrent unless somebody watches it. A connection that has just been closed is noticed
+    /// only a moment later.
+    pub async fn drop_unwatched(&self, hash: InfoHash) {
+        let Some(entry) = self.entries().get(&hash).cloned() else { return };
+        for _ in 0..20 {
+            if entry.torrent.reader_count() == 0 {
+                self.close(&entry);
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        entry.touch();
+    }
+
     /// Ends a torrent and deletes it together with its cache.
     pub async fn remove(&self, hash: InfoHash) {
         if self.store.read_only() {

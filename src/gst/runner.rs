@@ -269,6 +269,7 @@ impl Runner {
             let part = cues.segments.get(index).ok_or(Error::Exhausted)?;
             self.reader.set_target(part, self.film.cue_tolerance(cues.scale));
         }
+        self.reader.set_last(self.film.is_last(index));
         // there may be enough data for it already
         let deadline = Instant::now() + READ_LIMIT;
         let mut is_over = self.advance().map(|()| false);

@@ -102,7 +102,8 @@ impl Store {
 impl State {
     fn add(&mut self, vtt: &str, offset: u64, max_back: u64) {
         static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
-            let time = r"([0-9]{2,}:[0-9]{2}:[0-9]{2}[.,][0-9]{3})";
+            // the hours may be left out
+            let time = r"((?:[0-9]{2,}:)?[0-9]{2}:[0-9]{2}[.,][0-9]{3})";
             let entry = format!(r"(?ms)(?:^|\n)(?:[^\n]*\n)?{time}[ \t]+-->[ \t]+{time}[^\n]*\n(.*?)(?:\n[ \t]*\n)");
             Regex::new(&entry).expect("the pattern is valid")
         });
@@ -142,8 +143,8 @@ pub fn empty_segment(start: u64) -> String {
 
 fn parse_clock(text: &str) -> Option<u64> {
     let (time, millis) = text.split_once(['.', ','])?;
-    let mut parts = time.split(':').map(str::parse::<u64>);
-    let (hours, minutes, seconds) = (parts.next()?.ok()?, parts.next()?.ok()?, parts.next()?.ok()?);
+    let mut parts = time.rsplit(':').map(str::parse::<u64>);
+    let (seconds, minutes, hours) = (parts.next()?.ok()?, parts.next()?.ok()?, parts.next().unwrap_or(Ok(0)).ok()?);
     if minutes > 59 || seconds > 59 {
         return None;
     }
@@ -204,11 +205,14 @@ mod tests {
     #[test]
     fn times() {
         assert_eq!(parse_clock("01:02:03.004"), Some(3_723_004_000_000));
+        assert_eq!(parse_clock("02:03.004"), Some(123_004_000_000));
         assert_eq!((parse_clock("00:60:00.000"), parse_clock("99999999999999999:00:00.000")), (None, None));
         assert_eq!(clock(360_061_234_999_999), "100:01:01.234");
         assert!(Store::complete("WEBVTT\n\n").is_none());
         let whole = Store::complete("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nlast").unwrap();
         assert!(whole.segment(&(0..SECOND * 2)).contains("last"));
+        let short = Store::complete("WEBVTT\n\n00:01.000 --> 00:02.000\nlast").unwrap();
+        assert_eq!(short.segment(&(0..SECOND * 2)), whole.segment(&(0..SECOND * 2)));
     }
 
     #[tokio::test(start_paused = true)]

@@ -7,7 +7,7 @@ mod init;
 mod reader;
 
 pub use init::Variant;
-pub use reader::{Reader, Segment};
+pub use reader::{Reader, SHORT_END, Segment};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum Mp4Error {

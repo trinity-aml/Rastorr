@@ -4,6 +4,7 @@ use super::Error;
 use super::config::Config;
 use super::cues::Timeline;
 use super::discover::{Probe, Track, VideoCodec};
+use super::mp4::SHORT_END;
 use std::ops::Range;
 
 const SECOND: u64 = 1_000_000_000;
@@ -39,7 +40,8 @@ impl Film {
         match (&self.cues, self.duration()) {
             (Some(cues), _) => Some(cues.segments.len()),
             (None, 0) => None,
-            (None, duration) => usize::try_from(duration.div_ceil(self.config.segment_ns())).ok(),
+            // audio is often a little longer than the video, but nothing comes for a segment of that
+            (None, duration) => usize::try_from(duration.saturating_sub(SHORT_END).div_ceil(self.config.segment_ns()).max(1)).ok(),
         }
     }
 
@@ -47,6 +49,11 @@ impl Film {
     pub fn count(&self) -> usize {
         let of_unknown = UNKNOWN_DURATION.div_ceil(self.config.segment_ns());
         self.known_count().unwrap_or_else(|| usize::try_from(of_unknown).unwrap_or(usize::MAX))
+    }
+
+    /// Whether this is the last segment of a film that is cut into equal parts. It goes on to the end.
+    pub fn is_last(&self, index: usize) -> bool {
+        self.cues.is_none() && self.known_count() == index.checked_add(1)
     }
 
     /// Checks the number of a segment.
@@ -78,6 +85,7 @@ impl Film {
         let end = start.saturating_add(self.config.segment_ns());
         match self.duration() {
             0 => start..end,
+            duration if self.is_last(index) => start..duration.max(start),
             duration => start..end.min(duration).max(start),
         }
     }
@@ -90,6 +98,9 @@ impl Film {
             return cues.segments.iter().position(|segment| time < segment.end).unwrap_or(cues.segments.len());
         }
         let index = usize::try_from(time / self.config.segment_ns()).unwrap_or(usize::MAX);
+        if let Some(count) = self.known_count().filter(|_| time < self.duration()) {
+            return index.min(count - 1);
+        }
         // the end of the film is counted in whole seconds here
         let whole = usize::try_from(self.probe.seconds().unsigned_abs().div_ceil(self.config.segment_ns() / SECOND)).unwrap_or(usize::MAX);
         if whole > 0 { index.min(whole) } else { index }
@@ -213,6 +224,10 @@ pub mod tests {
         assert!(film.check(16).is_ok());
         assert_eq!(film.check(17), Err(Error::Exhausted));
         assert_eq!([-1, 0, 5, 6, 99, 100, 5000].map(|seconds| film.index_at(seconds)), [0, 0, 0, 1, 16, 16, 17]);
+        // a little sound after the picture is no segment
+        film.probe.duration_ns = 96_300_000_000;
+        assert_eq!((film.count(), film.range_of(15), film.index_at(96)), (16, 90 * SECOND..96_300_000_000, 15));
+        assert!(film.is_last(15) && !film.is_last(14) && film.check(16).is_err());
         film.probe.duration_ns = 0;
         assert_eq!((film.count(), film.index_at(5000), film.range_of(20)), (2000, 833, 120 * SECOND..126 * SECOND));
         assert!(film.check(1_000_000).is_ok());

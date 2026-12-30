@@ -333,7 +333,7 @@ impl Service {
         remove_all(vec![task]).await;
         let is_watched = lock(&self.tasks).keys().any(|other| hash_of(other) == hash_of(id));
         match parse_hash(hash_of(id)) {
-            Ok(hash) if drops && !is_watched => self.library.drop_torrent(hash),
+            Ok(hash) if drops && !is_watched => self.library.drop_unwatched(hash).await,
             Ok(hash) => self.library.touch(hash),
             Err(_) => {}
         }

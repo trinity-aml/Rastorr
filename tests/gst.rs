@@ -239,9 +239,10 @@ fn encoding_with_the_processor() {
     let master = cinema.text("/master.m3u8?index=1&audio=1");
     assert!(master.contains("CODECS=\"avc1.42") && master.contains("BANDWIDTH=695000,"), "{master}");
     let init = cinema.ok("/init.mp4");
-    // the film is a little longer than its pictures, and nothing is in the last segment then
+    // the film is a little longer than its pictures: that is no segment of its own
     let list = cinema.text("/video.m3u8");
-    let count = list.matches("#EXTINF:5,").count();
+    assert!(list.contains("#EXTINF:5.064,\nseg/5.m4s\n#EXT-X-ENDLIST"), "{list}");
+    let count = list.matches("#EXTINF:").count();
     let segments: Vec<_> = (0..count).map(|i| contents(&cinema.ok(&format!("/seg/{i}.m4s")))).collect();
     assert_eq!((count, segments.iter().map(|(_, pictures, _)| pictures).sum::<u64>()), (6, 300));
     let scale = timescale(&init) as u64;
@@ -320,6 +321,40 @@ fn a_closed_player_leaves_nothing_but_the_torrent() {
     cinema.ok(".tv/seg/0.m4s");
     assert!(has_task());
     assert_eq!((close(), has_task(), cinema.has_torrent()), (200, false, true));
+    cinema.server.stop();
+}
+
+#[test]
+fn a_closed_player_does_not_disturb_others_who_read_the_file() {
+    let config = r#"{"TranscodeH264":true,"HardwareAcceleration":false,"X264Ultrafast":true}"#;
+    let Some(cinema) = open("film.mkv", config) else { return };
+    cinema.lose_data();
+    let mut stream = TcpStream::connect(cinema.server.http()).unwrap();
+    let start = 5 * PIECE - 64;
+    write!(stream, "GET /play/{}/1 HTTP/1.1\r\nHost: x\r\nRange: bytes={start}-\r\n\r\n", cinema.hash).unwrap();
+    stream.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+    // what comes after these bytes is not there yet, so the request stays open
+    let mut received = Vec::new();
+    let mut read = |stream: &mut TcpStream| {
+        let mut part = [0; 1024];
+        loop {
+            match stream.read(&mut part) {
+                Ok(0) => return false,
+                Ok(count) => received.extend_from_slice(&part[..count]),
+                Err(err) => return matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut),
+            }
+        }
+    };
+    assert!(read(&mut stream));
+    let remove = || cinema.server.get(&format!("/gst/remove?hash={}", cinema.hash)).status;
+    assert_eq!(remove(), 200);
+    assert!(read(&mut stream), "the other one was cut off");
+    assert!(received.starts_with(b"HTTP/1.1 206") && cinema.has_torrent());
+    // nobody is left
+    drop(stream);
+    cinema.ok("/master.m3u8?index=1");
+    assert_eq!(remove(), 200);
+    assert!(!cinema.has_torrent());
     cinema.server.stop();
 }
 

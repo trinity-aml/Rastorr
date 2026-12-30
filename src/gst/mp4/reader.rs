@@ -12,6 +12,11 @@ use std::ops::Range;
 const SECOND: u64 = 1_000_000_000;
 /// No box can be larger, because the places of samples are counted with 31 bits.
 const MAX_BOX: u64 = i32::MAX as u64;
+/// The muxer writes the audio at most a segment later than the video of the same time, so audio that
+/// is behind by a segment and this many seconds has ended.
+const MAX_AUDIO_LAG: u64 = 4;
+/// What remains at the end goes with the last segment if it is not longer, in nanoseconds.
+pub const SHORT_END: u64 = 400_000_000;
 /// Memory for a box that is still coming is taken at once up to this size.
 const MAX_RESERVED: usize = 256 * 1024 * 1024;
 
@@ -35,15 +40,22 @@ struct Track {
     /// the next fragment comes
     usual_duration: u32,
     queue: Vec<Fragment>,
+    /// Where the last fragment ended, also if it is not in the queue any more
+    end: u64,
 }
 
 impl Track {
     fn new(info: TrackInfo) -> Self {
-        Self { info, usual_duration: 0, queue: Vec::new() }
+        Self { info, usual_duration: 0, queue: Vec::new(), end: 0 }
     }
 
-    fn end(&self) -> u64 {
-        self.queue.last().map_or(0, Fragment::end)
+    fn push(&mut self, fragment: Fragment) {
+        self.end = fragment.end();
+        self.queue.push(fragment);
+    }
+
+    fn end_ns(&self) -> Result<u64> {
+        to_ns(self.end, self.info.timescale)
     }
 }
 
@@ -84,6 +96,10 @@ pub struct Reader {
     done: (u64, u64),
     /// The duration of the next segment and how exact that is
     target: Option<(u64, u64)>,
+    /// The next segment is the last one that anybody will ask for
+    is_last: bool,
+    /// No more data will come
+    is_over: bool,
 }
 
 impl Reader {
@@ -106,6 +122,8 @@ impl Reader {
             sequence: 1,
             done: (0, 0),
             target: None,
+            is_last: false,
+            is_over: false,
         }
     }
 
@@ -122,6 +140,11 @@ impl Reader {
     /// Tells which part of the film the next segment is.
     pub fn set_target(&mut self, part: &Range<u64>, tolerance: u64) {
         self.target = Some((part.end.saturating_sub(part.start), tolerance.max(1)));
+    }
+
+    /// Tells whether the next segment is the last one. It gets what little remains after it.
+    pub fn set_last(&mut self, is_last: bool) {
+        self.is_last = is_last;
     }
 
     /// The start of the file if it has just been completed.
@@ -149,16 +172,23 @@ impl Reader {
 
     /// The next segment when no more data will come, or `None` if there is nothing left.
     pub fn finish(&mut self) -> Result<Option<Segment>> {
+        self.is_over = true;
         if let Some(segment) = self.next()? {
             return Ok(Some(segment));
         }
         let (video, audio) = (queued(&self.video), queued(&self.audio));
         if (video, audio) != (0, 0) && (!self.by_cues || self.target.is_some()) {
-            let selected = if video > 0 { self.select_audio()? } else { 0 };
+            let selected = if video > 0 { self.select_audio()? } else { self.select_only_audio()? };
             let segment = self.build(video, if selected > 0 { selected } else { audio })?;
-            if let (true, Some(audio)) = (video > 0, &mut self.audio) {
-                // nobody hears what comes after the picture
-                audio.queue.clear();
+            if let Some(audio) = &mut self.audio {
+                let rest = match audio.queue.first() {
+                    Some(first) => audio.end_ns()?.saturating_sub(to_ns(first.start, first.timescale)?),
+                    None => 0,
+                };
+                // hardly anybody hears what is left after the picture, unless the film goes on with it
+                if video > 0 && (self.by_cues || self.is_last || rest <= SHORT_END) {
+                    audio.queue.clear();
+                }
             }
             return Ok(Some(segment));
         }
@@ -230,9 +260,23 @@ impl Reader {
             b"mdat" => {
                 if let Some((mut fragment, distance)) = self.pending.take() {
                     fragment.attach(data.split_off(header.len), distance + header.len as u64)?;
+                    // after a jump to where the audio ends, the muxer writes the rest of it much later
+                    if let Some(audio) = self.audio.as_ref().filter(|audio| audio.info.id == fragment.track) {
+                        let sent = self.video.as_ref().map_or(Ok(0), |video| to_ns(self.done.0, video.info.timescale))?;
+                        let (sent, mut end) = (to_units(sent, Some(audio)), fragment.start);
+                        let late = fragment.samples().take_while(|sample| {
+                            end = end.saturating_add(sample.duration.into());
+                            end <= sent
+                        });
+                        match late.count() {
+                            0 => {}
+                            count if count == fragment.samples().count() => return Ok(()),
+                            count => fragment = fragment.split_off(count),
+                        }
+                    }
                     let mut tracks = self.video.iter_mut().chain(&mut self.audio);
                     if let Some(track) = tracks.find(|track| track.info.id == fragment.track) {
-                        track.queue.push(fragment);
+                        track.push(fragment);
                     }
                 }
             }
@@ -280,11 +324,22 @@ impl Reader {
         }
         let Some(video) = &self.video else { return Ok(None) };
         let video_end = video.queue[count - 1].end();
-        let audio_count = if self.audio.is_some() { self.select_audio_until(video_end)? } else { 0 };
-        if self.audio.is_some() && audio_count == 0 {
-            return Ok(None);
+        let mut audio_count = if self.audio.is_some() { self.select_audio_until(video_end)? } else { 0 };
+        if let (Some(audio), 0) = (&self.audio, audio_count) {
+            if !self.has_audio_ended()? {
+                return Ok(None);
+            }
+            audio_count = audio.queue.len();
         }
         self.build(count, audio_count).map(Some)
+    }
+
+    /// Whether the audio ends before the video, or has a long gap. Without this all of the video would
+    /// be kept until the film ends.
+    fn has_audio_ended(&self) -> Result<bool> {
+        let (Some(video), Some(audio)) = (&self.video, &self.audio) else { return Ok(true) };
+        let max_lag = self.segment_seconds.saturating_add(MAX_AUDIO_LAG).saturating_mul(SECOND);
+        Ok(self.is_over || video.end_ns()?.saturating_sub(audio.end_ns()?) > max_lag)
     }
 
     /// How many fragments of the video make a segment, 0 if there are not enough.
@@ -303,6 +358,12 @@ impl Reader {
         }
         let target = self.segment_seconds.saturating_mul(timescale);
         let duration = |count: usize| track.queue[..count].iter().map(|fragment| fragment.duration).sum::<u64>();
+        // the last one has to end with the film if that is very soon after it
+        let rest = |count: usize| to_ns(track.end.saturating_sub(track.queue[count - 1].end()), track.info.timescale);
+        if self.is_last {
+            let count = ends.into_iter().find(|count| duration(*count) >= target).unwrap_or(0);
+            return Ok(if count > 0 && rest(count)? > 2 * SHORT_END { count } else { 0 });
+        }
         let (last_end, count) = self.done;
         let lead = last_end.saturating_sub(count.saturating_mul(target));
         let is_ahead = self.max_lead > 0 && lead > 0 && lead >= (self.segment_seconds + self.max_lead).saturating_mul(timescale);
@@ -342,7 +403,16 @@ impl Reader {
     }
 
     fn select_audio(&mut self) -> Result<usize> {
-        let end = self.video.as_ref().map_or(0, Track::end);
+        let end = self.video.as_ref().map_or(0, |video| video.end);
+        self.select_audio_until(end)
+    }
+
+    /// The same for a part of the film without a picture
+    fn select_only_audio(&mut self) -> Result<usize> {
+        let (Some(video), Some(audio)) = (&self.video, &self.audio) else { return Ok(0) };
+        let (Some(first), false) = (audio.queue.first(), self.is_last || self.by_cues) else { return Ok(0) };
+        let end = to_ns(first.start, first.timescale)?.saturating_add(self.segment_seconds.saturating_mul(SECOND));
+        let end = to_units(end, Some(video));
         self.select_audio_until(end)
     }
 
@@ -519,10 +589,99 @@ mod tests {
         assert_eq!((tracks[1].0, tracks[1].1, tracks[1].2), (2, 72_000, tracks[0].2 + 100));
         // the rest goes with the next, and what is after the end of the video is dropped
         reader.push(&muxed(2, 60 * 1024, &[1024; 60], 10, SYNC));
+        reader.set_last(true);
         let segment = reader.finish().unwrap().unwrap();
         assert_eq!(tracks_of(&segment)[1].1, 72_000 + 47 * 1024);
         assert_eq!(segment.parts[1..].iter().map(Bytes::len).collect::<Vec<_>>(), [100, 130, 340]);
         assert_eq!(reader.finish().unwrap(), None);
+    }
+
+    #[test]
+    fn audio_may_end_before_the_video() {
+        let mut reader = reader(true, 2, 0);
+        reader.push(&muxed(2, 0, &[1024; 141], 10, SYNC));
+        // 3 seconds of audio and 20 of video
+        let mut segments = Vec::new();
+        for second in 0..20 {
+            reader.push(&muxed(1, second * 1000, &[1000], 100, SYNC));
+            segments.extend(reader.next().unwrap());
+            let queued = reader.video.as_ref().unwrap().queue.len();
+            assert!(queued <= 11, "{queued} s of video wait");
+        }
+        while let Some(segment) = reader.finish().unwrap() {
+            segments.push(segment);
+        }
+        assert_eq!(segments.iter().map(times).collect::<Vec<_>>(), (0..10).map(|i| (f64::from(i * 2), f64::from(i * 2 + 2))).collect::<Vec<_>>());
+        let audio: usize = segments.iter().map(|segment| segment.len()).sum::<usize>() - segments.iter().map(|segment| segment.parts[0].len()).sum::<usize>() - 2000;
+        assert_eq!(audio, 1410, "all of the audio is there");
+        assert_eq!(segments.iter().map(|segment| tracks_of(segment).len()).collect::<Vec<_>>(), [2, 2, 1, 1, 1, 1, 1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn audio_that_comes_too_late_is_left_out() {
+        let mut reader = reader(true, 2, 0);
+        (0..7).for_each(|second| reader.push(&muxed(1, second * 1000, &[1000], 100, SYNC)));
+        let first = [(); 3].map(|()| times(&reader.next().unwrap().unwrap()));
+        assert_eq!(first, [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0)], "nobody waits for it");
+        reader.push(&muxed(2, 0, &[1024; 47], 10, SYNC));
+        // the audio goes on after a gap, from 3.5 seconds
+        reader.push(&muxed(2, 168_000, &[1024; 188], 10, SYNC));
+        (7..9).for_each(|second| reader.push(&muxed(1, second * 1000, &[1000], 100, SYNC)));
+        reader.push(&muxed(2, 360_512, &[1024; 47], 10, SYNC));
+        let segment = reader.next().unwrap().unwrap();
+        // the first piece that is still heard after 6 seconds, and the last before 8
+        assert_eq!((times(&segment), tracks_of(&segment)[1].1), ((6.0, 8.0), 287_808));
+    }
+
+    #[test]
+    fn segments_by_the_index_go_on_without_audio() {
+        let mut reader = Reader::new(2, 0, true);
+        reader.push(&init(true));
+        reader.push(&atom(b"styp", &[b"msdh"]));
+        reader.push(&muxed(2, 0, &[1024; 47], 10, SYNC));
+        (0..6).for_each(|second| reader.push(&muxed(1, second * 1000, &[1000], 100, SYNC)));
+        let mut segments = Vec::new();
+        for part in 0..3 {
+            reader.set_target(&(part * 2 * SECOND..(part + 1) * 2 * SECOND), 1000);
+            segments.push(times(&reader.finish().unwrap().unwrap()));
+        }
+        assert_eq!(segments, [(0.0, 2.0), (2.0, 4.0), (4.0, 6.0)]);
+        assert_eq!(reader.finish().unwrap(), None);
+    }
+
+    #[test]
+    fn the_last_segment_ends_with_the_film() {
+        let film = |is_last: bool, rest: u32| {
+            let mut reader = reader(false, 2, 0);
+            reader.set_last(is_last);
+            for start in [0, 1000, 2000] {
+                reader.push(&muxed(1, start, &[if start == 2000 { rest } else { 1000 }], 100, SYNC));
+            }
+            let mut segments: Vec<_> = reader.next().unwrap().iter().map(times).collect();
+            while let Some(segment) = reader.finish().unwrap() {
+                segments.push(times(&segment));
+            }
+            segments
+        };
+        assert_eq!(film(false, 100), [(0.0, 2.0), (2.0, 2.1)]);
+        assert_eq!(film(true, 100), [(0.0, 2.1)]);
+        assert_eq!(film(true, 5000), [(0.0, 2.0), (2.0, 7.0)], "it does not wait for what is not expected");
+    }
+
+    #[test]
+    fn audio_may_go_on_after_the_video() {
+        let film = |samples: usize| {
+            let mut reader = reader(true, 2, 0);
+            reader.push(&muxed(1, 0, &[1000], 100, SYNC));
+            reader.push(&muxed(2, 0, &vec![1024; samples], 10, SYNC));
+            let mut count = 0;
+            while reader.finish().unwrap().is_some() {
+                count += 1;
+            }
+            count
+        };
+        // 1.2 seconds, and 6
+        assert_eq!((film(56), film(281)), (1, 4));
     }
 
     #[test]
