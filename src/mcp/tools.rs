@@ -7,7 +7,7 @@ use crate::config::records::{Viewed, query_escape};
 use crate::engine::metainfo::parse_hash;
 use crate::engine::names::{base, media_type};
 use crate::engine::torrshash;
-use crate::library::status::{FileStat, TorrentStatus};
+use crate::library::status::{FileStat, TorrentStatus, saved_files};
 use crate::library::{Details, Found, link};
 use crate::search::{Sources, TorrentDetails, torznab};
 use crate::web::api::blocking;
@@ -36,6 +36,11 @@ pub struct Tools {
 
 impl Tools {
     /// Runs a tool with arguments that have been checked.
+    /// Whether a tool changes nothing but takes long, so that it can stop if nobody waits for the answer.
+    pub fn may_stop(name: &str) -> bool {
+        matches!(name, "get_next_unwatched" | "search_torrents")
+    }
+
     pub async fn run(&self, name: &str, arguments: Value) -> Result<Value> {
         fn input<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T> {
             serde_json::from_value(arguments).map_err(|err| format!("validating \"arguments\": {err}"))
@@ -273,7 +278,11 @@ impl Tools {
             wanted.may_fit(&status.category, &status.hash)
         });
         let snapshot = async |found: Found| {
-            let status = found.status();
+            let mut status = found.status();
+            // what is known already needs no torrent to be started
+            if let Found::Saved(record) = &found {
+                status.file_stats = saved_files(record).unwrap_or_default();
+            }
             let status = if status.file_stats.is_empty() { self.with_files(found).await.unwrap_or(status) } else { status };
             Snapshot { title: status.title, category: status.category, hash: status.hash, files: status.file_stats }
         };

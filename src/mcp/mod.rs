@@ -488,7 +488,7 @@ impl ToolResult {
 }
 
 /// Sends the answers one after another. The work goes on if the client leaves, so that adding a
-/// torrent does not stop halfway.
+/// torrent does not stop halfway; only a search ends.
 fn event_stream(tools: Tools, work: Vec<(Id, Work)>, is_modern: bool) -> Response {
     let (sender, receiver) = mpsc::channel::<Bytes>(4);
     tokio::spawn(async move {
@@ -499,7 +499,10 @@ fn event_stream(tools: Tools, work: Vec<(Id, Work)>, is_modern: bool) -> Respons
             let answer = match work {
                 Work::Ready(answer) => answer,
                 Work::Tool { name, arguments } => {
-                    let outcome = tools.run(&name, arguments).await;
+                    let outcome = tokio::select! {
+                        outcome = tools.run(&name, arguments) => outcome,
+                        () = sender.closed(), if Tools::may_stop(&name) => return,
+                    };
                     message::result(&id, &ToolResult::new(outcome, is_modern))
                 }
                 Work::Listen { to_tools } => {

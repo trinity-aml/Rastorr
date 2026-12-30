@@ -26,7 +26,7 @@ pub async fn rutor(State(app): State<Arc<App>>, uri: Uri) -> Response {
     if !app.store.sets().enable_rutor_search {
         return switched_off();
     }
-    json(StatusCode::OK, &app.rutor.search(&Query::new(uri.query()).get_unescaped("query")).await)
+    json(StatusCode::OK, &app.rutor.search(&Query::new(uri.query()).get_unescaped("query"), usize::MAX).await)
 }
 
 /// Tells the state of the RuTor list

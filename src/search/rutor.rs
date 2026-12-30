@@ -277,7 +277,7 @@ impl Rutor {
     fn set_list(&self, list: List, stop: &CancellationToken) {
         tracing::info!("RuTor list: {} torrents, {} words", list.torrents.len(), list.words.len());
         if let Some(damage) = &list.damage {
-            tracing::warn!("The RuTor list is damaged, the rest of it is missing: {damage}");
+            tracing::warn!("The RuTor list is damaged, a part of it is missing: {damage}");
         }
         self.change_unless(stop, |state| state.list = Some(Arc::new(list)));
         // the old list, or what loading the new one took
@@ -285,10 +285,10 @@ impl Rutor {
     }
 
     /// Torrents with all the words in their title, those with the most similar name first.
-    pub async fn search(&self, query: &str) -> Vec<TorrentDetails> {
+    pub async fn search(&self, query: &str, limit: usize) -> Vec<TorrentDetails> {
         let Some(list) = self.list() else { return Vec::new() };
         let query = query.to_owned();
-        tokio::task::spawn_blocking(move || list.search(&query)).await.unwrap_or_default()
+        tokio::task::spawn_blocking(move || list.search(&query, limit)).await.unwrap_or_default()
     }
 }
 
@@ -305,9 +305,9 @@ fn exchange(file: &Path, new: &Path, present: Option<&List>, may_be_damaged: boo
     }
     let list = List::load(new)?;
     if let Some(damage) = &list.damage {
-        let count = |list: &List| list.torrents.len();
-        let before = || present.map_or_else(|| List::load(file).map_or(0, |old| count(&old)), count);
-        if !may_be_damaged || before() >= count(&list) {
+        // a second list in memory only to count its torrents would be too much
+        let before = || present.map_or_else(|| List::count(file).unwrap_or(0), |old| old.torrents.len());
+        if !may_be_damaged || before() >= list.torrents.len() {
             return Err(RutorError::Damaged(damage.clone()));
         }
     }
@@ -457,7 +457,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_list(dir.path(), LIST);
         let list = List::load(&dir.path().join("rutor.ls")).unwrap();
-        let titles = |query: &str| list.search(query).into_iter().map(|details| details.title).collect::<Vec<_>>();
+        let titles = |query: &str| list.search(query, 9).into_iter().map(|details| details.title).collect::<Vec<_>>();
         // the closest name first, then the newest
         assert_eq!(titles("елки"), ["Ёлки (2010) 1080p", "Ёлки (2010)", "Ёлки и палки / Trees (2010)"]);
         assert_eq!(titles("ЁЛКИ, и Trees!"), ["Ёлки и палки / Trees (2010)"]);
@@ -473,18 +473,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_list(dir.path(), LIST);
         let (rutor, stop) = (Rutor::new(dir.path(), true), CancellationToken::new());
-        assert_eq!(rutor.search("елки").await, []);
+        assert_eq!(rutor.search("елки", 9).await, []);
         for _ in 0..2 {
             rutor.enable(true, "", &stop);
             tokio::time::timeout(Duration::from_secs(10), async {
-                while rutor.search("елки").await.is_empty() {
+                while rutor.search("елки", 9).await.is_empty() {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
             })
             .await
             .unwrap();
             rutor.enable(false, "", &stop);
-            assert_eq!(rutor.search("елки").await, []);
+            assert_eq!(rutor.search("елки", 9).await, []);
         }
     }
 
@@ -497,7 +497,7 @@ mod tests {
             List::load(&file)
         };
         let list = load(cut_off(&titles(&["one", "two", "three"])[..150])).unwrap();
-        assert_eq!((list.torrents.len(), list.damage.is_some(), list.search("two").len()), (2, true, 1));
+        assert_eq!((list.torrents.len(), list.damage.is_some(), list.search("two", 9).len()), (2, true, 1));
         let list = load(packed(&(titles(&["one"]).replace(']', ",") + "junk"))).unwrap();
         assert_eq!((list.torrents.len(), list.damage.is_some()), (1, true));
         assert!(load(packed(&titles(&["one"]))).unwrap().damage.is_none());
@@ -555,13 +555,15 @@ mod tests {
             (b"<html>".to_vec(), "not a RuTor list"),
             (packed("[]"), "no torrents"),
             (cut_off(&titles(&["new", "two", "three"])[..150]), "damaged"),
+            (packed(&(titles(&["one"]).replace(']', ",") + r#"{"Title":"two","Year":"x"},{"Title":"three","Year":"x"}]"#)), "damaged"),
+            (packed(&(titles(&["one"]) + "[]")), "damaged"),
             (Vec::new(), "404"),
         ] {
             site.put(file);
             make_old(dir.path());
             let (rutor, stop) = started(dir.path(), &address).await;
             let status = rutor.status();
-            assert_eq!((status.torrents, rutor.search("one").await.len()), (2, 1), "{error}");
+            assert_eq!((status.torrents, rutor.search("one", 9).await.len()), (2, 1), "{error}");
             assert!(status.error.contains(error), "{} instead of {error}", status.error);
             stop.cancel();
             assert!(!dir.path().join("rutor.tmp").exists());
@@ -601,7 +603,7 @@ mod tests {
         // the list from before can be used until then
         assert_eq!((rutor.status().loading, rutor.status().torrents), (true, 2));
         ready(&rutor).await;
-        assert_eq!((rutor.search("three").await.len(), rutor.search("one").await.len()), (1, 0));
+        assert_eq!((rutor.search("three", 9).await.len(), rutor.search("one", 9).await.len()), (1, 0));
         for (address, error) in [(format!("{second}/other"), "404"), ("ftp://x/y".to_owned(), "wrong address")] {
             rutor.enable(true, &address, &stop);
             ready(&rutor).await;
@@ -707,10 +709,10 @@ mod tests {
     fn real_list() {
         let start = Instant::now();
         let list = List::load(Path::new(&std::env::var("RUTOR_LS").unwrap())).unwrap();
-        println!("{} torrents, {} words, {:?}", list.torrents.len(), list.words.len(), start.elapsed());
+        println!("{} torrents, {} words, {:?}, about {} MB", list.torrents.len(), list.words.len(), start.elapsed(), list.size >> 20);
         for query in ["матрица", "the matrix 1999", "2160p"] {
             let start = Instant::now();
-            let found = list.search(query);
+            let found = list.search(query, usize::MAX);
             println!("{query}: {} in {:?}, first {:?}", found.len(), start.elapsed(), found.first().map(|details| &details.title));
         }
         let status = std::fs::read_to_string("/proc/self/status").unwrap();

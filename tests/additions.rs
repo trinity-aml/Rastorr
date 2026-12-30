@@ -10,6 +10,8 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use torrserver::config::TorrentRecord;
+use torrserver::engine::metainfo::Spec;
 
 const HASH: &str = "28396299131f8250d7d48f7b971a840b658da769";
 const UNKNOWN: &str = "cccccccccccccccccccccccccccccccccccccccc";
@@ -231,6 +233,29 @@ fn lists_do_not_start_saved_torrents() {
     assert_eq!(lists[0].header("Content-Disposition"), Some("attachment; filename=\"Show.m3u\""));
     assert!(lists[0].text().contains("S01E2.mkv") && !lists[2].text().contains("S01E2.mkv"));
     assert_eq!(server.get("/runtime/status").json()["bt"]["torrents"][0]["stat"], 5, "the torrent stays in the database");
+}
+
+#[test]
+fn the_next_episode_is_found_without_starting_torrents() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = TestServer::start(dir.path(), &[]);
+    let save = |title: &str| {
+        let name = format!("{title}.S01E01.mkv");
+        let torrent = format!("d4:infod6:lengthi4e4:name{}:{name}12:piece lengthi4e6:pieces20:xxxxxxxxxxxxxxxxxxxxee", name.len());
+        let spec = Spec::from_torrent(torrent.as_bytes()).unwrap();
+        let info_bytes = spec.info.map(|info| info.raw.to_vec());
+        let record = TorrentRecord { title: title.to_owned(), category: "tv".to_owned(), info_hash: spec.hash, info_bytes, size: 4, ..Default::default() };
+        server.app.store.save_torrent(&record).unwrap();
+        spec.hash.to_string()
+    };
+    let (first, second) = (save("First"), save("Second"));
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_next_unwatched", "arguments": {"query": "second"}}});
+    let headers = [("Host", "localhost"), ("Accept", "application/json, text/event-stream"), ("Content-Type", "application/json")];
+    let answer = request(server.http(), "POST", "/mcp", &headers, call.to_string().as_bytes());
+    assert!(answer.text().contains(&second) && !answer.text().contains(&first), "{}", answer.text());
+    let list = server.post("/torrents", r#"{"action":"list"}"#).json();
+    let states: Vec<_> = list.as_array().unwrap().iter().map(|torrent| &torrent["stat"]).collect();
+    assert_eq!(states, [5, 5], "both stay in the database");
 }
 
 #[test]

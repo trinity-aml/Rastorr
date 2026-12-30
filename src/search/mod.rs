@@ -37,6 +37,9 @@ pub struct TorrentDetails {
     pub audio_quality: i64,
 }
 
+/// The list of RuTor has no pages: a short word would bring tens of thousands of torrents
+const MAX_OF_RUTOR: usize = 1000;
+
 /// Where to search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sources {
@@ -60,7 +63,7 @@ impl Sources {
     pub async fn search(self, app: &App, query: &str, options: torznab::Options<'_>) -> Vec<TorrentDetails> {
         let sets = app.store.sets();
         let indexers = sets.torznab_urls.as_deref().unwrap_or_default();
-        let rutor = async { if self.rutor { app.rutor.search(query).await } else { Vec::new() } };
+        let rutor = async { if self.rutor { app.rutor.search(query, MAX_OF_RUTOR).await } else { Vec::new() } };
         let torznab = async { if self.torznab { torznab::search(indexers, query, options).await } else { Vec::new() } };
         let jacred = async { if self.jacred { jacred::search(&sets, query).await } else { Vec::new() } };
         <[_; 3]>::from(futures_util::join!(rutor, torznab, jacred)).concat()
