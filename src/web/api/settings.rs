@@ -32,6 +32,7 @@ impl GoFields for SettingsRequest {
     responses(
         (status = 200, description = "The settings for `get`, otherwise nothing", body = BtSets),
         (status = 400, description = "Unknown action or no settings given", body = ErrorBody),
+        (status = 500, description = "The settings cannot be saved, nothing is changed", body = ErrorBody),
     ))]
 pub async fn settings(State(app): State<Arc<App>>, body: Bytes) -> Response {
     let Ok(mut value) = gojson::decode_value(&body) else { return error(StatusCode::BAD_REQUEST, "invalid JSON") };
@@ -46,15 +47,18 @@ pub async fn settings(State(app): State<Arc<App>>, body: Bytes) -> Response {
         Ok(decoded) => decoded,
         Err(err) => return error(StatusCode::BAD_REQUEST, err),
     };
-    match (request.action.as_str(), sets) {
+    let changed = match (request.action.as_str(), sets) {
         ("get", _) => return json(StatusCode::OK, &*app.store.sets()),
         ("set", None) => return error(StatusCode::BAD_REQUEST, "sets is empty"),
         ("set", Some(sets)) => app.change_settings(Some(sets)).await,
         ("def", _) => app.change_settings(None).await,
         ("", _) => return error(StatusCode::BAD_REQUEST, "action is empty"),
         (action, _) => return error(StatusCode::BAD_REQUEST, format!("unknown action: {action:?}")),
+    };
+    match changed {
+        Ok(()) => StatusCode::OK.into_response(),
+        Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("the settings are not saved: {err}")),
     }
-    StatusCode::OK.into_response()
 }
 
 /// Get TMDB settings

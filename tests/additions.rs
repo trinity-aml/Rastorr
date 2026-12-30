@@ -234,6 +234,27 @@ fn lists_do_not_start_saved_torrents() {
 }
 
 #[test]
+fn clients_hear_of_settings_that_cannot_be_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = start_with_show(dir.path(), &[], &[]);
+    // in the way of the new file
+    let obstacle = dir.path().join("settings.json.tmp");
+    std::fs::create_dir(&obstacle).unwrap();
+    let settings = |server: &TestServer| server.post("/settings", r#"{"action":"get"}"#).json();
+    let mut sets = settings(&server);
+    sets["FriendlyName"] = json!("TV");
+    let change = json!({"action": "set", "sets": sets}).to_string();
+    let answer = server.post("/settings", &change);
+    assert_eq!(answer.status, 500);
+    assert!(answer.json()["error"].as_str().unwrap().starts_with("the settings are not saved"));
+    assert_eq!(settings(&server)["FriendlyName"], "");
+    std::fs::remove_dir(&obstacle).unwrap();
+    assert_eq!(server.post("/settings", &change).status, 200);
+    assert_eq!(settings(&server)["FriendlyName"], "TV");
+    server.stop();
+}
+
+#[test]
 fn the_cache_is_filled_before_the_first_playback_if_that_is_wanted() {
     let dir = tempfile::tempdir().unwrap();
     let status = |server: &TestServer| server.post("/torrents", &json!({"action": "get", "hash": HASH}).to_string()).json();

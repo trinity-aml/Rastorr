@@ -392,11 +392,11 @@ async fn the_cache_is_in_memory_unless_the_settings_say_otherwise() {
         std::fs::create_dir_all(&config_dir).unwrap();
         std::fs::create_dir_all(&cache_dir).unwrap();
         let store = Store::open(StoreOptions { dir: config_dir.clone(), ..Default::default() }).unwrap();
-        store.set_default_sets();
+        store.set_default_sets().unwrap();
         let defaults = BtSets::clone(&store.sets());
         assert!(!defaults.use_disk && defaults.torrents_save_path.is_empty());
         let path = if has_path { cache_dir.to_str().unwrap() } else { "" };
-        store.set_sets(BtSets { use_disk, torrents_save_path: path.to_owned(), ..defaults });
+        store.set_sets(BtSets { use_disk, torrents_save_path: path.to_owned(), ..defaults }).unwrap();
         let args = Args { torrent_addr: Some("127.0.0.1:0".to_owned()), offline: true, ..Default::default() };
 
         let before = files_below(&config_dir);

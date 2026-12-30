@@ -203,7 +203,7 @@ fn bind_https(args: &Args, store: &Arc<Store>) -> Result<Vec<TcpListener>> {
         _ => anyhow!("cannot bind HTTPS port {port}: {err}"),
     })?;
     if args.ssl_port.is_some() && sets.ssl_port != i64::from(number) {
-        store.set_sets(BtSets { ssl_port: i64::from(number), ..(*sets).clone() });
+        store.use_sets(BtSets { ssl_port: i64::from(number), ..(*sets).clone() });
     }
     Ok(listeners)
 }

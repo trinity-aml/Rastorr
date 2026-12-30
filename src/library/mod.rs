@@ -156,6 +156,23 @@ impl Library {
         library
     }
 
+    /// Without an engine and a network, for tests
+    #[cfg(test)]
+    fn offline(store: Arc<Store>) -> Arc<Self> {
+        let stop = CancellationToken::new();
+        Arc::new(Self {
+            trackers: TrackerList::start(Arc::clone(&store), true, stop.clone()),
+            engine: RwLock::default(),
+            entries: Mutex::default(),
+            restart: tokio::sync::Mutex::default(),
+            own_url: String::new(),
+            runtime: Handle::current(),
+            args: Args::default(),
+            store,
+            stop,
+        })
+    }
+
     fn start_engine(&self) -> std::io::Result<()> {
         let config = Config::new(&self.args, &self.store.sets(), &self.store);
         let engine = Engine::start(config)?;
@@ -206,21 +223,24 @@ impl Library {
     }
 
     /// Saves settings, or the defaults if there are none, and applies them. This closes all
-    /// torrents.
-    pub async fn change_settings(self: &Arc<Self>, sets: Option<BtSets>) {
+    /// torrents. If they cannot be saved, nothing changes.
+    pub async fn change_settings(self: &Arc<Self>, sets: Option<BtSets>) -> crate::config::Result<()> {
         if self.store.read_only() {
-            return tracing::warn!("Settings are not changed: read-only mode");
+            tracing::warn!("Settings are not changed: read-only mode");
+            return Ok(());
         }
         let store = Arc::clone(&self.store);
         blocking(move || match sets {
             Some(sets) => store.set_sets(sets),
             None => store.set_default_sets(),
         })
-        .await;
+        .await
+        .inspect_err(|err| tracing::error!("Error saving settings: {err}"))?;
         self.trackers.invalidate();
         // like the save itself, it goes on if the client leaves
         let library = Arc::clone(self);
         let _ = tokio::spawn(async move { library.restart_engine().await }).await;
+        Ok(())
     }
 
     pub fn disconnect_timeout(&self) -> Duration {
@@ -284,8 +304,9 @@ impl Library {
     }
 
     fn run(self: &Arc<Self>, spec: Spec) -> Result<Arc<Entry>, NotConnected> {
-        let engine = self.engine().ok_or(NotConnected)?;
+        // in this order: an engine that is being stopped ends all torrents that are here by then
         let mut entries = self.entries();
+        let engine = self.engine().ok_or(NotConnected)?;
         if let Some(entry) = entries.get(&spec.hash) {
             if let Some(info) = spec.info {
                 entry.torrent.set_info(info);
@@ -404,18 +425,18 @@ impl Library {
         }
     }
 
-    /// Saves a running torrent.
-    pub async fn save(&self, entry: &Entry) {
+    /// Saves a running torrent. Returns whether it is in the database now.
+    pub async fn save(&self, entry: &Entry) -> bool {
         tracing::info!("save to db: {}", entry.hash());
         entry.change_details(|details| {
             if details.data.is_empty() {
                 details.data = default_data(entry.info().as_deref());
             }
         });
-        self.save_record(entry.record()).await;
+        self.save_record(entry.record()).await
     }
 
-    async fn save_record(&self, mut record: TorrentRecord) {
+    async fn save_record(&self, mut record: TorrentRecord) -> bool {
         if record.data.is_empty() {
             record.data = default_data(None);
         }
@@ -423,9 +444,9 @@ impl Library {
         let old = blocking(move || store.torrent(hash)).await.map(|record| record.poster).unwrap_or_default();
         let is_new = !record.poster.is_empty() && record.poster != old;
         let poster = is_new.then(|| std::mem::replace(&mut record.poster, old.clone()));
-        self.write(move |store| store.save_torrent(&record)).await;
+        let is_saved = self.write(move |store| store.save_torrent(&record)).await;
         // the check may take seconds, and the torrent must not get lost if it is closed meanwhile
-        let Some(poster) = poster else { return };
+        let Some(poster) = poster.filter(|_| is_saved) else { return is_saved };
         let is_usable = match poster::check(&poster, self.args.offline).await {
             Poster::Image => true,
             Poster::Unknown => old.is_empty(),
@@ -439,13 +460,13 @@ impl Library {
             })
             .await;
         }
+        is_saved
     }
 
-    async fn write(&self, write: impl FnOnce(&Store) -> crate::config::Result<()> + Send + 'static) {
+    async fn write(&self, write: impl FnOnce(&Store) -> crate::config::Result<()> + Send + 'static) -> bool {
         let store = Arc::clone(&self.store);
-        if let Err(err) = blocking(move || write(&store)).await {
-            tracing::error!("Error saving a torrent: {err}");
-        }
+        let result = blocking(move || write(&store)).await;
+        result.inspect_err(|err| tracing::error!("Error saving a torrent: {err}")).is_ok()
     }
 
     /// Ends a torrent. In read-only mode this is not done while somebody watches it, as others

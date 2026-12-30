@@ -61,13 +61,14 @@ impl Ports {
 impl App {
     /// Saves settings, or the defaults if there are none, and applies them everywhere. It goes on
     /// if the client leaves.
-    pub async fn change_settings(self: &Arc<Self>, sets: Option<BtSets>) {
+    pub async fn change_settings(self: &Arc<Self>, sets: Option<BtSets>) -> crate::config::Result<()> {
         let app = Arc::clone(self);
         let change = async move {
-            app.library.change_settings(sets).await;
+            app.library.change_settings(sets).await?;
             app.apply_settings().await;
+            Ok(())
         };
-        let _ = tokio::spawn(change).await;
+        tokio::spawn(change).await.unwrap_or(Ok(()))
     }
 
     /// Starts and stops what the settings switch on and off, except for the engine.

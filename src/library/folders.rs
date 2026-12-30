@@ -98,9 +98,10 @@ async fn add_file(library: Arc<Library>, path: PathBuf) {
     if !entry.ready().await {
         return tracing::error!("Error get info from torrent {}", path.display());
     }
-    library.save(&entry).await;
+    let is_saved = library.save(&entry).await;
     // in read-only mode nothing was saved, so the file is still needed
-    if !library.store.read_only()
+    if is_saved
+        && !library.store.read_only()
         && let Err(err) = tokio::fs::remove_file(&path).await
     {
         tracing::error!("Error removing torrent file {}: {err}", path.display());

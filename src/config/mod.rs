@@ -147,7 +147,7 @@ impl Store {
         let sets = store.sets();
         let (settings_in_json, viewed_in_json) = (settings == Backend::Json, viewed == Backend::Json);
         if (sets.store_settings_in_json, sets.store_viewed_in_json) != (settings_in_json, viewed_in_json) {
-            store.set_sets(BtSets {
+            store.use_sets(BtSets {
                 store_settings_in_json: settings_in_json,
                 store_viewed_in_json: viewed_in_json,
                 ..(*sets).clone()
@@ -182,6 +182,30 @@ impl Store {
         match backend {
             Backend::Json => self.json.set(table, name, serde_json::to_value(value)?)?,
             Backend::Bolt => self.bolt.put(&[table], name, &gojson::to_vec(value)?)?,
+        }
+        Ok(())
+    }
+
+    /// All entries of a table
+    fn all(&self, backend: Backend, table: &str) -> Result<Vec<(String, Value)>> {
+        match backend {
+            Backend::Json => Ok(self.json.all(table)?.into_iter().collect()),
+            Backend::Bolt => {
+                let read = |name: String| Ok(self.read(backend, table, &name)?.map(|value| (name, value)));
+                self.names(backend, table)?.into_iter().filter_map(|name| read(name).transpose()).collect()
+            }
+        }
+    }
+
+    /// Stores many entries at once.
+    fn write_all(&self, backend: Backend, table: &str, entries: Vec<(String, Value)>) -> Result<()> {
+        match backend {
+            _ if entries.is_empty() => {}
+            Backend::Json => self.json.set_all(table, entries)?,
+            Backend::Bolt => {
+                let encode = |(name, value)| Ok((name, gojson::to_vec(&value)?));
+                self.bolt.put_all(&[table], &entries.into_iter().map(encode).collect::<Result<Vec<_>>>()?)?;
+            }
         }
         Ok(())
     }
@@ -231,41 +255,74 @@ impl Store {
         });
         match stored {
             Ok(Some(sets)) => self.replace_sets(sets),
-            Ok(None) => self.set_default_sets(),
+            Ok(None) => self.start_with_defaults(),
             Err(err) => {
                 tracing::error!("Error loading settings, using the defaults: {err}");
-                self.set_default_sets();
+                self.keep_unusable_sets(self.settings_backend);
+                self.start_with_defaults();
             }
         }
     }
 
-    pub fn set_default_sets(&self) {
+    fn start_with_defaults(&self) {
         self.replace_sets(BtSets::standard());
-        self.save_sets();
+        self.save_sets(&BtSets::standard()).unwrap_or_else(|err| tracing::error!("Error saving settings: {err}"));
     }
 
-    /// Applies and stores new settings. Ignored in read-only mode.
-    pub fn set_sets(self: &Arc<Self>, mut sets: BtSets) {
+    /// Copies settings that cannot be used to a file, before others take their place.
+    fn keep_unusable_sets(&self, backend: Backend) {
         if self.read_only {
             return;
         }
+        let path = self.dir.join("settings.json.bad");
+        let copied = match backend {
+            Backend::Json => std::fs::copy(self.dir.join("settings.json"), &path).map(drop),
+            Backend::Bolt => match self.bolt.get(&[SETTINGS], BT_SETS) {
+                Ok(data) => std::fs::write(&path, data.unwrap_or_default()),
+                Err(err) => return tracing::error!("Cannot read the settings: {err}"),
+            },
+        };
+        match copied {
+            Ok(()) => tracing::warn!("The unusable settings are kept in {}", path.display()),
+            Err(err) => tracing::error!("Cannot write {}: {err}", path.display()),
+        }
+    }
+
+    pub fn set_default_sets(&self) -> Result<()> {
+        let sets = BtSets::standard();
+        self.save_sets(&sets)?;
+        self.replace_sets(sets);
+        Ok(())
+    }
+
+    /// Stores new settings and applies them. If they cannot be stored, nothing changes. Ignored in
+    /// read-only mode.
+    pub fn set_sets(self: &Arc<Self>, mut sets: BtSets) -> Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
         sets.sanitize();
+        self.save_sets(&sets)?;
         let cache_dir = sets.use_disk.then(|| PathBuf::from(&sets.torrents_save_path));
         self.replace_sets(sets);
-        self.save_sets();
         if let Some(dir) = cache_dir {
             let store = Arc::clone(self);
             std::thread::spawn(move || store.use_tsc_dir(&dir));
         }
+        Ok(())
     }
 
-    fn save_sets(&self) {
-        if self.read_only {
-            return;
-        }
-        if let Err(err) = self.write(self.settings_backend, SETTINGS, BT_SETS, &*self.sets()) {
+    /// Like [`Self::set_sets`] for what the server needs now, also if it cannot be stored.
+    pub fn use_sets(self: &Arc<Self>, mut sets: BtSets) {
+        sets.sanitize();
+        if let Err(err) = self.set_sets(sets.clone()) {
             tracing::error!("Error saving settings: {err}");
+            self.replace_sets(sets);
         }
+    }
+
+    fn save_sets(&self, sets: &BtSets) -> Result<()> {
+        if self.read_only { Ok(()) } else { self.write(self.settings_backend, SETTINGS, BT_SETS, sets) }
     }
 
     /// A `.tsc` directory anywhere below the cache path becomes the cache directory, e.g. one
@@ -355,24 +412,26 @@ impl Store {
     /// Viewed files of one torrent, or of all if `hash` is empty. `None` is what Go returns as
     /// `null`: something was looked up, but there are no files in it.
     pub fn viewed(&self, hash: &str) -> Option<Vec<Viewed>> {
-        let hashes = if hash.is_empty() { self.viewed_hashes() } else { vec![hash.to_owned()] };
-        let mut list = Vec::new();
-        for name in hashes {
-            match self.viewed_files(&name) {
-                Some(files) => list.extend(files.0.into_iter().map(|(file_index, timecode)| Viewed {
-                    hash: name.clone(),
-                    file_index,
-                    timecode,
-                })),
-                None if !hash.is_empty() => return Some(Vec::new()),
-                None => {}
+        let torrents: Vec<(String, ViewedFiles)> = match self.viewed_backend {
+            _ if !hash.is_empty() => match self.viewed_files(hash) {
+                Some(files) => vec![(hash.to_owned(), files)],
+                None => return Some(Vec::new()),
+            },
+            // in one go: every other way reads the whole file for each torrent
+            Backend::Json => {
+                let all = self.all(Backend::Json, VIEWED).unwrap_or_else(|err| log_default("list viewed", err));
+                all.into_iter().map(|(name, value)| (name, ViewedFiles::parse(&value))).collect()
             }
-        }
+            Backend::Bolt => {
+                let names = self.names(Backend::Bolt, VIEWED).unwrap_or_else(|err| log_default("list viewed", err));
+                names.into_iter().filter_map(|name| self.viewed_files(&name).map(|files| (name, files))).collect()
+            }
+        };
+        let list: Vec<Viewed> = torrents
+            .into_iter()
+            .flat_map(|(hash, files)| files.0.into_iter().map(move |(file_index, timecode)| Viewed { hash: hash.clone(), file_index, timecode }))
+            .collect();
         (!list.is_empty()).then_some(list)
-    }
-
-    fn viewed_hashes(&self) -> Vec<String> {
-        self.names(self.viewed_backend, VIEWED).unwrap_or_else(|err| log_default("list viewed", err))
     }
 }
 
@@ -447,10 +506,46 @@ mod tests {
         assert_eq!((sets.cache_size, sets.reader_read_a_head, sets.enable_bonjour), (123456789, 5, true));
         assert_eq!(sets.tmdb_settings, TmdbConfig::standard());
         assert_eq!(sets.default_trackers, btsets::DEFAULT_TRACKERS);
-        store.set_sets(BtSets { friendly_name: "TV".into(), store_settings_in_json: true, ..Default::default() });
+        store.set_sets(BtSets { friendly_name: "TV".into(), store_settings_in_json: true, ..Default::default() }).unwrap();
         drop(store);
         assert_eq!(settings_file(dir.path())["custom"], json!({"a":1}));
         assert_eq!(Store::open(options(dir.path())).unwrap().sets().friendly_name, "TV");
+    }
+
+    #[test]
+    fn settings_that_cannot_be_used_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let bolt = Bolt::open(&dir.path().join("config.db"), Duration::ZERO).unwrap();
+        bolt.put(&[SETTINGS], BT_SETS, br#"{"StoreSettingsInJson":true,"FriendlyName":"TV"}"#).unwrap();
+        drop(bolt);
+        let damaged = r#"{"BitTorr":{"CacheSize":"64MB"},"custom":{"a":1}}"#;
+        fs::write(dir.path().join("settings.json"), damaged).unwrap();
+        // the usable ones win, wherever they are
+        let store = Store::open(options(dir.path())).unwrap();
+        assert_eq!(store.sets().friendly_name, "TV");
+        assert_eq!(fs::read_to_string(dir.path().join("settings.json.bad")).unwrap(), damaged);
+        assert_eq!(settings_file(dir.path())["custom"], json!({"a": 1}));
+        drop(store);
+        fs::remove_file(dir.path().join("settings.json.bad")).unwrap();
+        fs::write(dir.path().join("settings.json"), damaged).unwrap();
+        assert_eq!(*Store::open(options(dir.path())).unwrap().sets(), BtSets::standard());
+        assert_eq!(fs::read_to_string(dir.path().join("settings.json.bad")).unwrap(), damaged);
+    }
+
+    #[test]
+    fn settings_that_cannot_be_saved_are_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(options(dir.path())).unwrap();
+        // in the way of the new file
+        fs::create_dir(dir.path().join("settings.json.tmp")).unwrap();
+        let changed = BtSets { friendly_name: "TV".into(), ..(*store.sets()).clone() };
+        assert!(store.set_sets(changed.clone()).is_err());
+        assert!(store.set_storage_preferences(None, Some("json")).is_err());
+        assert!(store.set_default_sets().is_err());
+        assert_eq!(*store.sets(), BtSets::standard());
+        // the command line has the last word
+        store.use_sets(changed);
+        assert_eq!(store.sets().friendly_name, "TV");
     }
 
     #[test]
@@ -459,7 +554,7 @@ mod tests {
         drop(Store::open(options(dir.path())).unwrap());
         let before = fs::read(dir.path().join("settings.json")).unwrap();
         let store = Store::open(StoreOptions { read_only: true, ..options(dir.path()) }).unwrap();
-        store.set_sets(BtSets::default());
+        store.set_sets(BtSets::default()).unwrap();
         store.save_torrent(&TorrentRecord::default()).unwrap();
         store.set_viewed(&Viewed { hash: "ab".into(), file_index: 1, timecode: 0.0 }).unwrap();
         assert!(matches!(store.set_waf_config(WafConfig::default()), Err(StoreError::ReadOnly)));
@@ -476,7 +571,7 @@ mod tests {
         assert_eq!(store.viewed(""), None);
         assert_eq!(store.viewed("ab"), Some(vec![]));
         store.set_viewed(&file(10, 7.5)).unwrap();
-        store.set_sets(BtSets { track_timecode: true, ..(*store.sets()).clone() });
+        store.set_sets(BtSets { track_timecode: true, ..(*store.sets()).clone() }).unwrap();
         store.set_viewed(&file(2, 7.5)).unwrap();
         assert_eq!(store.viewed(""), Some(vec![file(2, 7.5), file(10, 0.0)]));
         store.remove_viewed(&file(2, 0.0)).unwrap();

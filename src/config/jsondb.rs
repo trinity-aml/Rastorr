@@ -44,6 +44,12 @@ impl JsonDb {
         Ok(read(&self.file(table))?.remove(name))
     }
 
+    /// All entries; a file is read only as a whole.
+    pub fn all(&self, table: &str) -> Result<Map<String, Value>> {
+        let _guard = self.lock();
+        read(&self.file(table))
+    }
+
     pub fn keys(&self, table: &str) -> Result<Vec<String>> {
         let _guard = self.lock();
         Ok(read(&self.file(table))?.into_iter().map(|(key, _)| key).collect())
@@ -58,6 +64,11 @@ impl JsonDb {
         self.change(table, |root| {
             root.insert(name.to_owned(), value);
         })
+    }
+
+    /// Stores many entries at once.
+    pub fn set_all(&self, table: &str, entries: impl IntoIterator<Item = (String, Value)>) -> Result<()> {
+        self.change(table, |root| root.extend(entries))
     }
 
     pub fn remove(&self, table: &str, name: &str) -> Result<()> {

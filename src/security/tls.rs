@@ -249,7 +249,7 @@ fn save_paths(store: &Arc<Store>, paths: &Paths) {
     let sets = store.sets();
     let (ssl_cert, ssl_key) = (paths.0.to_string_lossy().into_owned(), paths.1.to_string_lossy().into_owned());
     if sets.ssl_cert != ssl_cert || sets.ssl_key != ssl_key {
-        store.set_sets(BtSets { ssl_cert, ssl_key, ..(*sets).clone() });
+        store.use_sets(BtSets { ssl_cert, ssl_key, ..(*sets).clone() });
     }
 }
 

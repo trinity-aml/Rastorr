@@ -125,15 +125,22 @@ impl Bolt {
     }
 
     pub fn put(&self, path: &[&str], key: &str, value: &[u8]) -> Result<()> {
-        if key.is_empty() || path.iter().any(|name| name.is_empty()) {
+        self.put_all(path, &[(key.to_owned(), value.to_vec())])
+    }
+
+    /// Stores many values at once, which is much faster than one after the other.
+    pub fn put_all(&self, path: &[&str], items: &[(String, Vec<u8>)]) -> Result<()> {
+        if path.iter().any(|name| name.is_empty()) || items.iter().any(|(key, _)| key.is_empty()) {
             return Err(BoltError::KeyRequired);
         }
-        if key.len() > MAX_KEY_SIZE || value.len() > i32::MAX as usize {
+        if items.iter().any(|(key, value)| key.len() > MAX_KEY_SIZE || value.len() > i32::MAX as usize) {
             return Err(BoltError::TooLarge);
         }
         self.update(path, true, |tx, bucket| {
-            let item = LeafItem { flags: 0, key: key.as_bytes().to_vec(), value: value.to_vec() };
-            tx.insert(&mut bucket.root, item)
+            items.iter().try_for_each(|(key, value)| {
+                let item = LeafItem { flags: 0, key: key.as_bytes().to_vec(), value: value.clone() };
+                tx.insert(&mut bucket.root, item)
+            })
         })
     }
 
@@ -158,13 +165,14 @@ impl Bolt {
         change: impl FnOnce(&mut Tx<'_>, &mut Bucket) -> Result<()>,
     ) -> Result<()> {
         let mut inner = self.lock();
-        let mut root = Bucket { root: Child::Page(inner.meta.root), sequence: inner.meta.sequence };
-        let mut tx = Tx { db: &mut inner, freed: Vec::new() };
-        if !tx.with_bucket(&mut root, path, create, change)? {
-            return Ok(());
+        // On an error the in-memory state goes back to what the current meta page describes.
+        // Pages written so far were free, so the file is still consistent.
+        let saved = (inner.meta, inner.free.clone(), inner.pending.clone());
+        let result = inner.update(path, create, change);
+        if result.is_err() {
+            (inner.meta, inner.free, inner.pending) = saved;
         }
-        let freed = std::mem::take(&mut tx.freed);
-        inner.commit(root, freed)
+        result
     }
 }
 
@@ -761,6 +769,21 @@ impl Tx<'_> {
 }
 
 impl Inner {
+    fn update(
+        &mut self,
+        path: &[&str],
+        create: bool,
+        change: impl FnOnce(&mut Tx<'_>, &mut Bucket) -> Result<()>,
+    ) -> Result<()> {
+        let mut root = Bucket { root: Child::Page(self.meta.root), sequence: self.meta.sequence };
+        let mut tx = Tx { db: self, freed: Vec::new() };
+        if !tx.with_bucket(&mut root, path, create, change)? {
+            return Ok(());
+        }
+        let freed = std::mem::take(&mut tx.freed);
+        self.commit(root, freed)
+    }
+
     /// Allocates consecutive pages: from the free ones if possible, otherwise at the end.
     fn allocate(&mut self, count: u64) -> u64 {
         let mut start = 0;
@@ -834,18 +857,7 @@ impl Inner {
         Ok(out)
     }
 
-    fn commit(&mut self, root: Bucket, freed: Vec<u64>) -> Result<()> {
-        // On an error the in-memory state goes back to what the current meta page describes.
-        // Pages written so far were free, so the file is still consistent.
-        let saved = (self.meta, self.free.clone(), self.pending.clone());
-        let result = self.try_commit(root, freed);
-        if result.is_err() {
-            (self.meta, self.free, self.pending) = saved;
-        }
-        result
-    }
-
-    fn try_commit(&mut self, root: Bucket, mut freed: Vec<u64>) -> Result<()> {
+    fn commit(&mut self, root: Bucket, mut freed: Vec<u64>) -> Result<()> {
         self.meta.root = self.write_tree(root.root)?;
         self.meta.sequence = root.sequence;
         if self.meta.freelist != NO_FREELIST {
@@ -983,6 +995,31 @@ mod tests {
         }
         assert!(db.keys(&["Torrents"]).unwrap().is_empty());
         check(&db);
+    }
+
+    #[test]
+    fn failed_writes_lose_no_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("db");
+        let db = open(&path);
+        db.put(&["a"], "small", b"1").unwrap();
+        let state = || {
+            let inner = db.lock();
+            (inner.meta.pgid, inner.free.clone(), inner.pending.clone())
+        };
+        let before = state();
+        let file = std::mem::replace(&mut db.lock().file, File::open(&path).unwrap());
+        for _ in 0..3 {
+            assert!(db.put(&["a"], "large", &[7; 30_000]).is_err());
+        }
+        assert_eq!(state(), before);
+        db.lock().file = file;
+        let items: Vec<_> = (0..500).map(|i| (format!("{i}"), vec![7; 100])).collect();
+        db.put_all(&["a"], &items).unwrap();
+        check(&db);
+        assert_eq!(db.keys(&["a"]).unwrap().len(), 501);
+        assert_eq!(db.get(&["a"], "77").unwrap().unwrap(), [7; 100]);
+        assert!(matches!(db.put_all(&["a"], &[(String::new(), Vec::new())]), Err(BoltError::KeyRequired)));
     }
 
     #[test]

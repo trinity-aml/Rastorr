@@ -9,12 +9,14 @@ use crate::ffprobe;
 use futures_util::FutureExt;
 use std::io;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
+use tokio::time::Instant;
 
 /// Loaded from the end of a file, where some formats keep their index, if pieces are smaller
 const FILE_END: u64 = 8 << 20;
 
-/// How long a player waits for the cache
+/// How long a player waits for the cache, and preloading for more data
 const PATIENCE: Duration = Duration::from_secs(120);
 
 impl Library {
@@ -69,15 +71,11 @@ impl Library {
             if probe {
                 self.probe(entry, index).await;
             }
-            let size = size.min(file.length);
-            let edge = info.piece_length.max(FILE_END);
-            // the rest of the size is for the end of the file
-            let start_end = size.checked_sub(edge).unwrap_or(size);
-            let end_start = file.length.saturating_sub(edge);
-            let start = read(entry, file, 0, start_end);
+            let (start, end) = parts(file.length, size, info.piece_length);
+            let start = read(entry, file, 0, start);
             let end = async {
-                match end_start > start_end {
-                    true => read(entry, file, end_start, file.length).await,
+                match end < file.length {
+                    true => read(entry, file, end, file.length).await,
                     false => Ok(()),
                 }
             };
@@ -98,12 +96,20 @@ impl Library {
         drop(state);
     }
 
-    /// Logs the progress until the preload is cancelled.
+    /// Logs the progress until the preload is cancelled, or nothing has come for long: without
+    /// peers it would never end, and the torrent would stay for ever.
     async fn report(&self, entry: &Entry) {
+        let (mut received, mut last) = (0, Instant::now());
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             if entry.stat() != Stat::Preload {
                 return tracing::info!("Preload cancelled");
+            }
+            let now = entry.torrent.stats.read_useful.load(Ordering::Relaxed);
+            if std::mem::replace(&mut received, now) != now {
+                last = Instant::now();
+            } else if last.elapsed() >= PATIENCE {
+                return tracing::warn!("Preload of {} has got nothing for {} s, giving up", entry.hash(), PATIENCE.as_secs());
             }
             let status = entry.status();
             tracing::info!(
@@ -132,6 +138,16 @@ impl Library {
     }
 }
 
+/// Which parts of a file to load: up to the first position, and from the second one to the end. Some
+/// players look at the end first.
+fn parts(length: u64, size: u64, piece_length: u64) -> (u64, u64) {
+    if size >= length {
+        return (length, length);
+    }
+    let end = piece_length.max(FILE_END).min(size / 2);
+    (size - end, length - end)
+}
+
 /// Reads a part of the file, so that it gets into the cache.
 async fn read(entry: &Entry, file: &TorrentFile, start: u64, end: u64) -> io::Result<()> {
     let kind = ReaderKind::Preload { end: file.offset + end };
@@ -154,5 +170,76 @@ impl Drop for Preloading<'_> {
     fn drop(&mut self) {
         self.0.switch(Stat::Preload, Stat::Working);
         self.0.set_media(String::new(), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{BtSets, Store, StoreOptions};
+    use crate::engine::cache::{BLOCK, Pace};
+    use crate::engine::metainfo::{Info, Spec, tests::info};
+    use crate::engine::torrent::{Torrent, tests::settings};
+    use tokio::runtime::Handle;
+
+    const MB: u64 = 1 << 20;
+
+    #[test]
+    fn the_start_and_the_end_of_a_file_are_loaded() {
+        // the budget is 32 MB
+        let loaded = |length: u64, piece: u64| {
+            let (start, end) = parts(length * MB, 32 * MB, piece * MB);
+            (start / MB, length - end / MB)
+        };
+        assert_eq!(loaded(1000, 4), (24, 8));
+        assert_eq!(loaded(1000, 12), (20, 12));
+        assert_eq!(loaded(1000, 32), (16, 16), "both have their share");
+        assert_eq!(loaded(33, 4), (24, 8));
+        for length in [1, 8, 20, 32] {
+            assert_eq!(loaded(length, 4), (length, 0), "all of a small file");
+        }
+        assert_eq!(parts(100 * MB, 4 * MB, MB), (2 * MB, 98 * MB));
+    }
+
+    async fn setup(dir: &std::path::Path) -> (Arc<Library>, Arc<Entry>) {
+        let store = Store::open(StoreOptions { dir: dir.to_owned(), ..StoreOptions::default() }).unwrap();
+        store.set_sets(BtSets { preload_on_play: true, ..BtSets::standard() }).unwrap();
+        let library = Library::offline(store);
+        let info = Info::parse(info("film", 256 << 10, &[("film.mkv", 4 << 20)], &vec![7; 4 << 20])).unwrap();
+        let spec = Spec { hash: info.hash, info: Some(Arc::new(info)), ..Spec::default() };
+        let (torrent, _) = Torrent::new(spec, settings(64 * MB, None), Handle::current());
+        let entry = Entry::new(torrent, Arc::downgrade(&library), Duration::from_secs(30));
+        assert!(entry.ready().await);
+        (library, entry)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn without_peers_a_torrent_does_not_stay_for_ever() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, entry) = setup(dir.path()).await;
+        let start = Instant::now();
+        library.preload_first(&entry, 1).await;
+        assert_eq!(start.elapsed(), PATIENCE);
+        tokio::time::sleep(library.disconnect_timeout().max(Duration::from_secs(60)) + Duration::from_secs(5)).await;
+        assert!(entry.is_expired());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_peers_are_waited_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let (library, entry) = setup(dir.path()).await;
+        let work = tokio::spawn({
+            let (library, entry) = (Arc::clone(&library), Arc::clone(&entry));
+            async move { library.preload(&entry, Some(1)).await }
+        });
+        // a block every 100 seconds
+        while !work.is_finished() {
+            tokio::time::sleep(Duration::from_secs(100)).await;
+            for id in entry.torrent.pick(|_| true, |_| false, 1, &Pace::default()) {
+                assert!(entry.torrent.receive(1, id, &[7; BLOCK as usize]));
+            }
+        }
+        assert_eq!(entry.torrent.downloaded(), 4 * MB);
+        assert_eq!(entry.stat(), Stat::Working);
     }
 }

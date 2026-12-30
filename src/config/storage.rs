@@ -3,6 +3,8 @@
 use super::records::ViewedFiles;
 use super::{BT_SETS, Backend, BtSets, Result, SETTINGS, Store, StoreError, VIEWED};
 use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -37,14 +39,20 @@ impl Store {
     pub(super) fn migrate_to_preferred(&self, settings: Backend, viewed: Backend) {
         self.migrate_viewed(viewed);
         let source = settings.other();
-        let moved = match self.read(source, SETTINGS, BT_SETS) {
-            Ok(None) => return,
-            Ok(Some(_)) if self.read(settings, SETTINGS, BT_SETS).is_ok_and(|value| value.is_some()) => {
+        let is_usable = |value: &Value| crate::gojson::from_value::<BtSets>(value.clone()).is_ok();
+        let moved = match (self.read(source, SETTINGS, BT_SETS), self.read(settings, SETTINGS, BT_SETS)) {
+            (Ok(None), _) => return,
+            (Ok(Some(_)), Ok(Some(value))) if is_usable(&value) => {
                 tracing::info!("Removing outdated {SETTINGS}/{BT_SETS} from {}", source.name());
                 Ok(())
             }
-            Ok(Some(value)) => self.write(settings, SETTINGS, BT_SETS, &value),
-            Err(err) => Err(err),
+            (Ok(Some(value)), target) => {
+                if !matches!(target, Ok(None)) {
+                    self.keep_unusable_sets(settings);
+                }
+                self.write(settings, SETTINGS, BT_SETS, &value)
+            }
+            (Err(err), _) => Err(err),
         };
         match moved.and_then(|()| self.remove(source, SETTINGS, BT_SETS)) {
             Ok(()) => tracing::info!("{SETTINGS}/{BT_SETS} is in {}", settings.name()),
@@ -56,10 +64,8 @@ impl Store {
     fn migrate_viewed(&self, target: Backend) {
         let source = target.other();
         let result = self.names(source, VIEWED).and_then(|names| {
-            for name in &names {
-                self.merge_viewed(name, &[target])?;
-            }
             if !names.is_empty() {
+                self.merge_viewed(&[target])?;
                 self.clear(source, VIEWED)?;
             }
             Ok(names.len())
@@ -91,14 +97,9 @@ impl Store {
     }
 
     fn copy_missing(&self, source: Backend, target: Backend, table: &str) -> Result<()> {
-        for name in self.names(source, table)? {
-            if let Some(value) = self.read(source, table, &name)?
-                && self.read(target, table, &name)?.is_none()
-            {
-                self.write(target, table, &name, &value)?;
-            }
-        }
-        Ok(())
+        let present: HashSet<String> = self.all(target, table)?.into_iter().map(|(name, _)| name).collect();
+        let missing = self.all(source, table)?.into_iter().filter(|(name, _)| !present.contains(name)).collect();
+        self.write_all(target, table, missing)
     }
 
     /// `TS_MIGRATION_MODE`: copies without removing the source.
@@ -115,26 +116,26 @@ impl Store {
                         self.migrate_entry(source, target, SETTINGS, BT_SETS)?;
                     }
                 }
-                let mut names = self.names(Bolt, VIEWED)?;
-                names.extend(self.names(Json, VIEWED)?);
-                names.iter().try_for_each(|name| self.merge_viewed(name, &[Json, Bolt]))
+                self.merge_viewed(&[Json, Bolt])
             }
             _ => Err(StoreError::UnknownMigration(mode.to_owned())),
         }
     }
 
-    /// Writes the union of a torrent's viewed files from both storages to `targets`.
-    fn merge_viewed(&self, name: &str, targets: &[Backend]) -> Result<()> {
-        let mut files = ViewedFiles::default();
+    /// Writes the union of the viewed files in both storages to `targets`.
+    fn merge_viewed(&self, targets: &[Backend]) -> Result<()> {
+        let mut torrents: BTreeMap<String, ViewedFiles> = BTreeMap::new();
         for backend in [Backend::Json, Backend::Bolt] {
-            if let Some(value) = self.read(backend, VIEWED, name)? {
+            for (name, value) in self.all(backend, VIEWED)? {
+                let files = torrents.entry(name).or_default();
                 for (index, time) in ViewedFiles::parse(&value).0 {
                     let known = files.0.entry(index).or_insert(time);
                     *known = known.max(time);
                 }
             }
         }
-        targets.iter().try_for_each(|backend| self.write(*backend, VIEWED, name, &files.to_json()))
+        let entries: Vec<_> = torrents.into_iter().map(|(name, files)| (name, files.to_json())).collect();
+        targets.iter().try_for_each(|backend| self.write_all(*backend, VIEWED, entries.clone()))
     }
 
     pub fn storage_preferences(&self) -> StoragePreferences {
@@ -167,7 +168,7 @@ impl Store {
                 Backend::json(changed.store_viewed_in_json).name()
             );
             let place = Backend::json(changed.store_settings_in_json);
-            self.set_sets(changed);
+            self.set_sets(changed)?;
             if place != self.settings_backend {
                 self.remove(place, SETTINGS, BT_SETS)?;
             }
@@ -207,7 +208,7 @@ mod tests {
         store.set_viewed(&viewed(1)).unwrap();
         store.set_storage_preferences(Some("bbolt"), Some("json")).unwrap();
         // changes made before the restart must not be lost
-        store.set_sets(BtSets { friendly_name: "TV".into(), ..(*store.sets()).clone() });
+        store.set_sets(BtSets { friendly_name: "TV".into(), ..(*store.sets()).clone() }).unwrap();
         store.set_viewed(&Viewed { hash: "cd".into(), ..viewed(3) }).unwrap();
         drop(store);
 

@@ -410,11 +410,14 @@ async fn turn(talk: &Talk, to: &str, note: &str) -> Result {
 /// Changes the settings and shows a page.
 async fn change(talk: &Talk, to: &str, change: impl FnOnce(&mut BtSets)) -> Result {
     let app = &talk.bot.app;
-    {
+    let result = {
         let _lock = talk.bot.questions.changing.lock().await;
         let mut sets = (*app.store.sets()).clone();
         change(&mut sets);
-        app.change_settings(Some(sets)).await;
+        app.change_settings(Some(sets)).await
+    };
+    if let Err(err) = result {
+        return talk.note(&talk.fill("settings_error", &[&err])).await;
     }
     turn(talk, to, talk.text("settings_saved")).await
 }
@@ -463,9 +466,12 @@ pub async fn pressed(talk: &Talk, arguments: &[&str]) -> Result {
     }
     match *arguments {
         ["reset_def", _] => {
-            {
+            let result = {
                 let _lock = talk.bot.questions.changing.lock().await;
-                app.change_settings(None).await;
+                app.change_settings(None).await
+            };
+            if let Err(err) = result {
+                return talk.note(&talk.fill("settings_error", &[&err])).await;
             }
             turn(talk, "4", talk.text("settings_reset_done")).await
         }
@@ -565,8 +571,10 @@ async fn set_typed(talk: &Talk, setting: &str, value: &str) -> String {
         "jacred_seturl" => set_jacred(&mut sets, value, key),
         _ => sets.torznab_urls.get_or_insert_default().extend(indexer),
     }
-    app.change_settings(Some(sets)).await;
-    answer
+    match app.change_settings(Some(sets)).await {
+        Ok(()) => answer,
+        Err(err) => talk.fill("settings_input_error", &[&escape(&err.to_string())]),
+    }
 }
 
 /// Makes a path absolute. A folder that is not there will be created, but others have to be readable.
@@ -636,11 +644,14 @@ pub async fn apply_preset(talk: &Talk, is_sure: bool) -> Result {
         return talk.note(talk.text("settings_readonly")).await;
     }
     talk.note("").await?;
-    {
+    let result = {
         let _lock = talk.bot.questions.changing.lock().await;
         let mut sets = (*app.store.sets()).clone();
         let is_changed = !is_default(&words) && apply(&mut sets, &words);
-        app.change_settings(is_changed.then_some(sets)).await;
+        app.change_settings(is_changed.then_some(sets)).await
+    };
+    if let Err(err) = result {
+        return talk.say(&talk.fill("settings_error", &[&escape(&err.to_string())])).await;
     }
     if is_default(&words) {
         return talk.say(talk.text("settings_reset_done")).await;
