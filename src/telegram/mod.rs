@@ -158,7 +158,7 @@ impl Bot {
             let result = match update {
                 Update { message: Some(message), .. } => {
                     if !message.text.is_empty() {
-                        tracing::info!("tg cmd {who} {}", for_log(&message.text));
+                        tracing::info!("tg cmd {who} {}", what_for_log(&message));
                     }
                     let talk = Talk { bot, user, message: Some(message), press: None };
                     read(&talk).await
@@ -203,6 +203,17 @@ impl Bot {
 fn who(user: &User) -> String {
     let name = if user.username.is_empty() { String::new() } else { format!(" @{}", user.username) };
     format!("uid={}{name}", user.id)
+}
+
+/// What a message says. An answer to a question may be a key, and so may a text that is neither a command nor a link.
+fn what_for_log(message: &Message) -> String {
+    let text = message.text.trim_start();
+    let is_link = text.contains("://") || text.contains("magnet:?") || text.parse::<crate::config::InfoHash>().is_ok();
+    if message.reply_to_message.is_none() && (text.starts_with('/') || is_link) {
+        for_log(text)
+    } else {
+        format!("({} characters)", text.chars().count())
+    }
 }
 
 /// The beginning of a text in one line.
@@ -353,8 +364,8 @@ async fn pressed(talk: &Talk, data: &str) -> Result {
             talk.forget().await;
             uploads::cancel(talk, number(job).unwrap_or_default()).await
         }
-        ("fadd", [index]) => search::add(talk, number(index)).await,
-        ("fmore", [offset]) => search::more(talk, number(offset)).await,
+        ("fadd", [index, id @ ..]) => search::add(talk, number(index), id.first().copied()).await,
+        ("fmore", [offset, id @ ..]) => search::more(talk, number(offset), id.first().copied()).await,
         ("fclear", [answer]) => torrents::clear(talk, *answer == "1").await,
         ("fshutdown", [answer]) => shut_down(talk, *answer == "1").await,
         ("fpreset", [answer]) => settings::apply_preset(talk, *answer == "1").await,
@@ -493,5 +504,18 @@ mod tests {
     fn logged_texts_are_short_and_in_one_line() {
         assert_eq!(for_log("/add  a\nb\x0cc"), "/add a b c");
         assert_eq!(for_log(&"я".repeat(80)).chars().count(), 41);
+    }
+
+    #[test]
+    fn answers_do_not_get_into_the_log() {
+        let message = |text: &str| -> Message {
+            serde_json::from_value(serde_json::json!({"message_id": 1, "chat": {"id": 1}, "text": text})).unwrap()
+        };
+        assert_eq!(what_for_log(&message("/search one two")), "/search one two");
+        assert_eq!(what_for_log(&message(&"5a".repeat(20))), "5a".repeat(20));
+        assert_eq!(what_for_log(&message("jackett.local|SECRET")), "(20 characters)");
+        let mut answer = message("http://jackett|SECRET");
+        answer.reply_to_message = Some(Box::new(message("Which address?")));
+        assert_eq!(what_for_log(&answer), "(21 characters)");
     }
 }

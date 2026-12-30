@@ -10,6 +10,7 @@ use crate::config::InfoHash;
 use crate::library::Found;
 use crate::library::entry::Entry;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -54,12 +55,11 @@ impl View {
     }
 
     /// `None` if there is nothing to show.
-    fn text(self, bot: &Bot, language: Language, found: &Found) -> Option<String> {
+    fn text(self, language: Language, found: &Found, start: &mut u32) -> Option<String> {
         let Self::Cache { columns, rows } = self else { return Some(describe(language, found)) };
         let Found::Live(entry) = found else { return None };
         let state = entry.cache_state()?;
-        let mut starts = bot.live.starts();
-        Some(snake::draw(language, &state, columns, rows, starts.entry(entry.hash()).or_default()))
+        Some(snake::draw(language, &state, columns, rows, start))
     }
 
     /// The text with a remark under it.
@@ -72,30 +72,32 @@ impl View {
 /// The messages that are being updated, by chat and number.
 #[derive(Default)]
 pub struct LiveMessages {
-    running: Mutex<HashMap<(i64, i64), CancellationToken>>,
-    /// Where the pictures of caches start
-    starts: Mutex<HashMap<InfoHash, u32>>,
+    running: Mutex<HashMap<(i64, i64), Running>>,
+}
+
+#[derive(Clone, Default)]
+struct Running {
+    token: CancellationToken,
+    /// Where the picture of the cache starts
+    start: Arc<AtomicU32>,
 }
 
 impl LiveMessages {
-    fn running(&self) -> MutexGuard<'_, HashMap<(i64, i64), CancellationToken>> {
+    fn running(&self) -> MutexGuard<'_, HashMap<(i64, i64), Running>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn starts(&self) -> MutexGuard<'_, HashMap<InfoHash, u32>> {
-        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
+    fn start(&self, message: &Message, start: u32) -> Running {
+        let running = Running { start: Arc::new(start.into()), ..Running::default() };
+        self.running().insert((message.chat.id, message.id), running.clone());
+        running
     }
 
-    fn start(&self, message: &Message) -> CancellationToken {
-        let token = CancellationToken::new();
-        self.running().insert((message.chat.id, message.id), token.clone());
-        token
-    }
-
-    fn stop(&self, message: &Message) {
-        if let Some(token) = self.running().remove(&(message.chat.id, message.id)) {
-            token.cancel();
-        }
+    /// Returns where the picture started.
+    fn stop(&self, message: &Message) -> u32 {
+        let Some(running) = self.running().remove(&(message.chat.id, message.id)) else { return 0 };
+        running.token.cancel();
+        running.start.load(Relaxed)
     }
 }
 
@@ -163,8 +165,8 @@ pub async fn renew(talk: &Talk, hash: InfoHash, view: View) -> Result {
 pub async fn stop(talk: &Talk, hash: InfoHash, view: View) -> Result {
     let (bot, language) = (&talk.bot, talk.language());
     if let Some(message) = &talk.message {
-        bot.live.stop(message);
-        let text = bot.app.library.get(hash).await.and_then(|found| view.text(bot, language, &found));
+        let mut start = bot.live.stop(message);
+        let text = bot.app.library.get(hash).await.and_then(|found| view.text(language, &found, &mut start));
         let text = view.with_remark(text, hash, language.text("status_stopped"));
         let _ = bot.api.edit(message, &text, Some(&view.keyboard(language, hash, false))).await;
     }
@@ -180,25 +182,26 @@ async fn open(talk: &Talk, hash: InfoHash, view: View) -> Result {
         return talk.say(&talk.fill("cache_unavailable", &[&hash])).await;
     };
     let is_ready = entry.info().is_some() && entry.ready().await;
-    let text = is_ready.then(|| Found::Live(entry.clone())).and_then(|found| view.text(bot, language, &found));
+    let mut start = 0;
+    let text = is_ready.then(|| Found::Live(entry.clone())).and_then(|found| view.text(language, &found, &mut start));
     let keyboard = text.is_some().then(|| view.keyboard(language, hash, true));
     let text = text.unwrap_or_else(|| language.text("status_waiting").to_owned());
     let message = bot.api.send_text(talk.private(), &text, keyboard.as_ref()).await?;
-    let update = update(Arc::clone(bot), language, message, entry, view, is_ready);
+    let update = update(Arc::clone(bot), language, message, entry, view, is_ready.then_some(start));
     bot.spawn(update);
     Ok(())
 }
 
-async fn update(bot: Arc<Bot>, language: Language, message: Message, entry: Arc<Entry>, view: View, is_ready: bool) {
+async fn update(bot: Arc<Bot>, language: Language, message: Message, entry: Arc<Entry>, view: View, shown: Option<u32>) {
     let hash = entry.hash();
-    if !is_ready && !tokio::time::timeout(LIFETIME, entry.ready()).await.unwrap_or(false) {
+    if shown.is_none() && !tokio::time::timeout(LIFETIME, entry.ready()).await.unwrap_or(false) {
         let text = format!("{}\n\n{}", language.text("status_waiting"), language.text("status_auto_ended"));
         let _ = bot.api.edit(&message, &text, None).await;
         return;
     }
-    let token = bot.live.start(&message);
+    let Running { token, start } = bot.live.start(&message, shown.unwrap_or_default());
     let end = Instant::now() + LIFETIME;
-    let mut pause = if is_ready { view.interval() } else { Duration::ZERO };
+    let mut pause = if shown.is_some() { view.interval() } else { Duration::ZERO };
     let work = async {
         loop {
             tokio::time::sleep(pause).await;
@@ -206,7 +209,9 @@ async fn update(bot: Arc<Bot>, language: Language, message: Message, entry: Arc<
             let is_over = Instant::now() >= end;
             let found = bot.app.library.get(hash).await;
             let is_live = found.is_some() && !is_over;
-            let text = found.as_ref().and_then(|found| view.text(&bot, language, found));
+            let mut first = start.load(Relaxed);
+            let text = found.as_ref().and_then(|found| view.text(language, found, &mut first));
+            start.store(first, Relaxed);
             let text = match (&found, text) {
                 (None, _) => view.with_remark(None, hash, language.text("status_torrent_gone")),
                 (_, text) if is_over => view.with_remark(text, hash, language.text("status_auto_ended")),
@@ -229,6 +234,16 @@ async fn update(bot: Arc<Bot>, language: Language, message: Message, entry: Arc<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nothing_stays_of_messages_that_have_ended() {
+        let messages = LiveMessages::default();
+        let message: Message = serde_json::from_value(serde_json::json!({"message_id": 7, "chat": {"id": 1}})).unwrap();
+        let running = messages.start(&message, 5);
+        running.start.store(9, Relaxed);
+        assert_eq!((messages.stop(&message), messages.stop(&message)), (9, 0));
+        assert!(running.token.is_cancelled() && messages.running().is_empty());
+    }
 
     #[test]
     fn views_survive_in_buttons() {

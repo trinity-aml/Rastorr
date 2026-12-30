@@ -30,32 +30,48 @@ pub enum Source {
 
 /// Results that one search may ask of an indexer
 const MAX_FOUND: usize = 100;
+/// Results that are kept of one search. The list of RuTor has no limit of its own
+const MAX_KEPT: usize = 1000;
 
-/// Found torrents by the number of the user, and when they were found
-type ByUser = HashMap<i64, (Instant, Arc<Vec<TorrentDetails>>)>;
+/// What a search has found.
+struct Found {
+    /// It is in the buttons, so that those of an older search do not take results of this one
+    id: String,
+    time: Instant,
+    torrents: Vec<TorrentDetails>,
+}
 
-/// What every user has found last.
+/// What every user has found last, by the number of the user.
 #[derive(Default)]
-pub struct Results(Mutex<ByUser>);
+pub struct Results(Mutex<HashMap<i64, Arc<Found>>>);
 
 impl Results {
-    fn all(&self) -> MutexGuard<'_, ByUser> {
+    fn all(&self) -> MutexGuard<'_, HashMap<i64, Arc<Found>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, user: i64, found: Arc<Vec<TorrentDetails>>) {
+    fn keep(&self, user: i64, mut torrents: Vec<TorrentDetails>) -> Arc<Found> {
+        torrents.truncate(MAX_KEPT);
+        torrents.shrink_to_fit();
+        // the numbers of a bot that was started again must not be the same
+        let found = Arc::new(Found { id: format!("{:08x}", rand::random::<u32>()), time: Instant::now(), torrents });
         let mut all = self.all();
-        all.retain(|_, (time, _)| time.elapsed() < LIFETIME);
         if all.len() >= MAX_USERS
-            && let Some(oldest) = all.iter().min_by_key(|(_, (time, _))| *time).map(|(user, _)| *user)
+            && let Some(oldest) = all.iter().min_by_key(|(_, found)| found.time).map(|(user, _)| *user)
         {
             all.remove(&oldest);
         }
-        all.insert(user, (Instant::now(), found));
+        all.insert(user, Arc::clone(&found));
+        found
     }
 
-    fn of(&self, user: i64) -> Option<Arc<Vec<TorrentDetails>>> {
-        self.all().get(&user).filter(|(time, _)| time.elapsed() < LIFETIME).map(|(_, found)| Arc::clone(found))
+    /// The results that a button belongs to.
+    fn of(&self, user: i64, id: Option<&str>) -> Option<Arc<Found>> {
+        self.all().get(&user).filter(|found| found.time.elapsed() < LIFETIME && Some(&*found.id) == id).cloned()
+    }
+
+    fn forget_old(&self) {
+        self.all().retain(|_, found| found.time.elapsed() < LIFETIME);
     }
 }
 
@@ -91,17 +107,24 @@ pub async fn command(talk: &Talk, words: &[&str], source: Source) -> Result {
     let (bot, query) = (&talk.bot, query.join(" "));
     let message = bot.api.send_text(talk.private(), talk.text("searching"), None).await?;
     let options = torznab::Options { index, limit: MAX_FOUND, ..Default::default() };
-    let found = Arc::new(sources.search(&bot.app, &query, options).await);
+    let found = sources.search(&bot.app, &query, options).await;
     if found.is_empty() {
         return bot.api.edit(&message, &talk.fill("search_not_found", &[&escape(&query), &sources.names().join("+")]), None).await;
     }
     let _ = bot.api.delete(&message).await;
-    bot.found.keep(talk.user.id, Arc::clone(&found));
+    let found = bot.found.keep(talk.user.id, found);
+    bot.spawn({
+        let bot = Arc::clone(bot);
+        async move {
+            tokio::time::sleep(LIFETIME).await;
+            bot.found.forget_old();
+        }
+    });
     show(talk, &found, 0).await
 }
 
 /// Sends every result as a message with a button.
-async fn show(talk: &Talk, found: &[TorrentDetails], start: usize) -> Result {
+async fn show(talk: &Talk, Found { id, torrents: found, .. }: &Found, start: usize) -> Result {
     let (bot, place): (_, Place) = (&talk.bot, talk.private());
     let page: Range<usize> = start..(start + PAGE).min(found.len());
     let mut result = Ok(());
@@ -111,21 +134,21 @@ async fn show(talk: &Talk, found: &[TorrentDetails], start: usize) -> Result {
         }
         let TorrentDetails { title, seed, peer, .. } = torrent;
         let text = format!("{}. <b>{}</b> ({}) S:{seed} P:{peer}", index + 1, escape(title), escape(size_of(torrent)));
-        let keyboard = Keyboard::row([Button::new(talk.text("btn_add"), "fadd", &index.to_string())]);
+        let keyboard = Keyboard::row([Button::new(talk.text("btn_add"), "fadd", &format!("{index}|{id}"))]);
         // one that cannot be sent does not stop the others
         result = result.and(bot.api.send_text(place, &text, Some(&keyboard)).await.map(drop));
     }
     if page.end < found.len() {
-        let keyboard = Keyboard::row([Button::new(format!("🔍 {}", talk.text("search_more")), "fmore", &page.end.to_string())]);
+        let keyboard = Keyboard::row([Button::new(format!("🔍 {}", talk.text("search_more")), "fmore", &format!("{}|{id}", page.end))]);
         let text = talk.fill("search_more_hint", &[&page.end, &found.len()]);
         bot.api.send_text(place, &text, Some(&keyboard)).await?;
     }
     result
 }
 
-pub async fn more(talk: &Talk, start: Option<usize>) -> Result {
+pub async fn more(talk: &Talk, start: Option<usize>, id: Option<&str>) -> Result {
     let Some(start) = start else { return talk.note(talk.text("error")).await };
-    let Some(found) = talk.bot.found.of(talk.user.id).filter(|found| start < found.len()) else {
+    let Some(found) = talk.bot.found.of(talk.user.id, id).filter(|found| start < found.torrents.len()) else {
         return talk.note(talk.text("search_expired")).await;
     };
     talk.note("").await?;
@@ -134,10 +157,10 @@ pub async fn more(talk: &Talk, start: Option<usize>) -> Result {
 }
 
 /// Adds a result.
-pub async fn add(talk: &Talk, index: Option<usize>) -> Result {
+pub async fn add(talk: &Talk, index: Option<usize>, id: Option<&str>) -> Result {
     let Some(index) = index else { return talk.note(talk.text("error")).await };
-    let found = talk.bot.found.of(talk.user.id);
-    let Some(torrent) = found.as_ref().and_then(|found| found.get(index)) else {
+    let found = talk.bot.found.of(talk.user.id, id);
+    let Some(torrent) = found.as_ref().and_then(|found| found.torrents.get(index)) else {
         return talk.note(talk.text("search_expired")).await;
     };
     let Some(link) = link(torrent) else { return talk.note(talk.text("search_no_link")).await };
@@ -189,4 +212,35 @@ pub async fn inline(bot: &Bot, query: &InlineQuery) -> Result {
         offer(title);
     }
     bot.api.answer_inline(&query.id, &results).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buttons_of_an_older_search_are_not_mixed_up() {
+        let torrent = |title: &str| TorrentDetails { title: title.to_owned(), ..Default::default() };
+        let results = Results::default();
+        let first = results.keep(1, vec![torrent("first")]);
+        let other = results.keep(2, vec![torrent("other")]);
+        let second = results.keep(1, vec![torrent("second"); MAX_KEPT + 5]);
+        assert!(results.of(1, Some(&first.id)).is_none() && results.of(1, None).is_none() && results.of(1, Some(&other.id)).is_none());
+        assert_eq!(results.of(1, Some(&second.id)).unwrap().torrents.len(), MAX_KEPT);
+        assert_eq!(results.of(2, Some(&other.id)).unwrap().torrents[0].title, "other");
+
+        let button = Button::new("", "fmore", &format!("{MAX_KEPT}|{}", second.id));
+        assert!(button.callback_data.len() <= 64, "Telegram takes no more");
+    }
+
+    #[test]
+    fn old_results_are_not_kept() {
+        let results = Results::default();
+        results.keep(1, vec![TorrentDetails::default()]);
+        let Some(long_ago) = Instant::now().checked_sub(LIFETIME) else { return };
+        results.all().insert(2, Arc::new(Found { id: "a".to_owned(), time: long_ago, torrents: Vec::new() }));
+        assert!(results.of(2, Some("a")).is_none());
+        results.forget_old();
+        assert_eq!(results.all().keys().collect::<Vec<_>>(), [&1]);
+    }
 }

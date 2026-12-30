@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 static MAGNET: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r#"(?i)magnet:\?[^\s"'<>]+"#).ok());
 /// Scheme, account, host and the rest
-static ADDRESS: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r#"([A-Za-z][A-Za-z0-9+.-]*://)(?:[^\s"'<>/?#]*@)?([^\s"'<>/?#]*)([^\s"'<>]*)"#).ok());
+static ADDRESS: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r#"([A-Za-z][A-Za-z0-9+.-]*://)(?:[^\s"'<>/?#]*@)?([^\s"'<>/?#|]*)([^\s"'<>]*)"#).ok());
 
 /// Leaves only the host of an address: trackers and indexers have keys in the rest. Of a magnet link the hash
 /// and the name stay.
@@ -49,6 +49,7 @@ mod tests {
             ("Tracker udp://t.org:80/SECRET/announce", "Tracker udp://t.org:80/…"),
             ("list (https://x.io/a/SECRET): 404", "list (https://x.io/…): 404"),
             ("(see http://t.org/SECRET)", "(see http://t.org/…)"),
+            ("jackett http://10.0.0.2:9117|SECRET|name", "jackett http://10.0.0.2:9117/…"),
             ("proxy socks5://user:SEC@RET@10.0.0.1:1080 is used", "proxy socks5://10.0.0.1:1080 is used"),
             ("open http://127.0.0.1:8090/ now", "open http://127.0.0.1:8090 now"),
             ("two http://a/SECRET, https://[::1]:80/SECRET", "two http://a/…, https://[::1]:80/…"),

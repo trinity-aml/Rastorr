@@ -238,7 +238,8 @@ const DIFFERENT: &[(&str, &str, &[&str])] = &[
     ("reset", "as above", &["✅ Settings reset", "editMessageText"]),
 ];
 
-/// Takes away what this bot has in addition to the recorded one: JacRed and another name.
+/// Takes away what this bot has in addition to the recorded one: JacRed, another name and the number of the search in
+/// the buttons of its results.
 fn without_jacred(value: Value) -> Value {
     let is_added = |value: &Value| {
         let text = |name: &str| value.get(name).and_then(Value::as_str).unwrap_or_default();
@@ -250,6 +251,11 @@ fn without_jacred(value: Value) -> Value {
             items.into_iter().filter(|item| *item != json!([])).collect()
         }
         Value::Object(fields) => fields.into_iter().map(|(name, value)| (name, without_jacred(value))).collect(),
+        Value::String(text) if ["\x0cfadd|", "\x0cfmore|"].iter().any(|start| text.starts_with(start)) => {
+            let (button, number) = text.rsplit_once('|').unwrap();
+            assert!(number.len() == 8 && button.contains('|'), "{text}");
+            button.into()
+        }
         Value::String(text) => {
             let exported = "  \"EnableJacRedSearch\": false,\n  \"JacRedUrl\": \"\",\n  \"JacRedKey\": \"\",\n";
             ["+JacRed", " · JacRed ❌", ", /jacred", exported, "  \"RutorListURL\": \"\",\n", "  \"PreloadOnPlay\": false,\n", "  \"HalfOpenLimit\": 500,\n"].iter().fold(text, |text, added| text.replace(added, "")).replace(torrserver::NAME, "TorrServer").replace("rastorr_settings", "torrserver_settings").into()
