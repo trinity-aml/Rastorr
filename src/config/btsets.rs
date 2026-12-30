@@ -81,6 +81,8 @@ pub struct BtSets {
     pub reader_read_a_head: i64,
     /// Part of the cache to fill before playback starts, in percent
     pub preload_cache: i64,
+    /// Fill it also if the player does not ask for that, before the first file of a torrent is played
+    pub preload_on_play: bool,
 
     pub use_disk: bool,
     pub torrents_save_path: String,
@@ -171,7 +173,7 @@ pub struct BtSets {
 
 impl GoFields for BtSets {
     const FIELDS: &'static [&'static str] = &[
-        "CacheSize", "ReaderReadAHead", "PreloadCache", "UseDisk", "TorrentsSavePath", "RemoveCacheOnDrop",
+        "CacheSize", "ReaderReadAHead", "PreloadCache", "PreloadOnPlay", "UseDisk", "TorrentsSavePath", "RemoveCacheOnDrop",
         "ForceEncrypt", "RetrackersMode", "TrackersListURL", "DefaultTrackers", "TorrentDisconnectTimeout",
         "EnableDebug", "EnableDLNA", "EnableBonjour", "FriendlyName", "EnableRutorSearch", "RutorListURL", "EnableTorznabSearch",
         "TorznabUrls", "EnableJacRedSearch", "JacRedUrl", "JacRedKey", "TMDBSettings", "EnableIPv6", "DisableTCP", "DisableUTP", "DisableUPNP", "DisableDHT",

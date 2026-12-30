@@ -25,10 +25,13 @@ impl Library {
         let _ = tokio::spawn(async move { library.fill(&entry, file, size, true).await }).await;
     }
 
-    /// Fills the cache before the first file of a torrent is played. After that streams start at
-    /// once, so that seeking and the next episode do not have to wait. Only a player that has
-    /// lost its patience and asks for the same file again waits for the same work.
+    /// Fills the cache before the first file of a torrent is played, if the settings say so. After
+    /// that streams start at once, so that seeking and the next episode do not have to wait. Only a
+    /// player that has lost its patience and asks for the same file again waits for the same work.
     pub async fn preload_first(self: &Arc<Self>, entry: &Arc<Entry>, file: usize) {
+        if !self.store.sets().preload_on_play {
+            return;
+        }
         let length = entry.info().and_then(|info| Some(info.file(file)?.length));
         let is_playable = length.is_some_and(|length| self.max_size().is_none_or(|limit| length <= limit));
         let Some(size) = self.preload_size().filter(|_| is_playable) else { return };

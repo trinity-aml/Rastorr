@@ -607,6 +607,8 @@
   "Poster": "Poster",
   "PosterLanguage": "Limba posterelor",
   "Posters": "Postere",
+  "PreloadOnPlay": "Umple memoria tampon înainte de prima redare",
+  "PreloadOnPlayHint": "Playerul primește filmul abia după ce se umple memoria tampon, până la două minute mai târziu. Dacă este dezactivat, redarea începe imediat, ca în TorrServer original",
   "PreloadStarted": "Se încarcă începutul fișierului",
   "Premiere": "Premiera",
   "PriorityA": "se citește acum",

@@ -252,7 +252,7 @@ fn without_jacred(value: Value) -> Value {
         Value::Object(fields) => fields.into_iter().map(|(name, value)| (name, without_jacred(value))).collect(),
         Value::String(text) => {
             let exported = "  \"EnableJacRedSearch\": false,\n  \"JacRedUrl\": \"\",\n  \"JacRedKey\": \"\",\n";
-            ["+JacRed", " · JacRed ❌", ", /jacred", exported, "  \"RutorListURL\": \"\",\n"].iter().fold(text, |text, added| text.replace(added, "")).replace(torrserver::NAME, "TorrServer").replace("rastorr_settings", "torrserver_settings").into()
+            ["+JacRed", " · JacRed ❌", ", /jacred", exported, "  \"RutorListURL\": \"\",\n", "  \"PreloadOnPlay\": false,\n"].iter().fold(text, |text, added| text.replace(added, "")).replace(torrserver::NAME, "TorrServer").replace("rastorr_settings", "torrserver_settings").into()
         }
         value => value,
     }

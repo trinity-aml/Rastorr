@@ -607,6 +607,8 @@
   "Poster": "Affiche",
   "PosterLanguage": "Langue des affiches",
   "Posters": "Affiches",
+  "PreloadOnPlay": "Remplir le tampon avant la première lecture",
+  "PreloadOnPlayHint": "Le lecteur ne reçoit le film qu’une fois le tampon de préchargement rempli, jusqu’à deux minutes plus tard. Si désactivé, la lecture commence aussitôt, comme dans le TorrServer d’origine",
   "PreloadStarted": "Chargement du début du fichier",
   "Premiere": "Sortie",
   "PriorityA": "lue en ce moment",

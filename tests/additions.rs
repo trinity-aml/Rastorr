@@ -234,11 +234,18 @@ fn lists_do_not_start_saved_torrents() {
 }
 
 #[test]
-fn the_cache_is_filled_before_the_first_playback() {
+fn the_cache_is_filled_before_the_first_playback_if_that_is_wanted() {
     let dir = tempfile::tempdir().unwrap();
-    let server = start_with_show(dir.path(), &[], &[]);
     let status = |server: &TestServer| server.post("/torrents", &json!({"action": "get", "hash": HASH}).to_string()).json();
     let path = format!("/stream/x?link={HASH}&index=1&play");
+    // the original has no such setting and does not make players wait
+    let server = start_with_show(dir.path(), &[], &[]);
+    assert_eq!(server.post("/settings", r#"{"action":"get"}"#).json()["PreloadOnPlay"], false);
+    assert_eq!(server.get(&path).body.len(), 130072);
+    assert_eq!(status(&server).get("preload_size"), None);
+    server.stop();
+
+    let server = start_with_show(dir.path(), &[], &[("PreloadOnPlay", json!(true))]);
     // neither parts of a file nor questions about it count
     let start = 3 * (1 << 16) + 1000;
     assert_eq!(request(server.http(), "GET", &path, &[("Range", "bytes=5-9")], b"").body, show_data()[start + 5..start + 10]);
@@ -248,7 +255,7 @@ fn the_cache_is_filled_before_the_first_playback() {
     assert_eq!(status(&server)["preload_size"], 33554432);
     server.stop();
 
-    let server = start_with_show(dir.path(), &[], &[("PreloadCache", json!(0))]);
+    let server = start_with_show(dir.path(), &[], &[("PreloadOnPlay", json!(true)), ("PreloadCache", json!(0))]);
     assert_eq!(server.get(&path).body.len(), 130072);
     assert_eq!(status(&server).get("preload_size"), None);
 }

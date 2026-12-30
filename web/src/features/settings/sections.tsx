@@ -104,6 +104,7 @@ export const SECTIONS: Section[] = [
         max: 100,
         describe: (value, values, t) => `${value}% (${share(value, values)} ${t('MB')})`,
       },
+      toggle('PreloadOnPlay', 'PreloadOnPlay', 'PreloadOnPlayHint'),
       {
         kind: 'choice',
         name: 'UseDisk',

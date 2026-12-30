@@ -607,6 +607,8 @@
   "Poster": "海报",
   "PosterLanguage": "海报语言",
   "Posters": "海报",
+  "PreloadOnPlay": "首次播放前先填满缓冲区",
+  "PreloadOnPlayHint": "播放器要等预加载缓冲区填满后才能收到影片，最多等待两分钟。关闭后会立即开始播放，与原版 TorrServer 相同",
   "PreloadStarted": "正在加载文件开头",
   "Premiere": "首映",
   "PriorityA": "正在读取",

@@ -607,6 +607,8 @@
   "Poster": "Poster",
   "PosterLanguage": "Posters in",
   "Posters": "Posters",
+  "PreloadOnPlay": "Fill the buffer before playback of a torrent starts",
+  "PreloadOnPlayHint": "The player gets the film only after the preload buffer is full, up to two minutes later. When this is off, playback starts at once, as in the original TorrServer",
   "PreloadStarted": "Loading the beginning of the file",
   "Premiere": "Premiere",
   "PriorityA": "being read now",

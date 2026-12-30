@@ -21,6 +21,7 @@ export const DEFAULTS: Values = {
   CacheSize: toBytes(64),
   ReaderReadAHead: 95,
   PreloadCache: 50,
+  PreloadOnPlay: false,
   UseDisk: false,
   TorrentsSavePath: '',
   RemoveCacheOnDrop: false,
