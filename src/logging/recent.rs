@@ -40,6 +40,8 @@ pub(super) fn add(mut entry: Entry) {
         if text.len() > MAX_LINE {
             text.truncate(text.floor_char_boundary(MAX_LINE));
             text.push('…');
+            // or else the whole line stays in memory
+            text.shrink_to_fit();
         }
     }
     let mut recent = recent();
@@ -118,5 +120,6 @@ mod tests {
         assert!(recent().len() == CAPACITY && parts().contains("count"));
         assert_eq!(found.last().unwrap().msg, (CAPACITY + 9).to_string());
         assert_eq!(found[0].line.len(), MAX_LINE + "…".len());
+        assert!(recent().iter().filter(|entry| entry.sub == "count").all(|entry| entry.line.capacity() < 2 * MAX_LINE));
     }
 }

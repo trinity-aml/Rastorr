@@ -181,15 +181,22 @@ fn torrent_names(torrents: &[(String, String)]) -> Vec<String> {
             name.clone_from(hash);
         }
     }
-    let mut count: HashMap<&str, usize> = HashMap::new();
-    for name in &names {
-        *count.entry(name).or_default() += 1;
+    let mut has_hash = vec![false; names.len()];
+    loop {
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for name in &names {
+            *count.entry(name).or_default() += 1;
+        }
+        // a title can also be the same as a name that has been made here
+        let same: Vec<usize> = (0..names.len()).filter(|index| !has_hash[*index] && count[names[*index].as_str()] > 1).collect();
+        if same.is_empty() {
+            return names;
+        }
+        for index in same {
+            has_hash[index] = true;
+            names[index] += &format!(" [{}]", &torrents[index].1[..8]);
+        }
     }
-    let unique = names.iter().zip(torrents).map(|(name, (_, hash))| match count[name.as_str()] {
-        1 => name.clone(),
-        _ => format!("{name} [{}]", &hash[..8]),
-    });
-    unique.collect()
 }
 
 /// Makes a title fit for a name of a file. The result may be empty.
@@ -212,5 +219,7 @@ mod tests {
         let torrents = torrents.map(|(title, digit)| (title.to_owned(), digit.repeat(40)));
         let want = ["Same [11111111]", "Other", "Same [33333333]", "a_b [44444444]", "a_b [55555555]", &"6".repeat(40)];
         assert_eq!(torrent_names(&torrents), want);
+        let torrents = [("Film", "1"), ("Film", "2"), ("Film [11111111]", "3")].map(|(title, digit)| (title.to_owned(), digit.repeat(40)));
+        assert_eq!(torrent_names(&torrents), ["Film [11111111]", "Film [22222222]", "Film [11111111] [33333333]"]);
     }
 }

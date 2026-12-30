@@ -237,12 +237,13 @@ impl Dav {
         };
         let owner = info.child("owner").map(|owner| owner.inner.to_owned()).unwrap_or_default();
         let lock = Lock { root: self.path.clone(), is_shallow, duration, owner };
-        let token = self.locks.create(lock.clone()).ok_or(StatusCode::LOCKED)?;
-        if self.node().await.is_err() {
-            // a lock creates a new file, which is not possible here
-            self.locks.remove(&token);
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        if !self.locks.is_free(&self.path) {
+            return Err(StatusCode::LOCKED);
         }
+        // a lock creates a new file, which is not possible here
+        self.node().await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        // nothing to wait for after this: a client that has gone away could not remove the lock
+        let token = self.locks.create(lock.clone()).ok_or(StatusCode::LOCKED)?;
         let header = (HeaderName::from_static("lock-token"), format!("<{token}>"));
         Ok(([header], lock_info(&token, &lock)).into_response())
     }

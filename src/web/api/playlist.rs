@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::Serialize;
 use sha1::{Digest, Sha1};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -234,6 +235,7 @@ fn proxied(_: &App) -> &'static [&'static str] {
 
 fn entries(hash: &str, files: &[FileStat], host: &str, start: usize, proxied: &[&str]) -> String {
     let link = |file: &FileStat| format!("{host}/stream/{}?link={hash}&index={}&play", path_escape(names::base(&file.path)), file.id);
+    let tracks = external_tracks(files);
     let mut list = String::new();
     for file in files.iter().skip(start).filter(|file| names::is_playable(&file.path)) {
         list += &format!("#EXTINF:0,{}\n", names::base(&file.path));
@@ -241,8 +243,7 @@ fn entries(hash: &str, files: &[FileStat], host: &str, start: usize, proxied: &[
             list += &format!("{host}/gst/{hash}/master.m3u8?index={}\n", file.id);
             continue;
         }
-        let tracks: Vec<_> = external_tracks(files, file).collect();
-        if !tracks.is_empty() {
+        if let Some(tracks) = tracks.get(&file.id) {
             // VLC opens these sound tracks and subtitles together with the video
             list += "#EXTVLCOPT:input-slave=";
             tracks.iter().for_each(|track| list += &format!("{}#", link(track)));
@@ -253,17 +254,46 @@ fn entries(hash: &str, files: &[FileStat], host: &str, start: usize, proxied: &[
     list
 }
 
-/// Files with sound or subtitles for a video: their names start with that of the video.
-pub fn external_tracks<'a>(files: &'a [FileStat], file: &'a FileStat) -> impl Iterator<Item = &'a FileStat> {
-    let name = names::base(&file.path);
-    let name = name.strip_suffix(names::extension(name)).unwrap_or(name);
-    files.iter().filter(move |other| other.id != file.id && names::is_external_track(&other.path) && contains_name(&other.path, name))
+/// Files with sound or subtitles, by the number of the file they belong to: its name is in their
+/// paths. If this is so for several videos, those with the longest name are meant, and of these the
+/// ones in the same folder or closest to it: every season can have an episode `01`.
+fn external_tracks(files: &[FileStat]) -> HashMap<usize, Vec<&FileStat>> {
+    let mut found: HashMap<usize, Vec<&FileStat>> = HashMap::new();
+    let tracks: Vec<_> = files.iter().filter(|file| names::is_external_track(&file.path)).collect();
+    if tracks.is_empty() {
+        return found;
+    }
+    let mut named: HashMap<&str, Vec<&FileStat>> = HashMap::new();
+    for file in files.iter().filter(|file| names::is_playable(&file.path)) {
+        let name = names::base(&file.path);
+        named.entry(name.strip_suffix(names::extension(name)).unwrap_or(name)).or_default().push(file);
+    }
+    named.remove("");
+    let lengths: BTreeSet<usize> = named.keys().map(|name| name.len()).collect();
+    for track in tracks {
+        let fits = names_in(&track.path, &lengths).into_iter().filter_map(|name| Some((name, named.get(name)?)));
+        let fits = fits.flat_map(|(name, files)| files.iter().map(move |file| (name.len(), *file))).filter(|(_, file)| file.id != track.id);
+        let (videos, others): (Vec<_>, Vec<_>) = fits.partition(|(_, file)| names::media_type(&file.path) == "video/*");
+        let ranked: Vec<_> = videos.into_iter().map(|(length, file)| ((length, common_folders(&file.path, &track.path)), file)).collect();
+        let best = ranked.iter().map(|(rank, _)| *rank).max();
+        let owners = ranked.into_iter().filter(|(rank, _)| Some(*rank) == best).map(|(_, file)| file);
+        owners.chain(others.into_iter().map(|(_, file)| file)).for_each(|file| found.entry(file.id).or_default().push(track));
+    }
+    found
 }
 
-/// Whether the name is in the path as a whole word at its end: `Show S01E1` is in
-/// `Show S01E1.rus.mka`, but not in `Show S01E10.mka`.
-fn contains_name(path: &str, name: &str) -> bool {
-    path.match_indices(name).any(|(start, _)| !path[start + name.len()..].starts_with(char::is_alphanumeric))
+/// How many folders of the first path are in the second, too
+fn common_folders(path: &str, other: &str) -> usize {
+    let folders = |path| str::rsplit(path, '/').skip(1);
+    folders(path).filter(|folder| folders(other).any(|other| other == *folder)).count()
+}
+
+/// The parts of a path that have one of the lengths and are whole words: `Show S01E1` is in
+/// `Show S01E1.rus.mka`, but not in `Show S01E10.mka`, and `01` is not in `101.mka`.
+fn names_in<'a>(path: &'a str, lengths: &BTreeSet<usize>) -> BTreeSet<&'a str> {
+    let starts = path.char_indices().map(|(start, _)| start).filter(|start| !path[..*start].ends_with(char::is_alphanumeric));
+    let parts = starts.flat_map(|start| lengths.iter().map_while(move |length| (start + length <= path.len()).then_some(start..start + length)));
+    parts.filter_map(|part| (!path.get(part.end..)?.starts_with(char::is_alphanumeric)).then(|| path.get(part))?).collect()
 }
 
 #[cfg(test)]
@@ -272,9 +302,11 @@ mod tests {
 
     #[test]
     fn tracks_belong_to_one_video() {
-        assert!(contains_name("Show/Show S01E1.rus.mka", "Show S01E1"));
-        assert!(!contains_name("Show/Show S01E10.mka", "Show S01E1"));
-        assert!(contains_name("Show S01E10/Show S01E1.srt", "Show S01E1"));
+        let has = |path: &str, name: &str| names_in(path, &BTreeSet::from([1, name.len(), 99])).contains(name);
+        assert!(has("Show/Show S01E1.rus.mka", "Show S01E1"));
+        assert!(!has("Show/Show S01E10.mka", "Show S01E1"));
+        assert!(has("Show S01E10/Show S01E1.srt", "Show S01E1"));
+        assert!(has("Шоу/Серия 1.srt", "Серия 1") && !has("Шоу/Серия 1.srt", "ерия 1"));
         let paths = ["S/a 1.mkv", "S/a 1.srt", "S/a 1.rus.mka", "S/a 10.mkv", "S/a 10.srt", "S/a 1.txt"];
         let files: Vec<_> = paths.iter().zip(1..).map(|(path, id)| FileStat { id, path: (*path).to_owned(), length: 1 }).collect();
         assert_eq!(
@@ -283,8 +315,26 @@ mod tests {
              http://x/stream/a%2010.mkv?link=h&index=4&play\n"
         );
         assert_eq!(entries("h", &files, "http://x", 1, &[".mkv"]), "#EXTINF:0,a 10.mkv\nhttp://x/gst/h/master.m3u8?index=4\n");
-        assert_eq!(external_tracks(&files, &files[0]).map(|file| file.id).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(numbers(&paths, 1), [2, 3]);
         assert_eq!(path_escape("a/b;c,d?e f&g=h@i:j+k$"), "a%2Fb%3Bc%2Cd%3Fe%20f&g=h@i:j+k$");
+    }
+
+    /// The numbers of the files that belong to one
+    fn numbers(paths: &[&str], id: usize) -> Vec<usize> {
+        let files: Vec<_> = paths.iter().zip(1..).map(|(path, id)| FileStat { id, path: (*path).to_owned(), length: 1 }).collect();
+        external_tracks(&files).get(&id).into_iter().flatten().map(|file| file.id).collect()
+    }
+
+    #[test]
+    fn tracks_of_other_seasons_are_left_out() {
+        let paths = [
+            "Show/Season 1/01.mkv", "Show/Season 2/01.mkv", "Show/Season 1/01.srt", "Show/Season 2/01.srt", "Show/Season 1/101.srt",
+            "Show/Sound/Season 2/01.mka", "Show/01.en.srt",
+        ];
+        assert_eq!((numbers(&paths, 1), numbers(&paths, 2)), (vec![3, 7], vec![4, 6, 7]));
+        // the longest name is meant, but only of videos
+        let paths = ["Film.mkv", "Film 2.mkv", "Film 2.srt", "Film.srt", "Film.rus.ac3", "Film.rus.srt", ".mkv"];
+        assert_eq!((numbers(&paths, 1), numbers(&paths, 2), numbers(&paths, 5), numbers(&paths, 7)), (vec![4, 5, 6], vec![3], vec![6], vec![]));
     }
 
     #[test]
