@@ -24,6 +24,10 @@ options.
 To switch from the original, stop it and start this program with the same folder. Make a copy of the
 folder before that.
 
+If the system does not find the address of `themoviedb.org`, or a wrong one, the server asks a public name server
+instead: Quad9, Google, Cloudflare, OpenDNS or Verisign, whichever answers first. The log says so. The original does
+the same. So the programs for Linux work on Android too, which has no `/etc/resolv.conf`.
+
 **Docker:** `docker compose up -d` starts the published image with the settings in
 [docker-compose.yml](docker-compose.yml). Its name is `ghcr.io/trinity-aml/rastorr` now; with the old one,
 `torrserver-rs`, there are no new versions after 1.0.6. If you have a `docker-compose.yml` from before, change only
@@ -181,7 +185,7 @@ Windows.
 ## Not tried yet
 
 A real Telegram bot, and FUSE inside a container and on macOS. The programs for FreeBSD on ARM and for
-Android on ARM have only been built; those for x86_64 were started, on FreeBSD 14.5 and Android 5.0. Those
+Android on ARM have only been built; those for x86_64 were started, on FreeBSD 14.5, Android 5.0 and 16. Those
 for Linux on MIPS, RISC-V and 32-bit ARM ran only in an emulator.
 
 ## License

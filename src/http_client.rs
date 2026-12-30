@@ -1,5 +1,6 @@
 //! HTTP requests of the server itself: torrent files, tracker lists, trackers, posters, search.
 
+use crate::dns::Resolver;
 use crate::security::crypto_provider;
 use reqwest::header::{ETAG, HeaderMap, HeaderName, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION, USER_AGENT};
 use reqwest::{Client, ClientBuilder, Response, StatusCode, Url};
@@ -76,12 +77,12 @@ pub fn tls_config(verify: bool) -> ClientConfig {
 
 /// A client that checks certificates and uses the proxy from the environment, if any.
 pub fn builder() -> ClientBuilder {
-    Client::builder().tls_backend_preconfigured(tls_config(true)).redirect(reqwest::redirect::Policy::none())
+    Client::builder().tls_backend_preconfigured(tls_config(true)).dns_resolver(Resolver::shared()).redirect(reqwest::redirect::Policy::none())
 }
 
 /// A client for trackers. Many have expired certificates, and what they say is not trusted anyway.
 pub fn tracker_builder() -> ClientBuilder {
-    Client::builder().tls_backend_preconfigured(tls_config(false))
+    Client::builder().tls_backend_preconfigured(tls_config(false)).dns_resolver(Resolver::shared())
 }
 
 /// The client for everything but trackers.

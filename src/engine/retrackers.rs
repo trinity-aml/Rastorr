@@ -37,6 +37,7 @@ impl TrackerList {
         }
         let task = Arc::clone(&list);
         tokio::spawn(stop.run_until_cancelled_owned(async move {
+            crate::dns::ready().await;
             loop {
                 task.load().await;
                 let _ = tokio::time::timeout(REFRESH_INTERVAL, task.changed.notified()).await;

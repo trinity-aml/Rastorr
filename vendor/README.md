@@ -39,6 +39,8 @@ The original works only over IPv4. Changes:
 - Bootstrapping looks up names without blocking the thread, lets searches start 2 s after the first
   node has answered instead of waiting for 200 nodes or 10 s, and is repeated while no nodes are
   known, e.g. if the server starts before the network is up.
+- `Processor::set_lookup` replaces the way in which the names of the first nodes are looked up, as the
+  name server of the system may not work.
 - `OutboundQueries::counted_in` counts nodes and queries in a `Stats` that other threads can read, for
   the page `/stat`.
 

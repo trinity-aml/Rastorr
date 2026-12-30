@@ -3,6 +3,7 @@
 use crate::app::{App, Ports};
 use crate::cli::{Args, DEFAULT_PORT, DEFAULT_SSL_PORT};
 use crate::config::{BtSets, Store, StoreOptions};
+use crate::dns;
 use crate::library::Library;
 use crate::logging::WebLog;
 use crate::mdns::Mdns;
@@ -95,6 +96,9 @@ pub fn start(mut args: Args, web_log: Option<WebLog>, stop: CancellationToken) -
     };
 
     let web_log = web_log.map(Arc::new);
+    if !args.offline {
+        dns::start(stop.clone());
+    }
     let library = Library::start(args.clone(), Arc::clone(&store), ports.own_url(&args), stop.clone());
     let app = Arc::new(App {
         #[cfg(feature = "gst")]

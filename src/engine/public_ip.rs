@@ -1,11 +1,12 @@
 //! Finds the addresses at which the Internet sees this computer.
 
 use super::session::Config;
+use crate::dns::{self, Kind};
 use crate::http_client::{FetchError, builder, read_body};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
-use tokio::net::{UdpSocket, lookup_host};
+use tokio::net::UdpSocket;
 use tokio::sync::watch;
 use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 
@@ -71,6 +72,7 @@ pub fn channel(config: &Config) -> (Sender, Receiver) {
 /// Keeps the addresses up to date. Those from the command line are not looked up.
 pub async fn watch(sender: Sender, fixed: PublicIps, ipv6: bool) {
     let (mut found, mut is_first) = (fixed, true);
+    dns::ready().await;
     loop {
         let (v4, v6) = tokio::join!(
             async { if fixed.v4.is_some() { None } else { Some(find(false).await) } },
@@ -149,100 +151,25 @@ async fn ask_page(ipv6: bool) -> Result<IpAddr, LookupError> {
     check(std::str::from_utf8(&body).ok().and_then(|text| text.trim().parse().ok()), ipv6)
 }
 
-const TYPE_A: u16 = 1;
-const TYPE_AAAA: u16 = 28;
-
 /// `myip.opendns.com` has the address of whoever asks.
 async fn ask_name_server(ipv6: bool) -> Result<IpAddr, LookupError> {
-    let server = lookup_host("resolver1.opendns.com:53").await?.find(|server| server.is_ipv6() == ipv6);
+    let server = dns::lookup("resolver1.opendns.com", 53).await?.into_iter().find(|server| server.is_ipv6() == ipv6);
     let socket = UdpSocket::bind(SocketAddr::new(any_address(ipv6), 0)).await?;
     socket.connect(server.ok_or_else(|| io::Error::from(io::ErrorKind::AddrNotAvailable))?).await?;
     let id: [u8; 2] = rand::random();
+    let query = dns::query(id, "myip.opendns.com", if ipv6 { Kind::Aaaa } else { Kind::A }).expect("the name is valid");
     let mut answer = [0; 512];
     loop {
-        socket.send(&dns_query(id, if ipv6 { TYPE_AAAA } else { TYPE_A })).await?;
+        socket.send(&query).await?;
         if let Ok(length) = timeout(Duration::from_secs(1), socket.recv(&mut answer)).await {
-            return check(parse_dns_answer(&answer[..length?], id), ipv6);
+            return check(dns::read_answer(&answer[..length?], id).and_then(|answer| answer.ips.first().copied()), ipv6);
         }
     }
-}
-
-fn dns_query(id: [u8; 2], kind: u16) -> Vec<u8> {
-    // recursion desired, one question
-    let mut query = [&id[..], &[1, 0, 0, 1, 0, 0, 0, 0, 0, 0]].concat();
-    query.extend_from_slice(b"\x04myip\x07opendns\x03com\x00");
-    query.extend_from_slice(&kind.to_be_bytes());
-    query.extend_from_slice(&[0, 1]);
-    query
-}
-
-/// The first address in the answer.
-fn parse_dns_answer(data: &[u8], id: [u8; 2]) -> Option<IpAddr> {
-    fn number(data: &[u8], at: usize) -> Option<usize> {
-        data.get(at..at + 2).map(|bytes| usize::from(u16::from_be_bytes([bytes[0], bytes[1]])))
-    }
-    /// Returns the position after a name.
-    fn skip_name(data: &[u8], mut at: usize) -> Option<usize> {
-        loop {
-            match *data.get(at)? {
-                0 => return Some(at + 1),
-                // a reference to another name ends this one
-                length if length & 0xc0 == 0xc0 => return Some(at + 2),
-                length => at += 1 + usize::from(length),
-            }
-        }
-    }
-
-    let is_success = data.get(..2)? == id && data.get(2)? & 0x80 != 0 && data.get(3)? & 0x0f == 0;
-    if !is_success {
-        return None;
-    }
-    let mut at = 12;
-    for _ in 0..number(data, 4)? {
-        at = skip_name(data, at)? + 4;
-    }
-    for _ in 0..number(data, 6)? {
-        at = skip_name(data, at)?;
-        let (kind, length) = (number(data, at)?, number(data, at + 8)?);
-        let value = data.get(at + 10..at + 10 + length)?;
-        if kind == usize::from(TYPE_A) {
-            return <[u8; 4]>::try_from(value).ok().map(IpAddr::from);
-        } else if kind == usize::from(TYPE_AAAA) {
-            return <[u8; 16]>::try_from(value).ok().map(IpAddr::from);
-        }
-        at += 10 + length;
-    }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn answers_of_name_servers_are_read() {
-        let query = dns_query([7, 8], TYPE_A);
-        assert_eq!(query, b"\x07\x08\x01\0\0\x01\0\0\0\0\0\0\x04myip\x07opendns\x03com\0\0\x01\0\x01");
-        let answer = |records: &[&[u8]]| {
-            let mut answer = query.clone();
-            answer[2] = 0x81;
-            answer[7] = records.len() as u8;
-            records.iter().for_each(|record| answer.extend_from_slice(record));
-            answer
-        };
-        let alias = b"\xc0\x0c\0\x05\0\x01\0\0\0\0\0\x02\xc0\x0c";
-        let v4 = b"\xc0\x0c\0\x01\0\x01\0\0\0\0\0\x04\x08\x08\x04\x04";
-        assert_eq!(parse_dns_answer(&answer(&[alias, v4]), [7, 8]), Some([8, 8, 4, 4].into()));
-        let v6 = [b"\xc0\x0c\0\x1c\0\x01\0\0\0\0\0\x10\x20\x01", &[0; 13][..], b"\x01"].concat();
-        assert_eq!(parse_dns_answer(&answer(&[&v6]), [7, 8]), "2001::1".parse().ok());
-
-        // the wrong ID, a question, no records, and damaged ones
-        assert_eq!(parse_dns_answer(&answer(&[v4]), [7, 9]), None);
-        assert_eq!(parse_dns_answer(&query, [7, 8]), None);
-        assert_eq!(parse_dns_answer(&answer(&[]), [7, 8]), None);
-        let full = answer(&[alias, v4]);
-        (0..full.len()).for_each(|length| assert_eq!(parse_dns_answer(&full[..length], [7, 8]), None));
-    }
 
     #[test]
     fn only_public_addresses_count() {

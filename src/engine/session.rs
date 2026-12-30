@@ -712,7 +712,8 @@ async fn run_dht(
         };
         let (outgoing, incoming, io) = dht::setup_udp(tokio::net::UdpSocket::from_std(socket)?);
         let (outbound, inbound, router) = dht::setup_queries(outgoing, incoming, None);
-        let node = dht::Processor::new(dir.clone(), outbound.counted_in(stats), Some(100), own_ip);
+        let mut node = dht::Processor::new(dir.clone(), outbound.counted_in(stats), Some(100), own_ip);
+        node.set_lookup(|node| Box::pin(async move { crate::dns::lookup_with_port(&node).await }));
         nodes.iter().for_each(|(other, ..)| node.introduce(other));
         nodes.push((node, inbound, source));
         tasks.spawn_local(io.run());

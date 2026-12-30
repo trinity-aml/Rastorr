@@ -4,13 +4,14 @@
 
 use super::bencode::{BencodeError, Dict, Value};
 use crate::config::InfoHash;
+use crate::dns;
 use crate::http_client::{FetchError, read_body};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_encode};
 use reqwest::{Client, Url};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
-use tokio::net::{UdpSocket, lookup_host};
+use tokio::net::UdpSocket;
 use tokio::time::{Instant, timeout, timeout_at};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -138,8 +139,8 @@ pub async fn announce_udp(
 ) -> Result<Answer, TrackerError> {
     let url = Url::parse(url).map_err(|err| TrackerError::Url(err.to_string()))?;
     let host = url.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']');
-    let addresses = timeout(TIMEOUT, lookup_host((host, url.port().unwrap_or(80)))).await.map_err(|_| TrackerError::Timeout)??;
-    let mut addresses = addresses.filter(|address| address.is_ipv6() == ipv6 && is_allowed(address.ip()));
+    let addresses = timeout(TIMEOUT, dns::lookup(host, url.port().unwrap_or(80))).await.map_err(|_| TrackerError::Timeout)??;
+    let mut addresses = addresses.into_iter().filter(|address| address.is_ipv6() == ipv6 && is_allowed(address.ip()));
     let address = addresses.next().ok_or(TrackerError::NoAddress(if ipv6 { 6 } else { 4 }))?;
     let any = if ipv6 { SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)) } else { SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)) };
     let socket = UdpSocket::bind(any).await?;

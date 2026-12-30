@@ -1,7 +1,7 @@
 //! Root certificates for outgoing HTTPS on systems that keep them in unusual places.
 //!
 //! Entware, used on routers such as Keenetic, installs them under `/opt/etc/ssl`. Android has a
-//! folder of its own, which the TLS library does not know.
+//! folder of its own, which the TLS library does not know. The programs for Linux run there too.
 
 use std::path::{Path, PathBuf};
 
@@ -14,13 +14,14 @@ const SYSTEM_FILES: [&str; 6] = [
     "/etc/ssl/cert.pem",
 ];
 const SYSTEM_DIRS: [&str; 2] = ["/etc/ssl/certs", "/etc/pki/tls/certs"];
-const ENTWARE_FILES: [&str; 2] = ["/opt/etc/ssl/certs/ca-certificates.crt", "/opt/etc/ssl/cert.pem"];
+/// Those of Entware, and that of Termux on Android
+const OTHER_FILES: [&str; 3] =
+    ["/opt/etc/ssl/certs/ca-certificates.crt", "/opt/etc/ssl/cert.pem", "/data/data/com.termux/files/usr/etc/tls/cert.pem"];
 const ENTWARE_DIRS: [&str; 1] = ["/opt/etc/ssl/certs"];
 /// Since Android 14 the list comes with updates of the system, the old folder may be out of date
 const ANDROID_DIRS: [&str; 2] = ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"];
 /// Certificates added by the user
 const ANDROID_ADDED: [&str; 1] = ["/data/misc/keychain/certs-added"];
-const TERMUX_FILES: [&str; 1] = ["/data/data/com.termux/files/usr/etc/tls/cert.pem"];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum CaRoots {
@@ -36,16 +37,9 @@ pub fn find(root: &Path) -> CaRoots {
     if first_file(root, &SYSTEM_FILES).is_some() || first_dir(root, &SYSTEM_DIRS).is_some() {
         return CaRoots::System;
     }
-    match (first_file(root, &ENTWARE_FILES), first_dir(root, &ENTWARE_DIRS)) {
-        (None, None) => CaRoots::Missing,
-        (file, dir) => CaRoots::Elsewhere { file, dirs: dir.into_iter().collect() },
-    }
-}
-
-/// The same on Android.
-pub fn find_on_android(root: &Path) -> CaRoots {
-    let file = first_file(root, &TERMUX_FILES);
-    let dirs: Vec<_> = [first_dir(root, &ANDROID_DIRS), first_dir(root, &ANDROID_ADDED)].into_iter().flatten().collect();
+    let file = first_file(root, &OTHER_FILES);
+    let places: [&[&str]; 3] = [&ENTWARE_DIRS, &ANDROID_DIRS, &ANDROID_ADDED];
+    let dirs: Vec<_> = places.iter().filter_map(|dirs| first_dir(root, dirs)).collect();
     if file.is_none() && dirs.is_empty() { CaRoots::Missing } else { CaRoots::Elsewhere { file, dirs } }
 }
 
@@ -69,7 +63,6 @@ pub unsafe fn configure() -> Option<String> {
     if !cfg!(any(target_os = "linux", target_os = "android")) || is_set("SSL_CERT_FILE") || is_set("SSL_CERT_DIR") {
         return None;
     }
-    let find = if cfg!(target_os = "android") { find_on_android } else { find };
     match find(Path::new("/")) {
         CaRoots::System => None,
         CaRoots::Missing => Some(
@@ -126,11 +119,11 @@ mod tests {
             dir
         };
         fs::create_dir_all(root.path().join("apex/com.android.conscrypt/cacerts")).unwrap();
-        assert_eq!(find_on_android(root.path()), CaRoots::Missing);
+        assert_eq!(find(root.path()), CaRoots::Missing);
         let old = write("system/etc/security/cacerts");
-        assert_eq!(find_on_android(root.path()), CaRoots::Elsewhere { file: None, dirs: vec![old] });
+        assert_eq!(find(root.path()), CaRoots::Elsewhere { file: None, dirs: vec![old] });
         let new = write("apex/com.android.conscrypt/cacerts");
         let added = write("data/misc/keychain/certs-added");
-        assert_eq!(find_on_android(root.path()), CaRoots::Elsewhere { file: None, dirs: vec![new, added] });
+        assert_eq!(find(root.path()), CaRoots::Elsewhere { file: None, dirs: vec![new, added] });
     }
 }

@@ -16,9 +16,11 @@ use mtorrent_utils::{info_stopwatch, net};
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::ops::ControlFlow::{self, *};
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -26,6 +28,8 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::Instant;
 use tokio::{net::lookup_host, select, time};
+
+type Lookup = Pin<Box<dyn Future<Output = io::Result<Vec<SocketAddr>>>>>;
 
 type RoutingTable = kademlia::RoutingTable<16>;
 
@@ -54,6 +58,7 @@ pub struct Processor {
     config_dir: PathBuf,
     child_tasks: TaskScope,
     bootstrap_tasks: TaskScope,
+    lookup: fn(String) -> Lookup,
 }
 
 impl Processor {
@@ -109,6 +114,7 @@ impl Processor {
             search_callbacks: HashMap::new(),
             child_tasks: TaskScope::new(),
             bootstrap_tasks: TaskScope::new(),
+            lookup: |node| Box::pin(async { Ok(lookup_host(node).await?.collect()) }),
             max_concurrent_queries,
             own_ip,
         }
@@ -129,6 +135,11 @@ impl Processor {
     /// [`run`](Self::run) starts.
     pub fn set_bootstrap_nodes(&mut self, nodes: Vec<String>) {
         self.config.nodes = nodes;
+    }
+
+    /// Replaces the way in which the addresses of the bootstrap nodes are found.
+    pub fn set_lookup(&mut self, lookup: fn(String) -> Lookup) {
+        self.lookup = lookup;
     }
 
     /// Runs the DHT processor until either the inbound-query or command channel closes.
@@ -205,9 +216,11 @@ impl Processor {
         let mut probes = TaskScope::new();
         for node in self.config.nodes.clone() {
             let ctx = self.task_ctx.clone();
+            let found = (self.lookup)(node);
             probes.spawn_local(async move {
-                let addrs: Vec<_> = lookup_host(node)
+                let addrs: Vec<_> = found
                     .await?
+                    .into_iter()
                     .filter(|addr| ctx.is_reachable(addr) && net::is_allowed_remote_ip(addr.ip()))
                     .collect();
                 for addr in addrs {

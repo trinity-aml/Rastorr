@@ -73,7 +73,7 @@ impl Proxy {
     pub async fn connect(&self, target: SocketAddr) -> io::Result<Stream> {
         let host = self.url.host_str().unwrap_or_default();
         let host = host.trim_start_matches('[').trim_end_matches(']');
-        let socket = TcpStream::connect((host, self.port())).await?;
+        let socket = TcpStream::connect(&*crate::dns::lookup(host, self.port()).await?).await?;
         let _ = socket.set_nodelay(true);
         let route = Route { local: socket.local_addr().ok(), is_utp: false };
         let decode = |text: &str| percent_decode_str(text).decode_utf8_lossy().into_owned();
