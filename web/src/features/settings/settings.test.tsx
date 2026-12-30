@@ -56,6 +56,29 @@ test('only what was changed is saved, with everything else as the server has it 
   await waitFor(() => expect(screen.queryByText(t('Settings.Unsaved'))).toBeNull())
 })
 
+test('what is changed while the settings are being saved is not lost', async () => {
+  let known: object = KNOWN
+  let finish = () => {}
+  open('network', true, {
+    '/settings': async ({ action, sets }: { action: string; sets: object }) => {
+      if (action === 'get') return known
+      await new Promise<void>(resolve => (finish = resolve))
+      known = sets
+      return {}
+    },
+  })
+  await toggle(t('SettingsDialog.ForceEncrypt'))
+  await toggle('PEX')
+  await save()
+  // one is taken back, and another is new
+  await toggle(t('SettingsDialog.ForceEncrypt'))
+  await toggle('DHT')
+  await act(async () => finish())
+  await waitFor(() => expect(changed.get()).not.toHaveProperty('DisablePEX'))
+  expect(known).toMatchObject({ ForceEncrypt: true, DisablePEX: true })
+  expect(changed.get()).toEqual({ ForceEncrypt: false, DisableDHT: true })
+})
+
 test('changes stay in other sections, and can be given up', async () => {
   const { unmount, requests } = open('network')
   await toggle(t('SettingsDialog.ForceEncrypt'))
@@ -162,6 +185,20 @@ test('the key of TMDB is a field of a field', async () => {
   await save()
   await waitFor(() => expect(saved(requests)).toHaveLength(1))
   expect(saved(requests)[0]).toMatchObject({ TMDBSettings: { APIKey: 'secret', APIURL: 'https://api' } })
+})
+
+test('the other fields of TMDB stay as somebody else has left them', async () => {
+  let now: object = KNOWN
+  const { requests } = open('players', true, {
+    '/settings': ({ action }: { action: string }) => (action === 'get' ? now : {}),
+  })
+  fireEvent.change(await screen.findByLabelText(new RegExp(t('TMDB.APIKey'))), { target: { value: 'k' } })
+  now = { ...KNOWN, TMDBSettings: { ...KNOWN.TMDBSettings, ImageURL: 'https://new' } }
+  await save()
+  await waitFor(() => expect(saved(requests)).toHaveLength(1))
+  expect(saved(requests)[0]).toMatchObject({
+    TMDBSettings: { APIKey: 'k', APIURL: 'https://api', ImageURL: 'https://new' },
+  })
 })
 
 test('the PRO mode shows more, and the search finds everything', async () => {
@@ -334,6 +371,22 @@ describe('who may use the server', () => {
     expect(button().disabled).toBe(true)
   })
 
+  test('what is typed in while they are being saved stays', async () => {
+    let finish = () => {}
+    open('access', false, {
+      '/waf': (body: object) =>
+        'blacklist' in body ? new Promise(resolve => (finish = () => resolve({ ...LISTS, ...body }))) : LISTS,
+    })
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(new RegExp(t('WAF.Blacklist')))
+    fireEvent.change(field, { target: { value: '1.2.3.4' } })
+    await userEvent.click(screen.getByRole('button', { name: t('WAF.SaveLists') }))
+    fireEvent.change(field, { target: { value: '1.2.3.4\n5.6.7.8' } })
+    await act(async () => finish())
+    expect(await screen.findByText(t('WAF.Saved'))).toBeTruthy()
+    expect(field.value).toBe('1.2.3.4\n5.6.7.8')
+    expect(changedLists.get()).toEqual({ blacklist: '1.2.3.4\n5.6.7.8' })
+  })
+
   test('says which lines are wrong, and does not let anybody write what is read-only', async () => {
     open('access', false, {
       '/waf': { ...LISTS, read_only: true, warnings: [{ list: 'blacklist', line: 3, code: 'invalid_ip' }] },
@@ -398,6 +451,29 @@ test('the settings of GStreamer are saved with a button of their own', async () 
   const box = within(await region(t('GStreamer.Settings')))
   await userEvent.click(box.getByRole('button', { name: t('SettingsDialog.ResetToDefault') }))
   await waitFor(() => expect(sent()[1]).toEqual({ action: 'def' }))
+})
+
+test('what is changed in GStreamer while it is being saved stays', async () => {
+  let finish = () => {}
+  let config: object = { GSTVersion: 1.24, MaxTasks: 2 }
+  open('gstreamer', true, {
+    '/gst/settings': async (body: { action?: string; config: object }) => {
+      if (body.action) {
+        await new Promise<void>(resolve => (finish = resolve))
+        config = body.config
+      }
+      return { built_in: true, config }
+    },
+  })
+  const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('GStreamer.MaxTasks')))
+  fireEvent.change(field, { target: { value: '5' } })
+  await userEvent.click(screen.getByRole('button', { name: t('GStreamer.SaveSettings') }))
+  fireEvent.change(field, { target: { value: '7' } })
+  await act(async () => finish())
+  expect(await screen.findByText(t('GStreamer.SettingsSaved'))).toBeTruthy()
+  expect(config).toMatchObject({ MaxTasks: 5 })
+  fireEvent.blur(field)
+  expect(field.value).toBe('7')
 })
 
 test('where the settings are kept has a button of its own', async () => {

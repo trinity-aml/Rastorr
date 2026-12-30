@@ -30,8 +30,8 @@ export const removeAllViewed = (hash: string) => removeViewed(hash, -1)
 export const useViewed = () => {
   const { data } = useQuery({
     queryKey: ['viewed'],
-    queryFn: async () => {
-      const list = await post<ViewedFile[] | null>(urls.viewed(), { action: 'list' })
+    queryFn: async ({ signal }) => {
+      const list = await post<ViewedFile[] | null>(urls.viewed(), { action: 'list' }, { signal })
       return Array.isArray(list) ? list : NONE
     },
     refetchInterval: 60_000,
@@ -44,7 +44,11 @@ export const useViewed = () => {
 export const useViewedUpdates = () => {
   const queries = useQueryClient()
   useEffect(() => {
-    const load = () => void queries.invalidateQueries({ queryKey: ['viewed'] })
+    const load = async () => {
+      // the first list may be on its way, and what was changed is not in it
+      await queries.cancelQueries({ queryKey: ['viewed'] })
+      await queries.invalidateQueries({ queryKey: ['viewed'] })
+    }
     window.addEventListener(CHANGED, load)
     return () => window.removeEventListener(CHANGED, load)
   }, [queries])

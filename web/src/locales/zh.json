@@ -262,7 +262,7 @@
     "CacheSize": "缓存大小",
     "CacheStorageLocation": "缓存存储位置",
     "ConnectionsLimit": "连接限制",
-    "ConnectionsLimitHint": "推荐20-25",
+    "ConnectionsLimitHint": "通常为50",
     "DHT": "DHT（分布式哈希表）",
     "DLNA": "DLNA媒体服务器",
     "DefaultTrackers": "默认 Tracker",

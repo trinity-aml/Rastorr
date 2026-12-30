@@ -142,7 +142,8 @@ export const GStreamer = () => {
     try {
       await post(urls.gst(), body)
       await client.invalidateQueries({ queryKey: GST_KEY })
-      setChanges({})
+      // what was changed meanwhile is not saved yet
+      setChanges(now => Object.fromEntries(Object.entries(now).filter(([name, value]) => value !== changes[name])))
       setMessage({ isGood: true, text: t('GStreamer.SettingsSaved') })
     } catch (error) {
       setMessage({ isGood: false, text: `${t('SettingsDialog.SaveError')}${(error as Error).message}` })

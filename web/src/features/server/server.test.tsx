@@ -144,7 +144,7 @@ test('the log is filtered, and what is written can be changed', async () => {
 })
 
 test('the library is saved in three formats', async () => {
-  usualServer()
+  usualServer({ '/torrents': [FILM, { ...SERIES, torrs_hash: 'token' }] })
   show(<Server part='library' />)
   await waitFor(() =>
     expect(screen.getByRole<HTMLButtonElement>('button', { name: t('ExportJson') }).disabled).toBe(false),
@@ -155,7 +155,8 @@ test('the library is saved in three formats', async () => {
   const [json, magnets, torrs] = vi.mocked(saveText).mock.calls.map(([, text]) => text)
   expect(json).toContain(FILM.hash)
   expect(magnets).toMatch(/^magnet:/)
-  expect(torrs).toContain('torrs://')
+  expect(torrs).toContain(`xt=urn:btih:${FILM.hash}`)
+  expect(torrs).toContain('torrs://token')
 })
 
 test('a library is read from a text or a file, one after another, and the result is counted', async () => {

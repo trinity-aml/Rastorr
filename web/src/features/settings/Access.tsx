@@ -70,7 +70,9 @@ export const Access = () => {
     setMessage(undefined)
     try {
       client.setQueryData(WAF, await post<Answer>(urls.waf(), lists))
-      changedLists.set({})
+      // what was typed in meanwhile is not saved yet
+      const isLater = ([name, value]: [string, unknown]) => value !== lists[name as keyof Lists]
+      changedLists.set(Object.fromEntries(Object.entries(changedLists.get()).filter(isLater)))
       setMessage({ isGood: true, text: t('WAF.Saved') })
     } catch (failure) {
       const isForbidden = failure instanceof ApiError && failure.status === 403

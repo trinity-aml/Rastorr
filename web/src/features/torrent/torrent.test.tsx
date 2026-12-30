@@ -101,7 +101,8 @@ test('the files: play, mark as viewed, look for one, only what is new', async ()
 })
 
 test('several seasons are chosen from, beginning with the one that is watched', async () => {
-  const list = ['S01E01', 'S01E02', 'S02E01', 'S02E02'].map((path, id) => ({ id, path: `${path}.mp4`, length: 1 }))
+  const names = ['S01E01', 'S01E02', 'S02E01', 'S02E02', 'Bonus']
+  const list = names.map((path, id) => ({ id, path: `${path}.mp4`, length: 1 }))
   usualServer({
     '/torrents': [{ ...SERIES, file_stats: list }],
     '/viewed': [{ hash: SERIES.hash, file_index: 2, timecode: 0 }],
@@ -110,7 +111,10 @@ test('several seasons are chosen from, beginning with the one that is watched', 
   const seasons = within(await screen.findByRole('group', { name: t('SelectSeason') }))
   await waitFor(() => expect(seasons.getByRole('button', { pressed: true }).textContent).toBe(`${t('Season')} 2`))
   await userEvent.click(seasons.getByRole('button', { name: `${t('Season')} 1` }))
-  expect(document.querySelector<HTMLElement>('.file-text')!.title).toBe('S01E01.mp4')
+  const shown = () => [...document.querySelectorAll<HTMLElement>('.file-text')].map(({ title }) => title)
+  expect(shown()).toEqual(['S01E01.mp4', 'S01E02.mp4'])
+  await userEvent.click(seasons.getByRole('button', { name: t('Other') }))
+  expect(shown()).toEqual(['Bonus.mp4'])
 })
 
 test('the menu of a file: other players, preload, links and playlists from here on', async () => {

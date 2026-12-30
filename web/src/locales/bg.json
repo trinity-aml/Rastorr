@@ -262,7 +262,7 @@
     "CacheSize": "Кеш размер",
     "CacheStorageLocation": "Място за съхранение на кеша",
     "ConnectionsLimit": "Ограничение на връзките",
-    "ConnectionsLimitHint": "20-25 препоръчително",
+    "ConnectionsLimitHint": "обикновено 50",
     "DHT": "DHT (Distributed Hash Table)",
     "DLNA": "DLNA Media Server",
     "DefaultTrackers": "Тракери по подразбиране",

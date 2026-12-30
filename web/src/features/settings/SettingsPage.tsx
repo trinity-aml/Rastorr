@@ -14,10 +14,9 @@ import './settings.css'
 
 export const SettingsPage = ({ section = '' }: { section?: string }) => {
   const { t } = useTranslation()
-  const { isLoaded, save, hasChanges, ...form } = useForm()
+  const { isLoaded, save, isSaving, hasChanges, ...form } = useForm()
   const [isPro, setIsPro] = useStored('isProMode', false)
   const [text, setText] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
   const hasGst = useGstRuntime().built_in
   const hasSsl = Boolean(useSsl()?.enabled)
   const hasLists = Object.keys(changedLists.use()).length > 0
@@ -108,19 +107,10 @@ export const SettingsPage = ({ section = '' }: { section?: string }) => {
       {hasChanges && (
         <div className='settings-save' role='status'>
           <span>{t('Settings.Unsaved')}</span>
-          <button type='button' className='button' onClick={() => changed.set({})}>
+          <button type='button' className='button' disabled={isSaving} onClick={() => changed.set({})}>
             {t('Cancel')}
           </button>
-          <button
-            type='button'
-            className='button button-main'
-            disabled={isSaving}
-            onClick={async () => {
-              setIsSaving(true)
-              await save()
-              setIsSaving(false)
-            }}
-          >
+          <button type='button' className='button button-main' disabled={isSaving} onClick={() => void save()}>
             {t('Save')}
           </button>
         </div>

@@ -262,7 +262,7 @@
     "CacheSize": "Размір кешу",
     "CacheStorageLocation": "Місце збереження кешу",
     "ConnectionsLimit": "Обмеження з'єдань",
-    "ConnectionsLimitHint": "рекомендовано 20-25",
+    "ConnectionsLimitHint": "зазвичай 50",
     "DHT": "DHT (Distributed Hash Table)",
     "DLNA": "DLNA-медиасервер",
     "DefaultTrackers": "Трекери за замовчуванням",

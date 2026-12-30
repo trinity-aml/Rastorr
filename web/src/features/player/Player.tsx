@@ -114,6 +114,8 @@ export const Player = ({ film, onClose }: { film: Playing; onClose: () => void }
   // the address that has got so far
   const [loadedSource, setLoadedSource] = useState('')
   const [failedSource, setFailedSource] = useState('')
+  // the address that was played to the end
+  const [endedSource, setEndedSource] = useState('')
   const isLoading = loadedSource !== source
   const isFailed = failedSource === source
   const [isWaiting, setIsWaiting] = useState(false)
@@ -182,11 +184,13 @@ export const Player = ({ film, onClose }: { film: Playing; onClose: () => void }
     noteWatched(hash, file.id, usualAudio >= 0 ? usualAudio : undefined)
   }, [hash, file.id, usualAudio])
 
+  // Nobody needs the film on the server after its end, or if it cannot be played here.
+  const isOver = (isFailed || endedSource === source) && !cast.isConnected && !cast.isBusy
   useEffect(() => {
-    if (!heartbeat) return undefined
+    if (!heartbeat || isOver) return undefined
     const timer = window.setInterval(() => void fetch(heartbeat, { cache: 'no-store' }).catch(() => {}), HEARTBEAT)
     return () => window.clearInterval(timer)
-  }, [heartbeat])
+  }, [heartbeat, isOver])
   useRelease(release, cast.isConnected || cast.isBusy)
 
   // After casting the film goes on here from where it was on the TV
@@ -279,6 +283,8 @@ export const Player = ({ film, onClose }: { film: Playing; onClose: () => void }
   const toggleMute = () => {
     if (!video) return
     video.muted = !isMuted
+    // the slider at its lowest place has muted it as well
+    if (isMuted && !video.volume) video.volume = volume
     setIsMuted(!isMuted)
   }
 
@@ -387,8 +393,13 @@ export const Player = ({ film, onClose }: { film: Playing; onClose: () => void }
             setLoadedSource(source)
             goToStart()
           }}
-          onPlay={() => setIsPlaying(true)}
+          onPlay={() => {
+            setIsPlaying(true)
+            setEndedSource('')
+          }}
           onPause={() => setIsPlaying(false)}
+          onSeeking={() => setEndedSource('')}
+          onEnded={() => setEndedSource(source)}
           onWaiting={() => setIsWaiting(true)}
           onPlaying={() => setIsWaiting(false)}
           onCanPlay={() => setIsWaiting(false)}

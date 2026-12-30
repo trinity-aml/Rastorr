@@ -27,13 +27,13 @@ export const useRelease = (address: string, isKept: boolean) => {
 
     return () => {
       window.removeEventListener('pagehide', onPageHide)
-      players.set(address, players.get(address)! - 1)
+      const others = players.get(address)! - 1
+      if (others) players.set(address, others)
+      else players.delete(address)
       if (kept.current) return
       // the player of another episode or sound track may take the place of this one at once
       window.setTimeout(() => {
-        if (players.get(address)) return
-        players.delete(address)
-        release(address)
+        if (!players.has(address)) release(address)
       }, 0)
     }
   }, [address])

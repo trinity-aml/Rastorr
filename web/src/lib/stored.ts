@@ -2,12 +2,23 @@ import { useCallback, useSyncExternalStore } from 'react'
 
 const CHANGED = 'rastorr-stored-changed'
 
-export const readStored = <T>(key: string, initial: T): T => {
+// Browsers can forbid the page to remember anything.
+const textOf = (key: string) => {
   try {
-    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? initial
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+export const readStored = <T>(key: string, initial: T): T => {
+  const text = textOf(key)
+  if (text === null) return initial
+  try {
+    return (JSON.parse(text) as T) ?? initial
   } catch {
     // the old page kept some texts as they are
-    return typeof initial === 'string' ? ((localStorage.getItem(key) ?? initial) as T) : initial
+    return typeof initial === 'string' ? (text as T) : initial
   }
 }
 
@@ -26,14 +37,6 @@ const subscribe = (update: () => void) => {
   return () => {
     window.removeEventListener(CHANGED, update)
     window.removeEventListener('storage', update)
-  }
-}
-
-const textOf = (key: string) => {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
   }
 }
 

@@ -33,6 +33,10 @@ vi.mock('hls.js', () => ({
       this.source = source
     }
     attachMedia() {}
+    detachMedia() {}
+    get config() {
+      return this.options
+    }
     startLoad() {}
     stopLoad() {}
     recoverMediaError() {}
@@ -145,6 +149,17 @@ test('the buttons and the keys: play, jump, mute, speed', async () => {
   expect(video.playbackRate).toBe(1.5)
   press('Escape')
   expect(onClose).toHaveBeenCalled()
+})
+
+test('the sound comes back after the slider was at its end', async () => {
+  usualServer()
+  const { video } = await open()
+  const slider = screen.getByRole<HTMLInputElement>('slider', { name: t('Volume') })
+  fireEvent.change(slider, { target: { value: '40' } })
+  fireEvent.change(slider, { target: { value: '0' } })
+  expect(video.muted).toBe(true)
+  await userEvent.click(screen.getByRole('button', { name: t('Unmute') }))
+  expect([video.muted, video.volume, slider.value]).toEqual([false, 0.4, '40'])
 })
 
 test('the line shows the place and what is loaded; it jumps when it is let go', async () => {
@@ -324,6 +339,39 @@ describe('a film that GStreamer converts', () => {
     unmount()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(beats()).toBe(2)
+  })
+
+  test('the server hears nothing after the end or if the film cannot be played', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { requests, video } = await start({ [`/gst/${FILM.hash}/heartbeat`]: '' })
+    const beatsIn = async (seconds: number) => {
+      const beats = () => requests.filter(({ path }) => path.endsWith('/heartbeat')).length
+      const before = beats()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1000)))
+      return beats() - before
+    }
+    await begin(video)
+    act(() => void fireEvent(video, new Event('ended')))
+    expect(await beatsIn(60)).toBe(0)
+    // it is watched once more
+    act(() => void fireEvent(video, new Event('play')))
+    expect(await beatsIn(20)).toBe(2)
+    act(() => lastHls().listeners.ERROR('', { fatal: true, type: 'other', details: '' }))
+    expect(screen.getByRole('alert')).toBeTruthy()
+    expect(await beatsIn(60)).toBe(0)
+  })
+
+  test('a film that the server has forgotten meanwhile is opened again where it was', async () => {
+    const { video } = await start()
+    await begin(video)
+    video.currentTime = 700
+    lastHls().source = ''
+    const error = { fatal: true, type: 'network', details: 'fragLoadError', response: { code: 502 } }
+    act(() => lastHls().listeners.ERROR('', error))
+    expect(lastHls().source).toBe('')
+    act(() => lastHls().listeners.ERROR('', { ...error, response: { code: 404 } }))
+    expect(lastHls().source).toContain('master.m3u8')
+    expect(lastHls().options.startPosition).toBe(700)
   })
 
   test('the server gets time to load the beginning before it is given up', async () => {

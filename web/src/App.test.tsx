@@ -47,6 +47,34 @@ test('every view has an address, and the menu says where one is', async () => {
   expect(here()).toEqual([t('Library')])
 })
 
+test('it opens in a browser that lets it remember nothing', async () => {
+  usualServer()
+  const refuse = () => {
+    throw new DOMException('denied', 'SecurityError')
+  }
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse)
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse)
+  show(<App />)
+  expect(await screen.findByRole('heading', { name: 'Metropolis' })).toBeTruthy()
+})
+
+test('what is added in the background does not close the next dialog', async () => {
+  let finish = () => {}
+  usualServer({
+    '/torrents': ({ action }: { action?: string }) =>
+      action === 'add' ? new Promise<void>(resolve => (finish = resolve)) : [],
+  })
+  adding.set({ source: 'a'.repeat(40) })
+  show(<App />)
+  const dialog = () => within(screen.getByRole('dialog'))
+  await userEvent.click(dialog().getByRole('button', { name: t('Add') }))
+  await userEvent.click(dialog().getByRole('button', { name: t('Cancel') }))
+  await userEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: t('Add') }))
+  await userEvent.type(dialog().getByLabelText(t('AddDialog.TorrentSourceLink')), 'next')
+  await act(async () => finish())
+  expect(dialog().getByDisplayValue('next')).toBeTruthy()
+})
+
 test('a torrent is deleted from its page, which then is left', async () => {
   const requests = usualServer()
   show(<App />)

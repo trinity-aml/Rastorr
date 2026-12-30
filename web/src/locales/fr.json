@@ -262,7 +262,7 @@
     "CacheSize": "Taille du cache",
     "CacheStorageLocation": "Emplacement de stockage du cache",
     "ConnectionsLimit": "Limite de connexions",
-    "ConnectionsLimitHint": "20-25 recommandé",
+    "ConnectionsLimitHint": "50 en général",
     "DHT": "DHT (Table de hachage distribuée)",
     "DLNA": "Serveur multimédia DLNA",
     "DefaultTrackers": "Trackers par défaut",

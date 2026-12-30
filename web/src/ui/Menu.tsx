@@ -101,10 +101,12 @@ interface Opened {
   onClose: () => void
 }
 
+type Entry = MenuItem | false | undefined | null | '' | 0
+
 interface Props {
   label: string
-  // what is false is left out
-  items: (MenuItem | false | undefined | null | '' | 0)[]
+  // what is false is left out; a function is asked when the menu is opened
+  items: Entry[] | (() => Entry[])
   className?: string
   // what is on the button, three dots without
   children?: ReactNode
@@ -135,7 +137,7 @@ export const Menu = ({ label, items, className = 'round', children }: Props) => 
       {anchor && (
         <Items
           label={label}
-          items={items.filter((item): item is MenuItem => Boolean(item))}
+          items={(typeof items === 'function' ? items() : items).filter((item): item is MenuItem => Boolean(item))}
           anchor={anchor}
           onClose={() => setAnchor(null)}
         />

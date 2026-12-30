@@ -48,6 +48,16 @@ test('a TV goes on when the player is closed', () => {
   expect(requests()).toEqual([])
 })
 
+test('nothing is kept about a player that has gone to a TV', () => {
+  const note = vi.spyOn(Map.prototype, 'set')
+  const { unmount } = render(<Player src='/remove?tv' isKept />)
+  const players = note.mock.contexts[note.mock.calls.findIndex(([src]) => src === '/remove?tv')] as Map<string, number>
+  note.mockRestore()
+  expect(players.has('/remove?tv')).toBe(true)
+  unmount()
+  expect(players.has('/remove?tv')).toBe(false)
+})
+
 test('the player is released with the page unless it may come back', () => {
   render(<Player />)
   hide(true)

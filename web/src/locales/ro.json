@@ -262,7 +262,7 @@
     "CacheSize": "Mărimea Cache-ului",
     "CacheStorageLocation": "Locația spațiului de stocare Cache",
     "ConnectionsLimit": "Limita conexiunilor",
-    "ConnectionsLimitHint": "20-25 recomandat",
+    "ConnectionsLimitHint": "de obicei 50",
     "DHT": "DHT (Distributed Hash Table)",
     "DLNA": "Server media DLNA",
     "DefaultTrackers": "Trackere implicite",

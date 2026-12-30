@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 
 import type { Translate } from '~/lib/types'
 import { Toggle } from '~/ui/parts'
-import { changeOf, valueOf, type Form, type Values } from './form'
+import { valueOf, type Form, type Values } from './form'
 
 interface Base {
   // the field of the settings
@@ -98,7 +98,7 @@ export const Setting = ({ item, form, isPro }: { item: Item; form: Form; isPro: 
   if (item.isShown && !item.isShown(values)) return null
   const value = valueOf(values, item.name)
   const isDisabled = item.isDisabled?.(values)
-  const change = (next: unknown) => form.change(changeOf(values, item.name, next))
+  const change = (next: unknown) => form.change({ [item.name]: next })
   const label = t(item.label)
   const hint = item.hint && t(item.hint)
 

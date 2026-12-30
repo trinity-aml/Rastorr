@@ -34,6 +34,25 @@ test('the list follows changes that are made here and by others', async () => {
   await screen.findByText('ab:2:0')
 })
 
+test('what is changed before the first list has come is not lost', async () => {
+  let onServer: ViewedFile[] = []
+  const answers: (() => void)[] = []
+  mockServer({
+    '/viewed': ({ action }: { action?: string }) => {
+      if (action !== 'list') return {}
+      const list = onServer
+      return new Promise(resolve => answers.push(() => resolve(list)))
+    },
+  })
+  show(<List />)
+  await waitFor(() => expect(answers).toHaveLength(1))
+  onServer = [{ hash: 'ab', file_index: 1, timecode: 0 }]
+  await act(() => setViewed('ab', 1))
+  await waitFor(() => expect(answers).toHaveLength(2))
+  answers.forEach(answer => answer())
+  await screen.findByText('ab:1:0')
+})
+
 const Rate = ({ hash, file, isWatched = true }: { hash: string; file?: number; isWatched?: boolean }) => (
   <p>{useBitRate(hash, file, isWatched)}</p>
 )
@@ -46,7 +65,10 @@ test('the bit rate is remembered from the preload, or asked for once', async () 
     { ...torrent, hash: 'b' },
   ])
   // the preload is over
-  rememberBitRates([{ ...torrent, hash: 'a' }])
+  rememberBitRates([
+    { ...torrent, hash: 'a' },
+    { ...torrent, hash: 'b' },
+  ])
 
   const { rerender } = show(<Rate hash='a' file={1} />)
   await screen.findByText('4000')
@@ -62,4 +84,9 @@ test('the bit rate is remembered from the preload, or asked for once', async () 
   rerender(<Rate hash='b' file={7} />)
   await screen.findByText('5000')
   expect(requests).toHaveLength(1)
+
+  // nothing is kept about a torrent that is gone
+  rememberBitRates([])
+  rerender(<Rate hash='a' />)
+  await screen.findByText('0')
 })

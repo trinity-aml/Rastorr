@@ -1,10 +1,6 @@
 import { readBytes } from './readFile'
 import { parseTitle } from './titles'
 
-const HASH = /^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$/i
-const SOURCES = [HASH, /^magnet:\?xt=urn:[a-z0-9]/i, /\.torrent$/i, /^https?:\/\//i, /^torrs:\/\//i]
-
-export const isTorrentSource = (text: string) => SOURCES.some(pattern => pattern.test(text))
 export const isWebLink = (text: string) => /^https?:\/\//i.test(text)
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -14,12 +10,22 @@ const fromBase32 = (text: string) => {
   return (bits.match(/.{4}/g) || []).map(four => parseInt(four, 2).toString(16)).join('')
 }
 
-// The hash of a torrent as the server writes it, or '' if the source does not say it
+const MAGNET = /^magnet:\?/i
+const magnetFields = (magnet: string) => new URLSearchParams(magnet.replace(MAGNET, '').split('#')[0])
+
+// The hash of a torrent as the server writes it, or '' if the source does not say it. A magnet link may have several,
+// and only one kind of them is known to the server.
 export const hashOfSource = (source: string) => {
-  if (HASH.test(source)) return source.toLowerCase()
-  const hash = /^magnet:.*?xt=urn:btih:([0-9a-z]+)/i.exec(source)?.[1] || ''
-  return (hash.length === 32 ? fromBase32(hash) : hash).toLowerCase()
+  const names = MAGNET.test(source) ? magnetFields(source).getAll('xt') : [`urn:btih:${source}`]
+  const hash = names.find(name => name.startsWith('urn:btih:'))?.slice('urn:btih:'.length) || ''
+  if (/^[0-9a-f]{40}$/i.test(hash)) return hash.toLowerCase()
+  return /^[a-z2-7]{32}$/i.test(hash) ? fromBase32(hash) : ''
 }
+
+const OTHERS = [/\.torrent$/i, /^https?:\/\//i, /^torrs:\/\//i]
+
+export const isTorrentSource = (text: string) =>
+  Boolean(hashOfSource(text)) || OTHERS.some(pattern => pattern.test(text))
 
 type Value = number | Uint8Array | Value[] | Map<string, Value>
 
@@ -136,9 +142,7 @@ export const nameOfSource = async (
   signal?: AbortSignal,
 ): Promise<Pick<TorrentInfo, 'name' | 'files'>> => {
   const nothing = { name: '', files: [] }
-  if (/^magnet:/i.test(source)) {
-    return { ...nothing, name: new URLSearchParams(source.replace(/^magnet:\?/i, '')).get('dn') || '' }
-  }
+  if (MAGNET.test(source)) return { ...nothing, name: magnetFields(source).get('dn') || '' }
   if (!isWebLink(source)) return nothing
   try {
     const answer = await fetch(source, { signal })

@@ -1,7 +1,7 @@
 //! Links to torrents: magnet, `torrs://`, hash, web address or file.
 
 use super::Details;
-use crate::engine::metainfo::{MagnetError, MetainfoError, Spec, parse_magnet};
+use crate::engine::metainfo::{MagnetError, MetainfoError, Spec, parse_hash, parse_magnet};
 use crate::engine::torrshash::{self, TorrsHash};
 use crate::http_client::{self, FetchError};
 use percent_encoding::percent_decode_str;
@@ -75,9 +75,17 @@ pub fn is_token(link: &str) -> bool {
     link.starts_with(torrshash::SCHEME) || (link.len() > 45 && torrshash::is_base62(link))
 }
 
-/// Reads a `torrs://` link, which has details besides the torrent.
+/// Reads a `torrs://` link, which has details besides the torrent. Web pages up to 1.0.8 have written
+/// just the hash after the scheme for torrents that did not run, when they saved the library to a file.
 pub fn parse_token(link: &str) -> io::Result<(Spec, Details)> {
-    let token = TorrsHash::unpack(link.strip_prefix(torrshash::SCHEME).unwrap_or(link))?;
+    let text = link.strip_prefix(torrshash::SCHEME).unwrap_or(link);
+    let token = match TorrsHash::unpack(text) {
+        Ok(token) => token,
+        Err(err) => {
+            let hash = parse_hash(text).ok().filter(|_| text.len() == 40).ok_or(err)?;
+            return Ok((Spec { hash, info: None, trackers: Vec::new(), name: String::new() }, Details::default()));
+        }
+    };
     let trackers = if token.trackers.is_empty() { Vec::new() } else { vec![token.trackers] };
     let spec = Spec { hash: token.hash, info: None, trackers, name: token.title.clone() };
     Ok((spec, Details { title: token.title, category: token.category, poster: token.poster, data: String::new() }))
@@ -97,6 +105,8 @@ mod tests {
         assert!(parse("zz").await.is_err());
         assert!(parse("file:///no/such/file.torrent").await.is_err());
         assert!(is_harmless(HASH) && is_harmless("magnet:?x") && !is_harmless("http://host/x") && !is_harmless("file:///etc/passwd"));
+        assert_eq!(parse_token(&format!("torrs://{HASH}")).unwrap().0.hash.to_string(), HASH);
+        assert!(parse_token("torrs://zz").is_err() && parse_token(&format!("torrs://{HASH}0")).is_err());
         assert!(is_token("torrs://x") && !is_token(HASH) && is_token(&"a".repeat(46)));
     }
 

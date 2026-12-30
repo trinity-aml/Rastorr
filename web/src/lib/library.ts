@@ -7,11 +7,11 @@ export const magnetLink = magnetOf
 
 export const libraryAsMagnets = (torrents: Torrent[]) => torrents.map(magnetOf).join('\n')
 
-// The token of the server has what is known about a torrent in it. Without one the hash has to do.
+// The token of the server has what is known about a torrent in it. Only torrents that run have one.
 export const libraryAsTorrs = (torrents: Torrent[]) =>
   torrents
     .filter(({ hash }) => hash)
-    .map(({ torrs_hash: token, hash }) => `torrs://${(token || hash).trim()}`)
+    .map(torrent => (torrent.torrs_hash ? `torrs://${torrent.torrs_hash.trim()}` : magnetOf(torrent)))
     .join('\n')
 
 export const libraryAsJson = (torrents: Torrent[]) =>

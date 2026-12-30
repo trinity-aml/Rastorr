@@ -11,9 +11,11 @@ const HASH = '08ada5a7a6183aae1e09d831df6748d566095a10'
 const bytes = (text: string) => new TextEncoder().encode(text)
 
 test('what can be added', () => {
-  const good = [HASH, HASH.toUpperCase(), 'a'.repeat(32), `magnet:?xt=urn:btih:${HASH}`, 'http://x/y', 'torrs://abc']
+  const magnets = [`magnet:?xt=urn:btih:${HASH}`, `magnet:?dn=x&xt=urn:btmh:1220ab&xt=urn%3Abtih%3A${HASH}#y`]
+  const good = [HASH, HASH.toUpperCase(), 'BCW2LJ5GDA5K4HQJ3AY56Z2I2VTASWQQ', ...magnets, 'http://x/y', 'torrs://abc']
   expect([...good, 'x.torrent'].every(isTorrentSource)).toBe(true)
-  expect(['', 'film', 'magnet:', 'ftp://x/y', 'g'.repeat(40)].some(isTorrentSource)).toBe(false)
+  const bad = ['', 'film', 'magnet:', 'ftp://x/y', 'g'.repeat(40), '1'.repeat(32), 'magnet:?xt=urn:btmh:1220ab']
+  expect(bad.some(isTorrentSource)).toBe(false)
 })
 
 test('the hash of a source', () => {
@@ -90,7 +92,8 @@ test('the library is exported in three formats, and all can be read again', () =
   expect(parseLibrary(libraryAsMagnets(torrents)).map(({ link }) => link)).toEqual(magnets)
   expect(parseLibrary(libraryAsTorrs(torrents)).map(({ link }) => link)).toEqual([
     'torrs://token',
-    `torrs://${'b'.repeat(40)}`,
+    // it does not run, and the server gives no token for it
+    magnets[1],
   ])
   expect(parseLibrary(libraryAsJson(torrents))).toEqual([
     { link: 'torrs://token', title: 'Фильм', category: 'movie', poster: 'p' },

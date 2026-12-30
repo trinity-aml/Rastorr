@@ -262,7 +262,7 @@
     "CacheSize": "Размер кеша",
     "CacheStorageLocation": "Место хранения кеша",
     "ConnectionsLimit": "Торрент-соединения",
-    "ConnectionsLimitHint": "рекомендуется 20-25",
+    "ConnectionsLimitHint": "обычно 50",
     "DHT": "DHT (Distributed Hash Table)",
     "DLNA": "DLNA-медиасервер",
     "DefaultTrackers": "Трекеры по умолчанию",

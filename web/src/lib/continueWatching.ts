@@ -41,7 +41,11 @@ interface Known {
 // What was not watched to the end, the last played first
 export const unfinishedFiles = ({ torrents, viewed, history, runtime }: Known): Unfinished[] => {
   const byHash = new Map<string, ViewedFile[]>()
-  viewed.forEach(file => byHash.set(file.hash, [...(byHash.get(file.hash) || []), file]))
+  viewed.forEach(file => {
+    const known = byHash.get(file.hash)
+    if (known) known.push(file)
+    else byHash.set(file.hash, [file])
+  })
 
   return (torrents || [])
     .flatMap(torrent => {

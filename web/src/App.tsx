@@ -108,7 +108,8 @@ export const App = () => {
             // the system may open the next one while there is still one
             key={wanted.source || wanted.torrent?.hash || wanted.files?.map(file => file.name).join()}
             wanted={wanted}
-            onClose={() => adding.set(null)}
+            // a request may end when there is another one already
+            onClose={() => adding.get() === wanted && adding.set(null)}
           />
         </Guard>
       )}

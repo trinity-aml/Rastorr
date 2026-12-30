@@ -80,13 +80,16 @@ wss://tracker.openwebtorrent.com`,
 export const valueOf = (values: Values, name: string) =>
   name.split('.').reduce<unknown>((value, part) => (value as Values | undefined)?.[part], values)
 
-export const changeOf = (values: Values, name: string, value: unknown): Values => {
-  const [first, second] = name.split('.')
-  return second ? { [first]: { ...(values[first] as Values | undefined), [second]: value } } : { [first]: value }
-}
+// Only this field is changed then: somebody else may have changed those next to it.
+const withChanges = (values: Values, changes: Values) =>
+  Object.entries(changes).reduce<Values>((all, [name, value]) => {
+    const [first, second] = name.split('.')
+    return { ...all, [first]: second ? { ...(all[first] as Values | undefined), [second]: value } : value }
+  }, values)
 
-// What was changed and not saved yet. It stays when another view is opened.
+// What was changed and not saved yet, by the names of the fields. It stays when another view is opened.
 export const changed = createStore<Values>({})
+const saving = createStore(false)
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '')
 
@@ -100,23 +103,33 @@ export const useForm = () => {
   const client = useQueryClient()
   const known = useSettings()
   const changes = changed.use()
-  const values = useMemo(() => ({ ...known, ...changes }), [known, changes])
+  const isSaving = saving.use()
+  const values = useMemo(() => withChanges(known || {}, changes), [known, changes])
 
   const change = useCallback(
     (more: Values) => {
       const all = { ...changed.get(), ...more }
-      changed.set(Object.fromEntries(Object.entries(all).filter(([name, value]) => !isSame(value, known?.[name]))))
+      const isChanged = ([name, value]: [string, unknown]) => !isSame(value, valueOf(known || {}, name))
+      changed.set(Object.fromEntries(Object.entries(all).filter(isChanged)))
     },
     [known],
   )
 
   const save = async () => {
+    const sent = changed.get()
+    saving.set(true)
     try {
       // Others may have changed something meanwhile, also the parts of this page with a button of their own
       const now = await loadSettings()
-      const sets: Settings = { ...now, ...changed.get() }
+      const sets: Settings = { ...now, ...withChanges(now, sent) }
       await post(urls.settings(), { action: 'set', sets })
-      changed.set({})
+      // What was changed since then is not saved, also if it was only taken back.
+      const takenBack = Object.keys(sent).filter(name => !(name in changed.get()))
+      const later = Object.entries(changed.get()).filter(
+        ([name, value]) => !(name in sent) || !isSame(value, sent[name]),
+      )
+      client.setQueryData(SETTINGS, sets)
+      changed.set(Object.fromEntries([...takenBack.map(name => [name, valueOf(known || {}, name)]), ...later]))
       forgetTmdb()
       await Promise.all([
         client.invalidateQueries({ queryKey: SETTINGS }),
@@ -126,8 +139,10 @@ export const useForm = () => {
       toast(t('Saved'))
     } catch (error) {
       toast((error as Error).message || t('ActionFailed'))
+    } finally {
+      saving.set(false)
     }
   }
 
-  return { isLoaded: Boolean(known), values, change, save, hasChanges: Object.keys(changes).length > 0 }
+  return { isLoaded: Boolean(known), values, change, save, isSaving, hasChanges: Object.keys(changes).length > 0 }
 }

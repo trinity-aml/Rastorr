@@ -20,6 +20,8 @@ import { MediaInfo, useHasMediaInfo } from './MediaInfo'
 
 // With fewer files there is nothing to search
 const FEW_FILES = 5
+// Files without a season, if there are others with one
+const NO_SEASON = 0
 
 interface Props {
   torrent: Torrent
@@ -41,19 +43,18 @@ export const Files = ({ torrent, files, viewed }: Props) => {
   const action = usePlayAction()
   const players = chosenPlayers()
 
-  const rows = useMemo(
-    () =>
-      files.map((file, index) => {
-        // the folder may say the season
-        const { season: number, episode, resolution } = parseTitle(file.path)
-        const title = parseTitle(baseName(file.path)).title || baseName(file.path)
-        const mark = viewed.find(({ file_index: id }) => id === file.id)
-        return { file, index, title, season: number, episode, resolution, mark }
-      }),
-    [files, viewed],
-  )
+  const rows = useMemo(() => {
+    const marks = new Map(viewed.map(mark => [mark.file_index, mark]))
+    return files.map((file, index) => {
+      // the folder may say the season
+      const { season: number, episode, resolution } = parseTitle(file.path)
+      const title = parseTitle(baseName(file.path)).title || baseName(file.path)
+      return { file, index, title, season: number || NO_SEASON, episode, resolution, mark: marks.get(file.id) }
+    })
+  }, [files, viewed])
   const hasEpisodes = rows.some(({ episode }) => episode)
   const seasons = [...new Set(rows.flatMap(row => (row.season ? [row.season] : [])))].sort((a, b) => a - b)
+  const groups = rows.some(row => !row.season) ? [...seasons, NO_SEASON] : seasons
   // the season that is watched now, or the first in the list
   const lastSeason = rows.filter(({ mark, season: number }) => mark && number).pop()?.season
   const openSeason = season ?? lastSeason ?? rows.find(row => row.season)?.season
@@ -83,7 +84,7 @@ export const Files = ({ torrent, files, viewed }: Props) => {
       )}
       {seasons.length > 1 && !wanted && (
         <div className='chips' role='group' aria-label={t('SelectSeason')}>
-          {seasons.map(number => (
+          {groups.map(number => (
             <button
               key={number}
               type='button'
@@ -91,7 +92,7 @@ export const Files = ({ torrent, files, viewed }: Props) => {
               aria-pressed={number === openSeason}
               onClick={() => setSeason(number)}
             >
-              {t('Season')} {number}
+              {number === NO_SEASON ? t('Other') : `${t('Season')} ${number}`}
             </button>
           ))}
         </div>
@@ -149,7 +150,7 @@ export const Files = ({ torrent, files, viewed }: Props) => {
               </span>
               <Menu
                 label={`${text}: ${t('Actions')}`}
-                items={[
+                items={() => [
                   ...players.map(player => ({
                     label: t('OpenIn', { name: player.name }),
                     icon: 'open' as const,
