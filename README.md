@@ -11,9 +11,9 @@ in the releases add their own one, for example `MatriX.153.RS-1.0.7`.
 
 ## Install
 
-On Linux with systemd and on macOS a script installs the server as a service, which starts together with the
-computer. It asks what it needs to know, in English or Russian. Other ways are below: the program
-[by hand](#start) and [Docker](#docker).
+On Linux with systemd and on macOS a script installs the server as a service. It starts together with the computer,
+on macOS when you log in, unless you choose otherwise. The script asks what it needs to know, in English or Russian.
+Other ways are below: the program [by hand](#start) and [Docker](#docker).
 
 **Linux** (amd64, 386, arm64, arm7, arm5, riscv64):
 
