@@ -386,6 +386,9 @@ impl CertDir {
             return Ok(generated);
         }
         if !self.is_generated(paths) {
+            if self.is_uploaded(paths) {
+                self.finish_upload();
+            }
             let hint = if Self::is_at(paths, &generated) { DEFAULT_LOCATION_HINT } else { "" };
             Self::load_user(paths, hint)?;
             return Ok(paths.clone());
@@ -446,18 +449,46 @@ impl CertDir {
             return Err(CertError::KeyEncrypted);
         }
         Pair::parse(cert_pem, key_pem)?;
-        let (cert_path, key_path) = self.uploaded();
+        let ((cert, key), (new_cert, new_key)) = (self.uploaded(), self.incoming());
         create_private_dir(&self.0.join("ssl"))?;
-        // The key goes first: until the certificate follows, the two do not match, and the
-        // previous certificate stays in use.
-        write_file(&key_path, key_pem, 0o600)?;
-        write_file(&cert_path, cert_pem, 0o644)?;
-        Ok((cert_path, key_path))
+        self.finish_upload();
+        let old_key = fs::read(&key).ok();
+        // both are on the disk before one of them takes the place of the old one
+        let result = write_new(&new_key, key_pem, 0o600)
+            .and_then(|()| write_new(&new_cert, cert_pem, 0o644))
+            .and_then(|()| rename(&new_key, &key))
+            .and_then(|()| rename(&new_cert, &cert));
+        if result.is_err() {
+            if let Some(old_key) = old_key.filter(|old| fs::read(&key).is_ok_and(|now| now != *old)) {
+                let _ = write_file(&key, &old_key, 0o600);
+            }
+            self.finish_upload();
+        }
+        result.map(|()| (cert, key))
+    }
+
+    /// The files of an upload until they take the place of the old ones.
+    fn incoming(&self) -> Paths {
+        (self.0.join("ssl/uploaded.crt.new"), self.0.join("ssl/uploaded.key.new"))
+    }
+
+    /// Ends an upload that was cut short. If only the key is in its place, the certificate follows.
+    fn finish_upload(&self) {
+        let ((cert, key), (new_cert, new_key)) = (self.uploaded(), self.incoming());
+        if !new_key.exists() && Pair::load(&new_cert, &key).is_ok() {
+            if let Err(err) = rename(&new_cert, &cert) {
+                tracing::error!("An uploaded certificate cannot be put in its place: {err}");
+            }
+            return;
+        }
+        for path in [new_key, new_cert] {
+            let _ = fs::remove_file(path);
+        }
     }
 
     pub fn remove_uploaded(&self) -> Result<()> {
-        let (cert, key) = self.uploaded();
-        for path in [cert, key] {
+        let ((cert, key), (new_cert, new_key)) = (self.uploaded(), self.incoming());
+        for path in [cert, key, new_cert, new_key] {
             match fs::remove_file(&path) {
                 Err(source) if source.kind() != io::ErrorKind::NotFound => return Err(CertError::Io { path, source }),
                 _ => {}
@@ -539,13 +570,16 @@ fn write_file(path: &Path, data: &[u8], mode: u32) -> Result<()> {
     name.push(path.file_name().unwrap_or_default());
     name.push(format!(".tmp{}", std::process::id()));
     let tmp = path.with_file_name(name);
-    let result = create_with_mode(&tmp, mode)
-        .and_then(|mut file| file.write_all(data).and_then(|()| file.sync_all()))
-        .and_then(|()| fs::rename(&tmp, path));
-    result.map_err(|source| {
-        let _ = fs::remove_file(&tmp);
-        CertError::Io { path: path.to_owned(), source }
-    })
+    write_new(&tmp, data, mode).and_then(|()| rename(&tmp, path)).inspect_err(|_| _ = fs::remove_file(&tmp))
+}
+
+fn write_new(path: &Path, data: &[u8], mode: u32) -> Result<()> {
+    let result = create_with_mode(path, mode).and_then(|mut file| file.write_all(data).and_then(|()| file.sync_all()));
+    result.map_err(|source| CertError::Io { path: path.to_owned(), source })
+}
+
+fn rename(from: &Path, to: &Path) -> Result<()> {
+    fs::rename(from, to).map_err(|source| CertError::Io { path: to.to_owned(), source })
 }
 
 #[cfg(unix)]
@@ -749,6 +783,34 @@ pub(crate) mod tests {
         certs.remove_uploaded().unwrap();
         certs.remove_uploaded().unwrap();
         assert!(certs.inspect(&paths).error.is_some());
+    }
+
+    #[test]
+    fn a_failed_upload_leaves_a_certificate_that_works() {
+        let (_dir, certs, _) = setup();
+        let (first, second) = (valid_user_cert("first.example"), valid_user_cert("second.example"));
+        let save = |(cert, key): &(String, String)| certs.save_uploaded(cert.as_bytes(), key.as_bytes());
+        let paths = save(&first).unwrap();
+        let name = || certs.ensure(&paths, &[]).map(|paths| certs.inspect(&paths).dns_names);
+        let (new_cert, new_key) = certs.incoming();
+
+        // the certificate cannot be written
+        fs::create_dir(&new_cert).unwrap();
+        save(&second).unwrap_err();
+        assert_eq!(name().unwrap(), ["first.example"]);
+        fs::remove_dir(&new_cert).unwrap();
+
+        // the server ended before, between and after the two files
+        fs::write(&new_key, &second.1).unwrap();
+        fs::write(&new_cert, &second.0).unwrap();
+        assert_eq!(name().unwrap(), ["first.example"]);
+        assert!(!new_key.exists() && !new_cert.exists());
+        fs::write(&new_cert, &second.0).unwrap();
+        fs::write(&paths.1, &second.1).unwrap();
+        assert_eq!(name().unwrap(), ["second.example"]);
+        assert!(!new_cert.exists());
+        save(&first).unwrap();
+        assert_eq!(name().unwrap(), ["first.example"]);
     }
 
     #[test]

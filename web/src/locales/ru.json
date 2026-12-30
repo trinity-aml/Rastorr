@@ -460,7 +460,7 @@
       "invalid_ip_range": "неверный IP-адрес, диапазон или CIDR",
       "invalid_referer": "неверное имя хоста referer",
       "line_too_long": "строка слишком длинная",
-      "read_failed": "не удалось прочитать конфигурацию"
+      "read_failed": "не удалось прочитать конфигурацию, доступ есть только из домашней сети"
     },
     "WarningMessage": "{{list}}, строка {{line}}: {{reason}}",
     "WarningMessageNoLine": "{{list}}: {{reason}}",

@@ -460,7 +460,7 @@
       "invalid_ip_range": "adresse IP, plage ou CIDR invalide",
       "invalid_referer": "nom d'hôte referer invalide",
       "line_too_long": "ligne trop longue",
-      "read_failed": "impossible de lire la configuration"
+      "read_failed": "impossible de lire la configuration, seul le réseau domestique a accès"
     },
     "WarningMessage": "{{list}}, ligne {{line}} : {{reason}}",
     "WarningMessageNoLine": "{{list}} : {{reason}}",

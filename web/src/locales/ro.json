@@ -460,7 +460,7 @@
       "invalid_ip_range": "adresă IP, interval sau CIDR nevalid",
       "invalid_referer": "nume de gazdă referer nevalid",
       "line_too_long": "linia este prea lungă",
-      "read_failed": "configurația nu a putut fi citită"
+      "read_failed": "configurația nu a putut fi citită, are acces doar rețeaua de acasă"
     },
     "WarningMessage": "{{list}}, linia {{line}}: {{reason}}",
     "WarningMessageNoLine": "{{list}}: {{reason}}",

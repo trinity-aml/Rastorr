@@ -460,7 +460,7 @@
       "invalid_ip_range": "неправильна IP-адреса, діапазон або CIDR",
       "invalid_referer": "неправильне ім'я хоста referer",
       "line_too_long": "рядок надто довгий",
-      "read_failed": "не вдалося прочитати конфігурацію"
+      "read_failed": "не вдалося прочитати конфігурацію, доступ є лише з домашньої мережі"
     },
     "WarningMessage": "{{list}}, рядок {{line}}: {{reason}}",
     "WarningMessageNoLine": "{{list}}: {{reason}}",

@@ -67,6 +67,8 @@ pub struct Rules {
     white: Vec<IpRange>,
     black: Vec<IpRange>,
     blocked_hosts: Vec<String>,
+    /// The lists could not be read. Nobody knows who was meant to be kept out, so only the home network gets in
+    is_unknown: bool,
 }
 
 impl Rules {
@@ -107,11 +109,12 @@ impl Rules {
             white,
             black,
             blocked_hosts,
+            is_unknown: false,
         }
     }
 
     pub fn ip_enabled(&self) -> bool {
-        !self.white.is_empty() || !self.black.is_empty()
+        self.is_unknown || !self.white.is_empty() || !self.black.is_empty()
     }
 
     pub fn referer_enabled(&self) -> bool {
@@ -131,6 +134,9 @@ impl Rules {
             }
         }
         let client = client.to_canonical();
+        if self.is_unknown && !is_at_home(client) {
+            return Some(format!("Block ip, the lists could not be read: {client}"));
+        }
         if !self.white.is_empty() && !self.white.iter().any(|range| range.contains(client)) {
             return Some(format!("Block ip, not in white list {client}"));
         }
@@ -139,6 +145,13 @@ impl Rules {
             "Block ip, in black list: {client} in range {} : {} - {}",
             range.description, range.first, range.last
         ))
+    }
+}
+
+fn is_at_home(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
     }
 }
 
@@ -286,8 +299,8 @@ impl Waf {
     /// Saves new lists and starts using them. If saving fails, the old ones stay in force.
     pub fn update(&self, config: WafConfig) -> Result<Arc<Rules>, StoreError> {
         let _guard = self.updates.lock().unwrap_or_else(PoisonError::into_inner);
-        self.store.set_waf_config(config)?;
-        let rules = Arc::new(load_rules(&self.store));
+        self.store.set_waf_config(config.clone())?;
+        let rules = Arc::new(compile(&config, false));
         *self.rules.write().unwrap_or_else(PoisonError::into_inner) = Arc::clone(&rules);
         Ok(rules)
     }
@@ -306,11 +319,16 @@ fn load_rules(store: &Store) -> Rules {
         Ok(config) => (config.unwrap_or_default(), false),
         Err(err) => {
             tracing::error!("WAF: load config: {err}");
+            tracing::error!("WAF: only the home network has access until the lists are saved again");
             (WafConfig::default(), true)
         }
     };
-    let mut rules = Rules::compile(&config);
-    if failed {
+    compile(&config, failed)
+}
+
+fn compile(config: &WafConfig, is_unknown: bool) -> Rules {
+    let mut rules = Rules { is_unknown, ..Rules::compile(config) };
+    if is_unknown {
         rules.warnings.insert(0, Warning { list: "storage", line: 0, code: "read_failed" });
     }
     for warning in &rules.warnings {
@@ -418,6 +436,21 @@ mod tests {
             assert_eq!(refused(&rules, &[], client), refuse, "{client}");
         }
         assert!(!Rules::compile(&config("# only a comment", "", "")).ip_enabled());
+    }
+
+    #[test]
+    fn only_the_home_network_gets_in_if_the_lists_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), r#"{"waf": "damaged"}"#).unwrap();
+        let store = Store::open(crate::config::StoreOptions::from_env(dir.path(), false)).unwrap();
+        let waf = Waf::load(store, None);
+        let allows = |client: &str| waf.allows(&HeaderMap::new(), client.parse().unwrap());
+        assert_eq!(waf.rules().warnings[0].code, "read_failed");
+        assert!(["127.0.0.1", "::1", "192.168.1.7", "::ffff:10.0.0.1", "fd00::5", "fe80::1"].iter().all(|client| allows(client)));
+        assert!(!allows("8.8.8.8") && !allows("2a00::1"));
+        // new lists are used as they were given
+        waf.update(config("", "8.8.8.8", "")).unwrap();
+        assert!(allows("2a00::1") && !allows("8.8.8.8") && waf.rules().warnings.is_empty());
     }
 
     #[test]

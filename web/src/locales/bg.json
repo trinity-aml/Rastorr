@@ -460,7 +460,7 @@
       "invalid_ip_range": "невалиден IP адрес, диапазон или CIDR",
       "invalid_referer": "невалидно име на referer хост",
       "line_too_long": "редът е твърде дълъг",
-      "read_failed": "конфигурацията не може да бъде прочетена"
+      "read_failed": "конфигурацията не може да бъде прочетена, достъп има само домашната мрежа"
     },
     "WarningMessage": "{{list}}, ред {{line}}: {{reason}}",
     "WarningMessageNoLine": "{{list}}: {{reason}}",

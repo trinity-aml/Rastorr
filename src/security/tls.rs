@@ -52,6 +52,8 @@ pub struct Tls {
 struct Current {
     key: Arc<CertifiedKey>,
     files: FileState,
+    /// Newer files that could not be used. They are read again: they may be repaired without a sign of it.
+    refused: Option<FileState>,
     checked: Instant,
 }
 
@@ -81,7 +83,7 @@ impl Tls {
         save_paths(&store, &paths);
         let pair = Pair::load(&paths.0, &paths.1)?;
         tracing::info!("Certificate valid: {} expires: {}", pair.leaf.subject, super::certs::rfc3339(pair.leaf.not_after));
-        let current = Current { key: pair.key, files: FileState::of(paths), checked: Instant::now() };
+        let current = Current { key: pair.key, files: FileState::of(paths), refused: None, checked: Instant::now() };
         Ok(Arc::new(Self {
             store,
             certs,
@@ -201,11 +203,15 @@ impl Tls {
                     files.paths.0.display(),
                     super::certs::rfc3339(pair.leaf.not_after)
                 );
-                current.key = pair.key;
+                (current.key, current.files, current.refused) = (pair.key, files, None);
             }
-            Err(err) => tracing::error!("TLS certificate reload failed, keeping previous certificate: {err}"),
+            Err(err) => {
+                if current.refused.as_ref() != Some(&files) {
+                    tracing::error!("TLS certificate reload failed, keeping previous certificate: {err}");
+                }
+                current.refused = Some(files);
+            }
         }
-        current.files = files;
     }
 
     fn certificate(&self) -> Arc<CertifiedKey> {
@@ -367,6 +373,34 @@ mod tests {
         lock(&tls.current).checked -= CHECK_INTERVAL;
         tls.certificate();
         assert_ne!(served(&tls), first);
+    }
+
+    #[test]
+    fn files_that_could_not_be_used_are_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = (dir.path().join("c.pem"), dir.path().join("k.pem"));
+        // as after a change of rights, the time of the file tells nothing
+        let time = SystemTime::now() + Duration::from_secs(60);
+        let write = |path: &Path, text: &str| {
+            fs::write(path, text).unwrap();
+            fs::File::options().append(true).open(path).unwrap().set_modified(time).unwrap();
+        };
+        let (cert, key) = valid_user_cert("one.example");
+        write(&paths.0, &cert);
+        write(&paths.1, &key);
+        let tls = start(dir.path(), Some(paths.clone()));
+        let first = served(&tls);
+        let (cert, key) = valid_user_cert("two.example");
+        fs::write(&paths.0, cert).unwrap();
+        write(&paths.1, "broken");
+        for _ in 0..2 {
+            tls.reload_if_changed();
+            assert_eq!(served(&tls), first);
+        }
+        write(&paths.1, &key);
+        tls.reload_if_changed();
+        assert_ne!(served(&tls), first);
+        assert!(lock(&tls.current).refused.is_none());
     }
 
     #[test]

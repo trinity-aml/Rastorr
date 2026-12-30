@@ -460,7 +460,7 @@
       "invalid_ip_range": "无效的 IP 地址、范围或 CIDR",
       "invalid_referer": "无效的 Referer 主机名",
       "line_too_long": "行内容过长",
-      "read_failed": "无法读取配置"
+      "read_failed": "无法读取配置，仅家庭网络可访问"
     },
     "WarningMessage": "{{list}}，第 {{line}} 行：{{reason}}",
     "WarningMessageNoLine": "{{list}}：{{reason}}",
