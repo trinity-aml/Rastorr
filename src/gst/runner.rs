@@ -536,6 +536,8 @@ impl Runner {
     fn freeze_at(&mut self, time: u64) {
         if self.pipeline.is_some() {
             tracing::debug!("[GStreamer] {}: pipeline is stopped at {:.3}s", self.film.id, seconds(time));
+            // the film may stay like this for long
+            crate::memory::give_back(&tokio::runtime::Handle::current());
         }
         self.release();
         self.is_playing = false;

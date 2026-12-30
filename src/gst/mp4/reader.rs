@@ -180,7 +180,10 @@ impl Reader {
                 return Ok(Some(segment));
             }
         }
-        let waiting = self.input.len() + self.video.iter().chain(&self.audio).map(|track| track.size).sum::<usize>();
+        // a box tells its size before it is there
+        let coming = Header::read(&self.input).map_or(0, |header| usize::try_from(header.size).unwrap_or(usize::MAX));
+        let queued: usize = self.video.iter().chain(&self.audio).map(|track| track.size).sum();
+        let waiting = coming.max(self.input.len()).saturating_add(queued);
         if waiting > self.max_waiting {
             return Err(Mp4Error::invalid(format!("{} MB without a complete segment, the film may have too few key frames", waiting >> 20)));
         }
