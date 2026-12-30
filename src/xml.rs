@@ -6,8 +6,13 @@ use quick_xml::events::Event;
 use quick_xml::name::{Namespace, ResolveResult};
 use std::borrow::Cow;
 
+/// Longer requests have to be refused before they are read; real ones have less than 2 KB.
+pub const MAX_TEXT: usize = 64 << 10;
 /// Requests need five levels at most
 const MAX_DEPTH: usize = 32;
+/// The length of all names together. A name space that is declared once belongs to every element, so a
+/// short text can stand for gigabytes of names.
+const MAX_NAMES: usize = 16 << 10;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {
@@ -40,28 +45,32 @@ impl Element<'_> {
     }
 }
 
-/// Reads the first element, whatever follows it. `None` if the text is not XML.
+/// Reads the first element, whatever follows it. `None` if the text is not XML, or more than any
+/// request needs.
 pub fn parse(text: &str) -> Option<Element<'_>> {
     // the reader leaves it out of positions
     let text = text.trim_start_matches('\u{feff}');
     let mut reader = NsReader::from_str(text);
     reader.config_mut().expand_empty_elements = true;
     let mut open: Vec<(Element<'_>, usize)> = Vec::new();
+    let mut names = 0;
     loop {
         let position = usize::try_from(reader.buffer_position()).ok()?;
         let (space, event) = reader.read_resolved_event().ok()?;
         match event {
             Event::Start(tag) => {
                 let space = match space {
-                    ResolveResult::Bound(Namespace(space)) => space.to_owned(),
-                    ResolveResult::Unbound => String::new(),
-                    ResolveResult::Unknown(prefix) => prefix,
+                    ResolveResult::Bound(Namespace(space)) => Cow::Borrowed(space),
+                    ResolveResult::Unbound => Cow::Borrowed(""),
+                    ResolveResult::Unknown(prefix) => Cow::Owned(prefix),
                 };
                 let local = tag.local_name().as_ref().to_owned();
-                if open.len() == MAX_DEPTH || !is_name(&local) {
+                names += space.len() + local.len();
+                if open.len() == MAX_DEPTH || names > MAX_NAMES || !is_name(&local) {
                     return None;
                 }
-                let element = Element { name: Name { space, local }, children: Vec::new(), has_text: false, inner: "" };
+                let name = Name { space: space.into_owned(), local };
+                let element = Element { name, children: Vec::new(), has_text: false, inner: "" };
                 open.push((element, usize::try_from(reader.buffer_position()).ok()?));
             }
             Event::End(_) => {
@@ -89,8 +98,11 @@ fn is_name(name: &str) -> bool {
     name.chars().all(is_allowed) && name.starts_with(|char: char| char.is_ascii_alphabetic() || char == '_' || !char.is_ascii())
 }
 
+/// XML may not have some characters at all, not even escaped. One of them in the title of a torrent
+/// would make the whole list unreadable.
 pub fn escape(text: &str) -> String {
-    html_escape(text).replace('\t', "&#x9;").replace('\n', "&#xA;").replace('\r', "&#xD;").replace(|char: char| char < ' ', "\u{fffd}")
+    let is_forbidden = |char: char| char < ' ' || matches!(char, '\u{fffe}' | '\u{ffff}');
+    html_escape(text).replace('\t', "&#x9;").replace('\n', "&#xA;").replace('\r', "&#xD;").replace(is_forbidden, "\u{fffd}")
 }
 
 #[cfg(test)]
@@ -115,5 +127,18 @@ mod tests {
     #[test]
     fn text_is_escaped() {
         assert_eq!(escape("a\t<\u{1}'"), "a&#x9;&lt;\u{fffd}&#39;");
+        assert_eq!(escape("\u{fffe}\u{fffd}\u{ffff}\u{10000}ё"), "\u{fffd}\u{fffd}\u{fffd}\u{10000}ё");
+    }
+
+    /// 140 KB have taken a gigabyte.
+    #[test]
+    fn long_name_spaces_are_not_repeated() {
+        let list = |space: usize, count: usize| format!("<a xmlns='{}'>{}</a>", "x".repeat(space), "<b/>".repeat(count));
+        assert_eq!(parse(&list(100, 100)).unwrap().children.len(), 100);
+        for (space, count) in [(100_000, 0), (1000, 20), (0, 20_000)] {
+            assert!(parse(&list(space, count)).is_none(), "{space} {count}");
+        }
+        let unknown = format!("<a>{}</a>", format!("<{}:b/>", "x".repeat(1000)).repeat(20));
+        assert!(parse(&unknown).is_none());
     }
 }

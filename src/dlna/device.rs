@@ -4,15 +4,15 @@ use super::control::control;
 use super::uuid;
 use crate::app::App;
 use crate::web::content::{self, InMemory, Meta};
-use crate::web::middleware::{Peer, request_host};
+use crate::web::middleware::{Peer, access_lists, request_host};
 use crate::web::pages;
 use crate::web::routes::{not_found, redirect};
-use crate::xml::escape;
+use crate::xml::{self, escape};
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
-use axum::middleware::{Next, from_fn};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use bytes::Bytes;
@@ -85,7 +85,14 @@ impl Device {
         for (number, (page, _)) in ICONS.into_iter().enumerate() {
             router = router.route(&format!("/deviceIcon/{number}"), any(async move |request: Parts| icon(request, page).await));
         }
-        router.fallback(anything_else).layer(CatchPanicLayer::new()).layer(from_fn(with_server_name)).with_state(Arc::clone(self))
+        router
+            .fallback(anything_else)
+            .layer(DefaultBodyLimit::max(xml::MAX_TEXT))
+            .layer(CatchPanicLayer::new())
+            .layer(from_fn(with_server_name))
+            // whoever may not use the server must not see here what it has either
+            .layer(from_fn_with_state(Arc::clone(&self.app), access_lists))
+            .with_state(Arc::clone(self))
     }
 }
 

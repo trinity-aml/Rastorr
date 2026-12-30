@@ -26,7 +26,8 @@ use std::time::Duration;
 
 const PREFIX: &str = "/dav";
 const DAV: &str = "DAV:";
-const MAX_BODY: usize = 1 << 20;
+/// What a lock may say about its owner; it is kept as long as the lock
+const MAX_OWNER: usize = 4 << 10;
 /// How long a listing waits for data that tells the type of a file
 const SNIFF_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -236,6 +237,9 @@ impl Dav {
             _ => return Err(bad),
         };
         let owner = info.child("owner").map(|owner| owner.inner.to_owned()).unwrap_or_default();
+        if owner.len() > MAX_OWNER {
+            return Err(StatusCode::PAYLOAD_TOO_LARGE);
+        }
         let lock = Lock { root: self.path.clone(), is_shallow, duration, owner };
         if !self.locks.is_free(&self.path) {
             return Err(StatusCode::LOCKED);
@@ -498,7 +502,7 @@ fn lock_info(token: &str, lock: &Lock) -> Response {
 }
 
 async fn read_body(body: Body) -> Result<String, StatusCode> {
-    let body = to_bytes(body, MAX_BODY).await.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let body = to_bytes(body, xml::MAX_TEXT).await.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     String::from_utf8(body.into()).map_err(|_| StatusCode::BAD_REQUEST)
 }
 

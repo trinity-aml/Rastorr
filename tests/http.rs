@@ -439,6 +439,21 @@ fn an_mcp_subscription_stays_open_until_the_server_stops() {
     server.stop();
 }
 
+/// They take up memory until the lock ends.
+#[test]
+#[cfg(feature = "webdav")]
+fn webdav_refuses_long_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = TestServer::start(dir.path(), &["--webdav"]);
+    let lock = |owner: &str| {
+        let body = format!(
+            "<D:lockinfo xmlns:D='DAV:'><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype><D:owner>{owner}</D:owner></D:lockinfo>"
+        );
+        request(server.http(), "LOCK", "/dav/", &[], body.as_bytes()).status
+    };
+    assert_eq!([lock(&"x".repeat(100_000)), lock(&"x".repeat(5000)), lock("me")], [413, 413, 200]);
+}
+
 /// Neither a torrent nobody has nor data that does not come may block a listing.
 #[test]
 #[cfg(feature = "webdav")]
@@ -527,6 +542,21 @@ fn the_media_server_follows_the_settings() {
     wait_for(|| server.dlna().is_some_and(|address| TcpStream::connect(address).is_ok() && name(address) == "Two"));
     change("EnableDLNA", false.into());
     wait_for(|| server.dlna().is_none());
+}
+
+#[test]
+#[cfg(feature = "dlna")]
+fn the_media_server_obeys_the_access_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("settings.json"), r#"{"BitTorr":{"EnableDLNA":true}}"#).unwrap();
+    let server = TestServer::start(dir.path(), &[]);
+    let address = server.dlna().unwrap();
+    let ask = |body: &str| request(address, "POST", "/ctl", &[], body.as_bytes()).status;
+    assert_eq!((ask(""), ask(&" ".repeat(100_000))), (400, 413));
+    assert_eq!(request(address, "GET", "/rootDesc.xml", &[], b"").status, 200);
+    assert_eq!(request(address, "GET", "/rootDesc.xml", &[("Referer", "http://lampa.land/")], b"").status, 403);
+    assert_eq!(server.post("/waf", r#"{"whitelist":"","blacklist":"127.0.0.1","referers":""}"#).status, 200);
+    assert_eq!((server.get("/echo").status, ask(""), request(address, "GET", "/rootDesc.xml", &[], b"").status), (403, 403, 403));
 }
 
 /// <https://kb.cert.org/vuls/id/339275>

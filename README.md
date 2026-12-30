@@ -156,6 +156,7 @@ Other differences:
 - `/cache` starts a torrent and keeps it running, as in the original, but not if the request has
   `"peek": true`. The page asks that way, so looking at the cache there changes nothing
 - TCP and uTP cannot both be switched off, as nothing could be downloaded then
+- the IP lists and the blocked sites also apply to the port of the media server for TVs (DLNA)
 
 ## The page as an app
 
