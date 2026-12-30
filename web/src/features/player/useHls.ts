@@ -89,22 +89,23 @@ export const useHls = ({ source, start, video, onFailed }: Stream) => {
     })
     hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, (_, { id }) => setTrack(id))
     hls.on(Hls.Events.ERROR, (_, { fatal, type, details, networkDetails, response }) => {
+      if (response?.code === 404 && !String(details).startsWith('manifest') && retries > 0) {
+        // The server has forgotten a film that stood still for long, and has to open it again. To ask for the same
+        // once more, as hls.js does for half a minute, is of no use.
+        retries -= 1
+        hls.config.startPosition = video.currentTime
+        hls.detachMedia()
+        hls.loadSource(source)
+        hls.attachMedia(video)
+        return
+      }
       if (!fatal) return
       if (type === Hls.ErrorTypes.MEDIA_ERROR) {
         hls.recoverMediaError()
       } else if (type !== Hls.ErrorTypes.NETWORK_ERROR) {
         fail()
       } else if (!String(details).startsWith('manifest')) {
-        if (response?.code !== 404 || retries <= 0) {
-          hls.startLoad()
-          return
-        }
-        // the server has forgotten a film that stood still for long, and has to open it again
-        retries -= 1
-        hls.config.startPosition = video.currentTime
-        hls.detachMedia()
-        hls.loadSource(source)
-        hls.attachMedia(video)
+        hls.startLoad()
       } else if (isRefusal((networkDetails as XMLHttpRequest | undefined)?.responseText)) {
         fail(true)
       } else if (retries > 0) {

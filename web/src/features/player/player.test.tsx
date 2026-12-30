@@ -366,7 +366,7 @@ describe('a film that GStreamer converts', () => {
     await begin(video)
     video.currentTime = 700
     lastHls().source = ''
-    const error = { fatal: true, type: 'network', details: 'fragLoadError', response: { code: 502 } }
+    const error = { fatal: false, type: 'network', details: 'fragLoadError', response: { code: 502 } }
     act(() => lastHls().listeners.ERROR('', error))
     expect(lastHls().source).toBe('')
     act(() => lastHls().listeners.ERROR('', { ...error, response: { code: 404 } }))
