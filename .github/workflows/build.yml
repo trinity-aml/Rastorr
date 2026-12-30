@@ -163,6 +163,7 @@ jobs:
       - name: Install zig
         if: contains(matrix.name, 'linux')
         run: |
+          # zig 0.17 has a malloc of its own, with which the server takes a third more memory than with that of musl
           python3 -m venv ~/zig
           ~/zig/bin/pip install ziglang==0.15.2 cargo-zigbuild==0.25.1
           echo ~/zig/bin >> "$GITHUB_PATH"
