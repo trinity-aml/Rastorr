@@ -185,11 +185,10 @@ test('everything is removed after a question only', async () => {
   expect(actions(requests, '/torrents')).toEqual([{ action: 'wipe' }])
 })
 
-test('about the program: version, links and thanks', async () => {
+test('about the program: version and links', async () => {
   usualServer()
   show(<Server part='about' />)
   expect(await screen.findByText('MatriX.1')).toBeTruthy()
   expect(screen.getByRole('link', { name: t('ProjectSource') }).getAttribute('href')).toBe(brand.source)
-  expect(screen.getByRole('link', { name: '@Kigba' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: '@wpresident' })).toBeTruthy()
+  expect(screen.getAllByRole('link').filter(link => link.getAttribute('href')?.includes('t.me'))).toEqual([])
 })

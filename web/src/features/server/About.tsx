@@ -6,12 +6,6 @@ import { useVersion } from '~/lib/torrents'
 import { Icon } from '~/ui/Icon'
 import { Mark } from '~/ui/Mark'
 
-// Those who have worked on the program
-const THANKS = [
-  { name: '@Kigba', href: 'https://t.me/Kigba' },
-  { name: '@wpresident', href: 'https://t.me/wpresident' },
-]
-
 const Links = ({ links }: { links: { name: string; href: string }[] }) => (
   <div className='row'>
     {links.map(({ name, href }) => (
@@ -45,8 +39,6 @@ export const About = () => {
           { name: t('ApiDocs'), href: urls.apiDocs() },
         ]}
       />
-      <h3>{t('SpecialThanks')}</h3>
-      <Links links={THANKS} />
     </section>
   )
 }
